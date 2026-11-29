@@ -28,6 +28,8 @@ pub struct Theme {
     pub hue: f64,
     pub tint: f64,
 }
+// The fixed columns match the compact botanical catalogue below.
+#[allow(clippy::too_many_arguments)]
 const fn theme(
     id: &'static str,
     name: &'static str,
@@ -171,7 +173,7 @@ impl Variant {
     fn json(&self) -> Value {
         let role = |key: &str, label: &str, c: Color| {
             let d = c.describe();
-            json!({"role":key,"label":label,"hex":c.hex(),"rgb":d["formats"]["RGB"],"hsl":d["formats"]["HSL"],"name":d["name"],"ink":c.ink().hex()})
+            json!({"role":key,"label":label,"hex":c.hex(),"rgb":d["formats"]["RGB"],"hsl":d["formats"]["HSL"],"name":d["name"],"english":d["english"],"ink":c.ink().hex()})
         };
         json!([
             role("background", "الخلفية", self.background),
@@ -371,7 +373,7 @@ pub fn select(state: &Value) -> &'static Theme {
     let history: Vec<&str> = state["history"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     let recent = &history[history.len().saturating_sub(RECENT.min(THEMES.len() - 1))..];
     let seed = fnv(fnv(0, id.as_bytes()), &index.to_le_bytes());
-    let explore = seed % 5 == 0;
+    let explore = seed.is_multiple_of(5);
     let mut best: Option<(f64, &Theme)> = None;
     for theme in THEMES.iter().filter(|t| !recent.contains(&t.id)) {
         let jitter = (fnv(seed, theme.id.as_bytes()) >> 11) as f64 / (1u64 << 53) as f64;
@@ -440,7 +442,7 @@ pub fn handle(store: &Store, action: &str, value: &str, now: u64, trusted: bool)
             state["last_seen_at_utc"] = json!(iso(now));
             state["next_available_at_utc"] = json!(iso(now + COOLDOWN));
             if let Err(e) = store.save(&mut state) {
-                return json!({"error": format!("تعذّر حفظ حالة باقة اليوم: {e}")});
+                return json!({"error": "تعذّر حفظ حالة باقة اليوم","detail":e.to_string()});
             }
             (state, true)
         }
@@ -491,12 +493,11 @@ pub fn handle(store: &Store, action: &str, value: &str, now: u64, trusted: bool)
                 if state["current_flags"][flag] != json!(true) {
                     state["current_flags"][flag] = json!(true);
                     bump(&mut state, theme, weight);
-                    if action == "save" {
-                        if let Some(saved) = state["saved_palette_ids"].as_array_mut() {
-                            if !saved.contains(&json!(theme.id)) {
-                                saved.push(json!(theme.id));
-                            }
-                        }
+                    if action == "save"
+                        && let Some(saved) = state["saved_palette_ids"].as_array_mut()
+                        && !saved.contains(&json!(theme.id))
+                    {
+                        saved.push(json!(theme.id));
                     }
                     changed = true;
                 }
@@ -520,10 +521,8 @@ pub fn handle(store: &Store, action: &str, value: &str, now: u64, trusted: bool)
         }
         _ => return json!({"error": "طلب غير معروف."}),
     }
-    if changed {
-        if let Err(e) = store.save(&mut state) {
-            return json!({"error": format!("تعذّر حفظ حالة باقة اليوم: {e}")});
-        }
+    if changed && let Err(e) = store.save(&mut state) {
+        return json!({"error": "تعذّر حفظ حالة باقة اليوم","detail":e.to_string()});
     }
     answer(&state, now, trusted, altered, fresh)
 }
@@ -577,7 +576,7 @@ mod tests {
         // Every theme reads in both languages; the English text is plain Latin, never a leftover of the Arabic.
         for theme in THEMES {
             for text in [theme.english, theme.story_english] {
-                assert!(!text.is_empty() && text.chars().all(|c| c.is_ascii()), "{}: {text}", theme.id);
+                assert!(!text.is_empty() && text.is_ascii(), "{}: {text}", theme.id);
             }
         }
         for theme in THEMES {
@@ -762,7 +761,7 @@ mod tests {
         }
         assert_eq!(f.raw()["current_adjust"]["light"], 3);
         assert_eq!(f.raw()["preferences"]["light"], 3);
-        assert_eq!(handle(&f.store(), "adjust", "sideways", T0 + 3, true)["error"].is_string(), true);
+        assert!(handle(&f.store(), "adjust", "sideways", T0 + 3, true)["error"].is_string());
         // The next palette starts from half of the learned direction.
         let next = handle(&f.store(), "reveal", "", T0 + COOLDOWN, true);
         assert_eq!(next["palette"]["adjust"]["light"], 1);

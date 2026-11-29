@@ -8,7 +8,17 @@
   import mascot from "../assets/mascot.png";
 
   let { onpick }: { onpick: () => void } = $props();
+  import { onMount } from "svelte";
+  let maximized = $state(false);
   const win = getCurrentWindow();
+  onMount(() => {
+    const sync = () => win.isMaximized().then((value) => (maximized = value));
+    void sync();
+    const registration = win.onResized(sync);
+    return () => {
+      void registration.then((unlisten) => unlisten());
+    };
+  });
   const modeLabel = $derived(app.sharing ? "مشاركة الشاشة نشطة" : app.ws?.useWaylandScreenSharing ? "العدسة الحية جاهزة للاتصال" : "منتقي النظام");
 </script>
 
@@ -23,23 +33,26 @@
     <kbd class="code">F8</kbd>
   </button>
   {#if app.portal}
-    <!-- Wayland only: which eyedropper F8 opens, and the state of screen sharing (desktop/CaptureOptions.cs). -->
+    <!-- Wayland only: which eyedropper F8 opens, and the state of screen sharing. -->
     <button class="pill mode" class:sharing={app.sharing} onclick={() => (app.captureMenu = {})} title={t(modeLabel)} aria-label="{t('وضع الالتقاط')} · {t(modeLabel)}">
       <Icon name="settings" size={16} />
       <span>{t(modeLabel)}</span>
     </button>
   {/if}
+  {#if app.ws}<span class="save-state muted" aria-live="polite" title={t("حالة المكتبة")}>
+    {app.saveFailure ? t("تعذّر حفظ المكتبة") : app.saving ? t("جارٍ الحفظ…") : t("محفوظ محلياً")}
+  </span>{/if}
   <div class="grow" data-tauri-drag-region></div>
-  <button class="round" disabled={!app.canUndo} onclick={() => app.undo()} title={t("تراجع · Ctrl+Z")} aria-label={t("تراجع · Ctrl+Z")}>
+  <button class="round" disabled={!app.draftUndo && !app.canUndo} onclick={() => app.undo()} title={t("تراجع · Ctrl+Z")} aria-label={t("تراجع · Ctrl+Z")}>
     <Icon name="arrow-back-up" size={17} />
   </button>
-  <button class="round" disabled={!app.canRedo} onclick={() => app.redo()} title={t("إعادة · Ctrl+Shift+Z")} aria-label={t("إعادة · Ctrl+Shift+Z")}>
+  <button class="round" disabled={!app.draftRedo && !app.canRedo} onclick={() => app.redo()} title={t("إعادة · Ctrl+Shift+Z")} aria-label={t("إعادة · Ctrl+Shift+Z")}>
     <Icon name="arrow-forward-up" size={17} />
   </button>
   <ThemeSwitch />
   <span class="sep"></span>
   <button class="win" onclick={() => win.minimize()} aria-label={t("تصغير")}><Icon name="minus" size={16} /></button>
-  <button class="win" onclick={() => win.toggleMaximize()} aria-label={t("تكبير")}><Icon name="square" size={14} /></button>
+  <button class="win" onclick={() => win.toggleMaximize()} aria-label={t(maximized ? "استعادة حجم النافذة" : "تكبير")}><Icon name={maximized ? "restore" : "square"} size={14} /></button>
   <button class="win close" onclick={() => win.close()} aria-label={t("إغلاق")}><Icon name="x" size={16} /></button>
 </header>
 
@@ -89,6 +102,8 @@
     border-radius: 6px;
     background: rgb(17 17 17 / 0.14);
   }
+  .save-state {font-size:var(--text-caption);}
+  @media(max-width:760px){.save-state{display:none}}
   .grow {
     flex: 1;
     align-self: stretch;
@@ -116,4 +131,5 @@
     background: #c42b1c;
     color: white;
   }
+  @media (max-width: 640px) { .word { display:none; } }
 </style>

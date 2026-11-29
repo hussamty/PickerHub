@@ -8,10 +8,10 @@
 
 <div class="toasts" role="status" aria-live="polite">
   {#each app.toasts as toast (toast.id)}
-    <div class="toast glass glass-dense" class:error={toast.tone === "error"} transition:fly={{ y: 24, duration: app.motion ? 260 : 0 }}>
+    <button onpointerenter={() => app.pause(toast.id)} onpointerleave={() => toast.tone !== "error" && app.resume(toast.id)} onfocus={() => app.pause(toast.id)} onblur={() => toast.tone !== "error" && app.resume(toast.id)} onclick={() => app.dismiss(toast.id)} class="toast glass glass-dense" class:error={toast.tone === "error"} transition:fly={{ y: 24, duration: app.motion ? 260 : 0 }}>
       {#if toast.color}<span class="chip" style:background={toast.color}></span>{/if}
       <span>{t(toast.text, ...(toast.args ?? []))}</span>
-    </div>
+    </button>
   {/each}
 </div>
 
@@ -28,6 +28,7 @@
     pointer-events: none;
   }
   .toast {
+    color:var(--ink); cursor:pointer;
     display: flex;
     align-items: center;
     gap: 10px;

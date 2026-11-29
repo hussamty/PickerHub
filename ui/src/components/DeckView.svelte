@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  export interface Specimen { hex: string; name: string }
+  export interface Specimen { id?: string; hex: string; name: string }
 </script>
 
 <script lang="ts">
-  // A fanned stack of cards (desktop/Controls.cs, Deck; desktop/Library.cs, DeckView). The pile leans
+  // A fanned stack of cards. The pile leans
   // away from the reading edge and opens a little under the pointer. The top card flips to its
   // reverse; stepping deals the next one forward, and the one that leaves slides away to the side.
   import type { Snippet } from "svelte";
@@ -22,20 +22,55 @@
   let flipped = $state(false);
   let flip = $state(1);
   let busy = $state(false);
+  let flipGeneration = 0;
   let step = 0; // +1 after moving forward, -1 after moving back
   let rows = $state<Record<string, NameRow>>({});
   let back = $state<Frame | null>(null);
 
   const count = $derived(items.length);
-  $effect(() => { if (index >= count) index = Math.max(0, count - 1); });
+  const identity = $derived(items[index]?.id ?? items[index]?.hex);
+  $effect(() => {
+    void identity;
+    flipGeneration++;
+    busy = false;
+    flipped = false;
+    flip = 1;
+    return () => {
+      flipGeneration++;
+    };
+  });
+  $effect(() => {
+    if (index < 0 || index >= count) index = Math.max(0, count - 1);
+  });
+  const start = $derived(Math.floor(index / 48) * 48);
   const pile = $derived(Array.from({ length: Math.min(DEPTH, count) }, (_, d) => ({ d, i: (index + d) % count })));
   $effect(() => {
-    const need = items.map((s) => s.hex).filter((h) => !rows[h]);
-    if (need.length) ipc.names([...new Set(need)]).then((r) => { const next = { ...rows }; r.forEach((x) => (next[x.hex] = x)); rows = next; });
+    const need = pile
+      .map((card) => items[card.i])
+      .filter(Boolean)
+      .map((s) => s.hex)
+      .filter((h) => !rows[h]);
+    if (need.length)
+      ipc.names([...new Set(need)]).then((r) => {
+        const next = { ...rows };
+        r.forEach((x) => (next[x.hex] = x));
+        rows = next;
+      });
   });
   $effect(() => {
     const top = items[index];
-    if (flipped && top) ipc.frame(top.hex, 4).then((f) => (back = f)).catch((e) => app.fail(e));
+    let active = true;
+    back = null;
+    if (flipped && top)
+      ipc
+        .frame(top.hex, 4)
+        .then((f) => {
+          if (active) back = f;
+        })
+        .catch((e) => app.fail(e));
+    return () => {
+      active = false;
+    };
   });
 
   const pose = (d: number, f = 1) => `translate(${-d * 30 * spread}px, ${d * 3}px) rotate(${-d * 5 * spread}deg) scale(${(1 - d * 0.03) * f}, ${1 - d * 0.03})`;
@@ -64,6 +99,8 @@
 
   function go(by: number) {
     if (count < 2) return;
+    flipGeneration++;
+    busy = false;
     step = by;
     flipped = false;
     flip = 1;
@@ -71,20 +108,28 @@
   }
   export function show(i: number) {
     if (i === index || i < 0 || i >= count) return;
+    flipGeneration++;
+    busy = false;
+    flip = 1;
     step = 1;
     flipped = false;
     index = i;
   }
   async function turn() {
     if (busy || !count) return;
-    if (!app.motion) { flipped = !flipped; return; }
+    if (!app.motion) {
+      flipped = !flipped;
+      return;
+    }
+    const generation = ++flipGeneration;
     busy = true;
     flip = 0.02;
     await new Promise((r) => setTimeout(r, 125));
+    if (generation !== flipGeneration) return;
     flipped = !flipped;
     flip = 1;
     await new Promise((r) => setTimeout(r, 125));
-    busy = false;
+    if (generation === flipGeneration) busy = false;
   }
   function keys(e: KeyboardEvent) {
     if (e.key === "ArrowLeft") go(1);
@@ -94,7 +139,7 @@
     e.preventDefault();
   }
   const arabic = $derived(app.language === "ar");
-  const name = (s: Specimen) => s.name;
+  const name = (s: Specimen) => (!arabic && rows[s.hex]?.name === s.name ? rows[s.hex].english : s.name);
   const family = (hex: string) => (rows[hex] ? (app.language === "en" ? rows[hex].family : rows[hex].base) : "");
   const strip = (v: string) => v.replace("rgb", "").replace("hsl", "").replace(/^\(|\)$/g, "");
 </script>
@@ -186,7 +231,8 @@
         {@render extra?.()}
       </header>
       <div class="dots">
-        {#each items as s, i}
+        {#each items.slice(start, start + 48) as s, offset}
+          {@const i = start + offset}
           <button class="pick" class:on={i === index} style:background={s.hex} title="{s.name}  {s.hex}" aria-label="{s.name} {s.hex}" onclick={() => show(i)}></button>
         {/each}
       </div>
@@ -222,7 +268,7 @@
     cursor: pointer;
   }
   .deck:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--accent-stroke);
     outline-offset: 6px;
     border-radius: 26px;
   }
@@ -426,11 +472,11 @@
     transform: scale(1.08);
   }
   .pick.on {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--accent-stroke);
     outline-offset: 2px;
   }
   .pick:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--accent-stroke);
     outline-offset: 2px;
   }
 </style>

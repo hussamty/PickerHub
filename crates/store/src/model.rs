@@ -1,6 +1,6 @@
 //! The library as it is saved in `workspace.json`, schema 2.
 //!
-//! Field names, defaults and every validation rule follow `desktop/Workspace.cs`, so a file written
+//! Field names and defaults follow the schema used by PickerHub 1.x, so a file written
 //! by PickerHub 1.x opens here and a file written here opens in 1.x. Fields this version does not
 //! know are kept in `extra` and written back unchanged.
 use crate::error::StoreError;
@@ -235,6 +235,14 @@ impl Workspace {
         if w.version > SCHEMA {
             return Err(StoreError::NewerVersion);
         }
+        for d in &mut w.discoveries {
+            if !d.extra.contains_key("english")
+                && let Some(theme) = pickerhub::daily::THEMES.iter().find(|t| t.name == d.name)
+            {
+                d.extra
+                    .insert("english".into(), Value::String(theme.english.into()));
+            }
+        }
         w.validate()?;
         if old_names {
             refresh_automatic_names(w.palettes.iter_mut().flat_map(|p| p.colors.iter_mut()));
@@ -247,7 +255,10 @@ impl Workspace {
         let ok = self.version == SCHEMA
             && is_hex(&self.color)
             && matches!(self.theme.as_str(), "light" | "dark")
-            && matches!(self.copy_format.as_str(), "HEX" | "RGB" | "HSL")
+            && matches!(
+                self.copy_format.as_str(),
+                "HEX" | "RGB" | "HSL" | "OKLCH" | "RGBA"
+            )
             && matches!(self.language.as_str(), "ar" | "en")
             && matches!(self.library_view.as_str(), "grid" | "list" | "deck")
             && SHORTCUTS.contains(&self.shortcut.as_str())
@@ -278,6 +289,17 @@ impl Workspace {
             && self.gradients.iter().all(|g| {
                 is_name(&g.name)
                     && matches!(g.kind.as_str(), "linear" | "radial")
+                    && [
+                        ("interpolation", &["", "oklch", "oklab"][..]),
+                        ("shape", &["circle", "ellipse"][..]),
+                        ("origin", &["center", "left", "right", "top", "bottom"][..]),
+                    ]
+                    .iter()
+                    .all(|(key, allowed)| {
+                        g.extra
+                            .get(*key)
+                            .is_none_or(|v| v.as_str().is_some_and(|s| allowed.contains(&s)))
+                    })
                     && (0..=360).contains(&g.angle)
                     && (2..=32).contains(&g.stops.len())
                     && g.stops.iter().all(|s| is_hex(&s.hex) && (0..=100).contains(&s.pos))

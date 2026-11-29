@@ -1,4 +1,4 @@
-// Every tool in one place: its name, icon and one-line purpose (desktop/Shell.cs).
+// Every tool in one place: its name, icon and one-line purpose.
 export const TOOLS = [
   { title: "ملتقط الألوان", icon: "color-picker", about: "اختر لوناً واضبطه وانسخ قيمه." },
   { title: "لوحات الألوان", icon: "palette", about: "ألوان مشاريعك في مكان واحد." },

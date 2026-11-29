@@ -22,7 +22,11 @@ fn sample(p: POINT) -> Option<Rgb> {
         let dc = GetDC(std::ptr::null_mut());
         let c = GetPixel(dc, p.x, p.y);
         ReleaseDC(std::ptr::null_mut(), dc);
-        (c != CLR_INVALID).then(|| Rgb((c & 0xff) as u8, ((c >> 8) & 0xff) as u8, ((c >> 16) & 0xff) as u8))
+        (c != CLR_INVALID).then_some(Rgb(
+            (c & 0xff) as u8,
+            ((c >> 8) & 0xff) as u8,
+            ((c >> 16) & 0xff) as u8,
+        ))
     }
 }
 
@@ -112,7 +116,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 /// What the hooks saw, and which key or button they are still swallowing until it is released
-/// (desktop/native/windows.c): only picking actions are taken; Alt+Tab and every other key pass.
+///: only picking actions are taken; Alt+Tab and every other key pass.
 struct Held {
     actions: VecDeque<LensAction>,
     key: u32,

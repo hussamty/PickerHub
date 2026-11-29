@@ -1,4 +1,4 @@
-//! The live lens (desktop/Magnifier.cs). A block of brand black follows the pointer with the pixels
+//! The live lens. A block of brand black follows the pointer with the pixels
 //! around it magnified, the chosen pixel framed in yellow and its value beneath.
 //!
 //! - X11: the pointer and keyboard are held on the root window (`LensSession`), and the lens is a
@@ -52,7 +52,11 @@ pub type Outcome = Result<Vec<Rgb>, CaptureError>;
 
 /// A native lens session (X11: pointer grab on the root window; Windows: low-level hooks), with the
 /// lens drawn in a small always-on-top window that follows the pointer.
-pub async fn native(app: &AppHandle, multiple: bool, open: fn() -> Result<Box<dyn pickerhub_capture::LensSource>, CaptureError>) -> Outcome {
+pub async fn native(
+    app: &AppHandle,
+    multiple: bool,
+    open: fn() -> Result<Box<dyn pickerhub_capture::LensSource>, CaptureError>,
+) -> Outcome {
     let height = if multiple { HEIGHT_MULTIPLE } else { HEIGHT };
     let started = crate::support::start();
     let lens = WebviewWindowBuilder::new(app, "lens", WebviewUrl::App("index.html#lens".into()))
@@ -68,6 +72,7 @@ pub async fn native(app: &AppHandle, multiple: bool, open: fn() -> Result<Box<dy
         .visible(false)
         .build()
         .map_err(|e| CaptureError::new("lens", "تعذّر بدء القطّارة.").with(e))?;
+    *app.state::<Lens>().latest.lock().unwrap() = None;
     let app2 = app.clone();
     let lens2 = lens.clone();
     let result = tauri::async_runtime::spawn_blocking(move || -> Outcome {
@@ -76,6 +81,7 @@ pub async fn native(app: &AppHandle, multiple: bool, open: fn() -> Result<Box<dy
         let mut picked: Vec<Rgb> = Vec::new();
         let mut last = (i32::MIN, i32::MIN);
         let mut shown = false;
+        let mut previous = None;
         // Give the window a moment to load before frames are sent to it.
         std::thread::sleep(std::time::Duration::from_millis(250));
         loop {
@@ -108,20 +114,52 @@ pub async fn native(app: &AppHandle, multiple: bool, open: fn() -> Result<Box<dy
                 last = p;
                 // Beside the pointer, on whichever side has room within the monitor under it, so the
                 // lens never covers what it reads.
-                let monitor = app2.monitor_from_point(p.0 as f64, p.1 as f64).ok().flatten();
+                let monitor = app2
+                    .monitor_from_point(p.0 as f64, p.1 as f64)
+                    .ok()
+                    .flatten();
                 let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
                 let (mx, my, mw, mh) = monitor
-                    .map(|m| (m.position().x as f64, m.position().y as f64, m.size().width as f64, m.size().height as f64))
+                    .map(|m| {
+                        (
+                            m.position().x as f64,
+                            m.position().y as f64,
+                            m.size().width as f64,
+                            m.size().height as f64,
+                        )
+                    })
                     .unwrap_or((0.0, 0.0, 1e5, 1e5));
                 let (w, h, gap) = (WIDTH * scale, height * scale, GAP * scale);
                 let place = |pos: f64, size: f64, start: f64, end: f64| {
-                    if pos + gap + size <= end { pos + gap } else { (pos - gap - size).max(start) }
+                    if pos + gap + size <= end {
+                        pos + gap
+                    } else {
+                        (pos - gap - size).max(start)
+                    }
                 };
-                let _ = lens2.set_position(tauri::PhysicalPosition::new(place(p.0 as f64, w, mx, mx + mw), place(p.1 as f64, h, my, my + mh)));
+                let _ = lens2.set_position(tauri::PhysicalPosition::new(
+                    place(p.0 as f64, w, mx, mx + mw),
+                    place(p.1 as f64, h, my, my + mh),
+                ));
             }
             let patch = session.sample(p.0, p.1)?;
-            let hexes: Vec<String> = picked.iter().map(|c| c.hex()).collect();
-            let _ = app2.emit_to("lens", "lens-frame", frame(&patch, &hexes, multiple));
+            if previous
+                .as_ref()
+                .is_none_or(|(pixels, count)| pixels != &patch || *count != picked.len())
+            {
+                let hexes = picked
+                    .iter()
+                    .rev()
+                    .take(6)
+                    .rev()
+                    .map(|c| c.hex())
+                    .collect::<Vec<_>>();
+                let mut update = frame(&patch, &hexes, multiple);
+                update.count = picked.len();
+                *app2.state::<Lens>().latest.lock().unwrap() = Some(update.clone());
+                let _ = app2.emit_to("lens", "lens-frame", update);
+                previous = Some((patch, picked.len()));
+            }
             if !shown {
                 let _ = lens2.show();
                 shown = true;
@@ -157,7 +195,7 @@ pub struct Lens {
     /// One still frame and its picture per full-screen surface, by window label.
     #[cfg(target_os = "linux")]
     frozen: Mutex<std::collections::HashMap<String, pickerhub_capture::screencast::Frozen>>,
-    backdrop: Mutex<std::collections::HashMap<String, String>>,
+    latest: Mutex<Option<Frame>>,
 }
 
 #[cfg(target_os = "linux")]
@@ -183,31 +221,29 @@ pub async fn shared(app: &AppHandle, multiple: bool) -> Outcome {
     let mut surfaces: Vec<(String, i32)> = Vec::new();
     {
         let mut sharing = lens.sharing.lock().await;
-        let Some(sharing) = sharing.as_mut() else { return Ok(Vec::new()) };
+        let Some(sharing) = sharing.as_mut() else {
+            return Ok(Vec::new());
+        };
         for (n, stream) in sharing.streams.iter_mut().enumerate() {
             let index = monitors
                 .iter()
-                .position(|m| (m.0 - stream.position.0).abs() <= 2 && (m.1 - stream.position.1).abs() <= 2)
+                .position(|m| {
+                    (m.0 - stream.position.0).abs() <= 2 && (m.1 - stream.position.1).abs() <= 2
+                })
                 .unwrap_or(n.min(monitors.len().saturating_sub(1)));
-            let Some(frozen) = stream.freeze(true, std::time::Duration::from_millis(400))? else { continue };
+            let Some(frozen) = stream.freeze(true, std::time::Duration::from_millis(400))? else {
+                continue;
+            };
             let label = format!("overlay-{n}");
-            let (w, h) = (frozen.width, frozen.height);
-            let rgb: Vec<u8> = frozen.rgba.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
-            // The picture the surface shows: JPEG is quick to make and to draw; the lens reads the exact frame.
-            let jpeg = tauri::async_runtime::spawn_blocking(move || {
-                let mut out = Vec::new();
-                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92).encode(&rgb, w, h, image::ExtendedColorType::Rgb8).map(|_| out)
-            })
-            .await
-            .map_err(|e| CaptureError::new("lens", "تعذّر بدء القطّارة.").with(e))?
-            .map_err(|e| CaptureError::new("lens", "تعذّر بدء القطّارة.").with(e))?;
-            lens.backdrop.lock().unwrap().insert(label.clone(), format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpeg)));
             lens.frozen.lock().unwrap().insert(label.clone(), frozen);
             surfaces.push((label, index as i32));
         }
     }
     if surfaces.is_empty() {
-        return Err(CaptureError::new("stream_empty", "لم يصل إطار من الشاشة. أعد فتح القطّارة أو استخدم منتقي النظام."));
+        return Err(CaptureError::new(
+            "stream_empty",
+            "لم يصل إطار من الشاشة. أعد فتح القطّارة أو استخدم منتقي النظام.",
+        ));
     }
     let (tx, rx) = tokio::sync::oneshot::channel();
     *lens.waiting.lock().unwrap() = Some(tx);
@@ -244,7 +280,7 @@ pub async fn shared(app: &AppHandle, multiple: bool) -> Outcome {
         let _ = w.close();
     }
     lens.frozen.lock().unwrap().clear();
-    lens.backdrop.lock().unwrap().clear();
+
     outcome
 }
 
@@ -255,7 +291,15 @@ async fn gdk_monitors(app: &AppHandle) -> Vec<(i32, i32, i32, i32)> {
     let _ = app.run_on_main_thread(move || {
         use gtk::gdk::prelude::MonitorExt;
         let list = gtk::gdk::Display::default()
-            .map(|d| (0..d.n_monitors()).filter_map(|i| d.monitor(i)).map(|m| { let g = m.geometry(); (g.x(), g.y(), g.width(), g.height()) }).collect())
+            .map(|d| {
+                (0..d.n_monitors())
+                    .filter_map(|i| d.monitor(i))
+                    .map(|m| {
+                        let g = m.geometry();
+                        (g.x(), g.y(), g.width(), g.height())
+                    })
+                    .collect()
+            })
             .unwrap_or_default();
         let _ = tx.send(list);
     });
@@ -270,23 +314,61 @@ pub struct Sampled {
 
 /// The picture a full-screen surface shows while the user picks: its own monitor's frame.
 #[tauri::command]
-pub fn lens_backdrop(app: AppHandle, window: tauri::WebviewWindow) -> Option<String> {
-    app.state::<Lens>().backdrop.lock().unwrap().get(window.label()).cloned()
+pub fn lens_backdrop(app: AppHandle, window: tauri::WebviewWindow) -> tauri::ipc::Response {
+    #[cfg(target_os = "linux")]
+    if let Some(f) = app
+        .state::<Lens>()
+        .frozen
+        .lock()
+        .unwrap()
+        .get(window.label())
+    {
+        let mut data = Vec::with_capacity(8 + f.rgba.len());
+        data.extend(f.width.to_le_bytes());
+        data.extend(f.height.to_le_bytes());
+        data.extend_from_slice(&f.rgba);
+        return tauri::ipc::Response::new(data);
+    }
+    let _ = (app, window);
+    tauri::ipc::Response::new(Vec::new())
+}
+
+#[tauri::command]
+pub fn lens_latest(app: AppHandle) -> Option<Frame> {
+    app.state::<Lens>().latest.lock().unwrap().clone()
 }
 
 /// The overlay asks for the pixels under the pointer, as fractions of its width and height, which
 /// map onto the frozen frame whatever the scale.
 #[tauri::command]
-pub fn lens_sample(app: AppHandle, window: tauri::WebviewWindow, fx: f64, fy: f64) -> Result<Sampled, AppError> {
+pub fn lens_sample(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    fx: f64,
+    fy: f64,
+) -> Result<Sampled, AppError> {
     #[cfg(target_os = "linux")]
     {
         let lens = app.state::<Lens>();
         let frozen = lens.frozen.lock().unwrap();
-        let Some(f) = frozen.get(window.label()) else { return Ok(Sampled { frame: None }) };
-        let patch = f.sample(fx.clamp(0.0, 1.0) * f.size.0 as f64, fy.clamp(0.0, 1.0) * f.size.1 as f64);
-        let picked: Vec<String> = lens.picked.lock().unwrap().iter().map(|c| c.hex()).collect();
+        let Some(f) = frozen.get(window.label()) else {
+            return Ok(Sampled { frame: None });
+        };
+        let patch = f.sample(
+            fx.clamp(0.0, 1.0) * f.size.0 as f64,
+            fy.clamp(0.0, 1.0) * f.size.1 as f64,
+        );
+        let picked: Vec<String> = lens
+            .picked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.hex())
+            .collect();
         let multiple = *lens.multiple.lock().unwrap();
-        return Ok(Sampled { frame: Some(frame(&patch, &picked, multiple)) });
+        Ok(Sampled {
+            frame: Some(frame(&patch, &picked, multiple)),
+        })
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -300,14 +382,24 @@ pub fn lens_sample(app: AppHandle, window: tauri::WebviewWindow, fx: f64, fy: f6
 pub fn lens_done(app: AppHandle, hex: Option<String>) {
     let lens = app.state::<Lens>();
     let multiple = *lens.multiple.lock().unwrap();
-    if let Some(h) = hex.as_deref().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) {
-        lens.picked.lock().unwrap().push(Rgb((h >> 16) as u8, (h >> 8) as u8, h as u8));
+    if let Some(h) = hex
+        .as_deref()
+        .and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok())
+    {
+        lens.picked
+            .lock()
+            .unwrap()
+            .push(Rgb((h >> 16) as u8, (h >> 8) as u8, h as u8));
         if multiple {
             return;
         }
     }
     let picked = std::mem::take(&mut *lens.picked.lock().unwrap());
-    let outcome = if hex.is_none() && !multiple { Vec::new() } else { picked };
+    let outcome = if hex.is_none() && !multiple {
+        Vec::new()
+    } else {
+        picked
+    };
     if let Some(tx) = lens.waiting.lock().unwrap().take() {
         let _ = tx.send(Ok(outcome));
     }
@@ -326,7 +418,7 @@ pub fn capture_portal() -> bool {
     }
 }
 
-/// Opens screen sharing ahead of the first pick (desktop/CaptureOptions.cs, EnableLiveSharing): the
+/// Opens screen sharing ahead of the first pick: the
 /// compositor asks for consent now, so the next F8 shows the live lens at once. False when the user
 /// declined.
 #[tauri::command]

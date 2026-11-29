@@ -6,7 +6,7 @@ One nature-inspired palette every 24 hours of use, opened from a sealed pack on 
 
 - `src/daily.rs` holds everything that decides anything: the catalog of 36 themes, the dark and light variants, the contrast check, the choice of theme, the cooldown, clock checks and the state file.
 - `src/lib.rs` exposes it as one C function, `daily(request, len)`, taking JSON `{dir, action, value}` and returning JSON through the same output buffer as the other calls. Actions: `status`, `reveal`, `save`, `apply`, `dismiss`, `adjust` (value `lighter`, `darker`, `muted` or `vivid`).
-- `desktop/Daily.cs` is the page and `desktop/PackStage.cs` its envelope-and-cards scene. It shows what the core returns and reports what the user did. It never sends a time: the core reads the clock itself.
+- `ui/src/pages/Daily.svelte` is the page and `ui/src/components/DailyStage.svelte` its envelope-and-cards scene. It shows what the core returns and reports what the user did. It never sends a time: the core reads the clock itself.
 - State is `daily_palette_state.json` in the application data folder, beside `workspace.json`.
 
 ## Palettes
@@ -55,4 +55,4 @@ cargo test --locked
 
 ## The opening scene
 
-`desktop/PackStage.cs` holds the scene. The envelope is drawn in two layers (back with lining, front pocket with the flap) so the cards can sit between them. Cards are ordinary controls posed with a perspective matrix, so the cards that fly out are the same ones that stay on the page. Every motion is a damped spring: a cue sets a target or gives a push, and the spring supplies the ease and the bounce, which is why nothing snaps or overshoots unnaturally at any frame rate. Confetti is drawn in two depth layers: far pieces are small and soft, a few near pieces are large, out of focus and drawn over everything.
+`ui/src/components/DailyStage.svelte` holds the scene. The envelope is drawn in two layers (back with lining, front pocket with the flap) so the cards can sit between them. Cards are ordinary controls posed with a perspective matrix, so the cards that fly out are the same ones that stay on the page. Every motion is a damped spring: a cue sets a target or gives a push, and the spring supplies the ease and the bounce, which is why nothing snaps or overshoots unnaturally at any frame rate. Confetti is drawn in two depth layers: far pieces are small and soft, a few near pieces are large, out of focus and drawn over everything.

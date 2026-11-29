@@ -1,54 +1,12 @@
-//! PickerHub core and a native C ABI. See docs/architecture.md.
+//! PickerHub core. See docs/architecture.md.
 pub mod color;
 pub mod daily;
 pub mod names;
 pub mod vision;
 use color::Color;
 use serde_json::{Value, json};
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-thread_local! {
-    static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    static PIXELS: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-fn output(value: Value) -> usize {
-    OUT.with_borrow_mut(|out| {
-        *out = value.to_string().into_bytes();
-        out.as_ptr() as usize
-    })
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn output_len() -> usize {
-    OUT.with_borrow(|out| out.len())
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn describe(rgb: u32) -> usize {
-    output(Color::unpack(rgb).describe())
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn harmony(rgb: u32, kind: u32) -> usize {
-    output(json!(Color::unpack(rgb).harmonies(kind)))
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn contrast(fg: u32, bg: u32) -> usize {
-    let f = Color::unpack(fg);
-    let b = Color::unpack(bg);
-    let ratio = f.ratio(b);
-    output(
-        json!({"ratio":ratio,"aa":ratio>=4.5,"large":ratio>=3.,"aaa":ratio>=7.,"aaaLarge":ratio>=4.5,"suggestion":f.suggestion(b).hex()}),
-    )
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn pixel_buffer(bytes: u32) -> usize {
-    if bytes == 0 || bytes > 4 * 1024 * 1024 {
-        return 0;
-    }
-    PIXELS.with_borrow_mut(|buf| {
-        buf.resize(bytes as usize, 0);
-        buf.as_mut_ptr() as usize
-    })
-}
 /// The colors of an image, as a person would list them.
 ///
 /// Counting the most common shades alone fills the list with near-copies of the background and
@@ -63,8 +21,11 @@ pub extern "C" fn pixel_buffer(bytes: u32) -> usize {
 /// highlights, compression fringes and stray pixels at a group's edges the way an average is, so the
 /// reported color, and the name it is given, are those of the area a person would point at.
 pub fn dominant(rgba: &[u8], count: usize) -> Vec<Value> {
-    const ALIKE: f64 = 0.055;
-    const SAME: f64 = 0.08;
+    dominant_at(rgba, count, 1.0)
+}
+fn dominant_at(rgba: &[u8], count: usize, sensitivity: f64) -> Vec<Value> {
+    let alike = 0.055 * sensitivity;
+    let same = 0.08 * sensitivity;
     const NOISE: f64 = 0.0008;
     struct Group {
         sum: [u64; 3],
@@ -125,9 +86,9 @@ pub fn dominant(rgba: &[u8], count: usize) -> Vec<Value> {
         let lab = shade.oklab();
         let near = groups.iter_mut().map(|g| (apart(g.lab, lab), g)).min_by(|x, y| x.0.total_cmp(&y.0));
         match near {
-            Some((d, g)) if d < ALIKE => {
-                for i in 0..3 {
-                    g.sum[i] += b[i]
+            Some((d, g)) if d < alike => {
+                for (sum, channel) in g.sum.iter_mut().zip(b) {
+                    *sum += channel
                 }
                 g.weight += b[3];
                 g.members.push((lab, b[3], shade));
@@ -142,7 +103,7 @@ pub fn dominant(rgba: &[u8], count: usize) -> Vec<Value> {
     groups.sort_by_key(|g| std::cmp::Reverse(g.weight));
     let mut merged: Vec<Group> = Vec::new();
     for g in groups {
-        match merged.iter_mut().find(|m| apart(m.lab, g.lab) < SAME) {
+        match merged.iter_mut().find(|m| apart(m.lab, g.lab) < same) {
             Some(m) => {
                 for i in 0..3 {
                     m.sum[i] += g.sum[i]
@@ -184,7 +145,16 @@ pub fn dominant(rgba: &[u8], count: usize) -> Vec<Value> {
 /// never on a boundary it shares with another. Coordinates are pixel centres as fractions of the
 /// image: `x` and `y` run from 0 to 1. `depth` is how many pixels the mark sits from the region's edge.
 pub fn locate(rgba: &[u8], width: usize, height: usize, count: usize) -> Vec<Value> {
-    let mut colors = dominant(rgba, count);
+    locate_sensitive(rgba, width, height, count, 1.0)
+}
+pub fn locate_sensitive(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    count: usize,
+    sensitivity: f64,
+) -> Vec<Value> {
+    let mut colors = dominant_at(rgba, count, sensitivity.clamp(0.25, 1.0));
     let size = width * height;
     if colors.is_empty() || size == 0 || rgba.len() < size * 4 || colors.len() >= u8::MAX as usize {
         return colors;
@@ -328,40 +298,6 @@ fn deepest(labels: &[u8], width: usize, height: usize, label: u8) -> Option<(usi
     // Chamfer units are three per pixel step.
     Some((best.2, best.3, best.0 / 3))
 }
-#[unsafe(no_mangle)]
-pub extern "C" fn extract_at(width: u32, height: u32, count: u32) -> usize {
-    PIXELS.with_borrow_mut(|buf| {
-        let result = locate(buf, width as usize, height as usize, count as usize);
-        *buf = Vec::new();
-        output(json!(result))
-    })
-}
-#[unsafe(no_mangle)]
-pub extern "C" fn extract(count: u32) -> usize {
-    PIXELS.with_borrow_mut(|buf| {
-        let result = dominant(buf, count as usize);
-        *buf = Vec::new();
-        output(json!(result))
-    })
-}
-
-/// Palette of the day. `request` points to `len` bytes of UTF-8 JSON: `{dir, action, value}`.
-/// The caller supplies no time: the engine reads the clock itself.
-///
-/// # Safety
-/// `request` must be valid for reads of `len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn daily(request: *const u8, len: usize) -> usize {
-    if request.is_null() || len > 64 * 1024 {
-        return output(json!({"error": "طلب غير صالح."}));
-    }
-    let bytes = unsafe { std::slice::from_raw_parts(request, len) };
-    output(match std::str::from_utf8(bytes) {
-        Ok(text) => daily::request(text),
-        Err(_) => json!({"error": "طلب غير صالح."}),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,8 +421,14 @@ mod tests {
         // Two yellow patches, a big one on the right; stray yellow pixels scattered over grey.
         let (w, h) = (100, 60);
         let image = canvas(w, h, |x, y| {
-            if (60..90).contains(&x) && (10..50).contains(&y) || (5..15).contains(&x) && (5..15).contains(&y) { [240, 200, 20] }
-            else if (x * 7 + y * 13) % 97 == 0 { [240, 200, 20] } else { [128, 128, 128] }
+            if (60..90).contains(&x) && (10..50).contains(&y)
+                || (5..15).contains(&x) && (5..15).contains(&y)
+                || (x * 7 + y * 13) % 97 == 0
+            {
+                [240, 200, 20]
+            } else {
+                [128, 128, 128]
+            }
         });
         let found = locate(&image, w, h, 4);
         let (x, y) = mark(&found, "#F0C814", w, h);

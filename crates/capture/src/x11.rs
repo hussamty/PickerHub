@@ -76,7 +76,7 @@ pub fn pick() -> Result<Option<Rgb>, CaptureError> {
 }
 
 /// A live lens session: the pointer and keyboard held on the root window until the user picks or
-/// cancels, the pointer read every frame and a square of pixels around it (desktop/native/x11.c).
+/// cancels, the pointer read every frame and a square of pixels around it.
 pub struct LensSession {
     conn: x11rb::rust_connection::RustConnection,
     root: u32,

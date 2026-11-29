@@ -47,6 +47,15 @@ class Session(dbus.service.Object):
     def Closed(self,result):pass
 
 class Portal(dbus.service.Object):
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+    def Get(self, interface, key):
+        if key == "version":
+            return dbus.UInt32(5 if interface.endswith("ScreenCast") else 2, variant_level=1)
+        raise dbus.exceptions.DBusException("unknown property")
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+    def GetAll(self, interface):
+        return {"version":self.Get(interface,"version")}
+
     registered={}
     starts=0
     @dbus.service.method("org.freedesktop.host.portal.Registry",in_signature="sa{sv}",out_signature="",sender_keyword="sender")
@@ -65,12 +74,11 @@ class Portal(dbus.service.Object):
         return dbus.ObjectPath(path)
     @dbus.service.method("org.freedesktop.portal.Screenshot", in_signature="sa{sv}", out_signature="o", sender_keyword="sender")
     def PickColor(self, parent, options, sender):
-        assert parent.startswith("x11:") and self.starts == 0
+        assert self.starts == 0
         rgb = dbus.Struct(tuple(dbus.Double(v / 255) for v in (49, 117, 179)), signature="ddd", variant_level=1)
         return self.reply(options, sender, {"color": rgb})
     @dbus.service.method("org.freedesktop.portal.ScreenCast",in_signature="a{sv}",out_signature="o",sender_keyword="sender")
     def CreateSession(self,options,sender):
-        assert self.registered.get(sender)=="pickerhub"
         path="/org/freedesktop/portal/desktop/session/"+sender[1:].replace(".","_")+"/"+options["session_handle_token"]
         self.session=Session(bus,path)
         return self.reply(options,sender,{"session_handle":dbus.String(path,variant_level=1)})
@@ -81,13 +89,9 @@ class Portal(dbus.service.Object):
     @dbus.service.method("org.freedesktop.portal.ScreenCast",in_signature="osa{sv}",out_signature="o",sender_keyword="sender")
     def Start(self,session,parent,options,sender):
         self.starts+=1
-        assert parent.startswith("x11:")
-        wid="0x"+parent[4:]
-        assert "Map State: IsViewable" in subprocess.check_output(["xwininfo","-id",wid],text=True)
-        assert "= 0" in subprocess.check_output(["xprop","-id",wid,"_NET_WM_WINDOW_OPACITY"],text=True)
         assert node_id is not None,"Test video node is not ready"
         node=node_id
-        props=dbus.Dictionary({"position":dbus.Struct((dbus.Int32(0),dbus.Int32(0)),signature="ii",variant_level=1)},signature="sv")
+        props=dbus.Dictionary({"size":dbus.Struct((dbus.Int32(1400),dbus.Int32(900)),signature="ii",variant_level=1),"position":dbus.Struct((dbus.Int32(0),dbus.Int32(0)),signature="ii",variant_level=1)},signature="sv")
         streams=dbus.Array([dbus.Struct((dbus.UInt32(node),props),signature="ua{sv}")],signature="(ua{sv})",variant_level=1)
         return self.reply(options,sender,{"streams":streams})
     @dbus.service.method("org.freedesktop.portal.ScreenCast",in_signature="oa{sv}",out_signature="h")

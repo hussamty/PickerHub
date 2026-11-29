@@ -27,7 +27,7 @@
 
 @custom-variant light (&:where([data-theme=light], [data-theme=light] *));
 
-/* ---------- Brand and type scale (desktop/Theme.axaml, desktop/Ui.cs) ---------- */
+/* ---------- Brand and type scale ---------- */
 @theme {
   --font-sans: "Plus Jakarta Sans", "Noto Kufi Arabic", system-ui, sans-serif;
   --font-arabic: "Noto Kufi Arabic", "Plus Jakarta Sans", sans-serif;
@@ -117,7 +117,7 @@
   --card-tint: rgb(255 255 255 / 0.55);
   --dense-tint: rgb(255 255 255 / 0.9);
   --sheet-tint: rgb(255 255 255 / 0.88);
-  --scrim: rgb(17 17 17 / 0.28);
+  --scrim: rgb(17 17 17 / 0.42);
   --pool-yellow: rgb(255 240 0 / 0.42);
   --pool-neutral: rgb(17 17 17 / 0.1);
   --pool-core: rgb(255 240 0 / 0.22);
@@ -402,3 +402,12 @@ html.surface .room,
 html.surface body::after {
   display: none;
 }
+
+:root { --accent-stroke: #fff000; }
+[data-theme="light"] { --accent-stroke: #111; }
+html :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--accent-stroke) !important; outline-offset: -2px; }
+html.comfortable { --text-body: 16px; --text-caption: 13px; --text-label: 15px; --text-control: 15px; }
+input[type=number] { color-scheme: dark; }
+[data-theme="light"] input[type=number] { color-scheme: light; }
+
+input[type="number"]::-webkit-inner-spin-button { opacity: .65; }

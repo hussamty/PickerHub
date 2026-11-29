@@ -84,7 +84,7 @@ pub async fn pick_once(app: &AppHandle, stay_hidden: bool, copy: bool) -> Result
     let started = crate::support::start();
     let result = sample(app, false).await.map(|v| v.into_iter().next());
     match &result {
-        Err(e) => crate::support::failed(if portal { "capture" } else { "capture-lens" }, &e.code),
+        Err(e) => crate::support::failed(if portal { "capture" } else { "capture-lens" }, e.code),
         Ok(Some(_)) if portal => crate::support::measured("system-picker-selection", started),
         _ => {}
     }
@@ -127,7 +127,7 @@ pub async fn pick_many(app: AppHandle, state: State<'_, AppState>, palette: Stri
     }
     let outcome = sample(&app, true).await;
     if let Err(e) = &outcome {
-        crate::support::failed("capture-many", &e.code);
+        crate::support::failed("capture-many", e.code);
     }
     if window.is_some() {
         crate::system::show(&app);

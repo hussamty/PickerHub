@@ -29,7 +29,7 @@
 </script>
 
 <script lang="ts">
-  // The palette-of-the-day scene (desktop/PackStage.cs): a sealed envelope that opens, deals its cards
+  // The palette-of-the-day scene: a sealed envelope that opens, deals its cards
   // and falls away, and afterwards the same cards at rest in a row. The envelope is drawn in two
   // layers so the cards sit between its back and its front pocket; its flap turns about the top edge,
   // seen through the stage's lens: closed it lies over the pocket (front layer), past upright it
@@ -45,7 +45,7 @@
     cards?: Card[]; sealed: boolean; serial?: number; onopen?: () => Promise<Card[] | null>; oncopy?: (c: Card) => void; ondone?: () => void;
   } = $props();
 
-  // ---- Geometry (desktop/PackStage.cs) ----
+  // ---- Geometry ----
   const CW = 150, CH = 210, TALL = 400, SHORT = 300, TOP = 44, LENS = 900;
   const W = 188, H = 244, HEAD = 120, RIM = 62, CORNER = 10, MOUTH = 9, APEX = 128, TIP = 16, SEAL_R = 19, SEAL_Y = 92;
   // Paint reaches past the envelope for its shadow; the flap's own canvas keeps a small margin.
@@ -807,4 +807,5 @@
     pointer-events: none;
     background: linear-gradient(90deg, rgb(255 255 255 / 0) 36%, rgb(255 255 255 / 0.32) 50%, rgb(255 255 255 / 0) 64%);
   }
+  :global([dir="rtl"]) .foot .code { text-align: right; }
 </style>

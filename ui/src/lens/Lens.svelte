@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The lens (desktop/Magnifier.cs, MagnifierView): a block of brand black holding the magnified
+  // The lens: a block of brand black holding the magnified
   // pixels, the pixel under the pointer framed in signal yellow, and its value beneath. Drawn opaque
   // so it reads the same with or without a compositor. The zoom glides instead of jumping.
   import { onMount } from "svelte";

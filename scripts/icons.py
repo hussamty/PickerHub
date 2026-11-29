@@ -1,4 +1,4 @@
-"""Render desktop/Assets/icon.svg into the PNG, ICO and ICNS files the app and its packages use.
+"""Render src-tauri/icons/icon.svg into the PNG, ICO and ICNS files the app and its packages use.
 
 Needs ffmpeg built with librsvg, and Pillow. Run after editing the SVG; the outputs are committed.
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-ASSETS = Path(__file__).resolve().parents[1] / "desktop" / "Assets"
+ASSETS = Path(__file__).resolve().parents[1] / "src-tauri" / "icons"
 SOURCE = (ASSETS / "icon.svg").read_text(encoding="utf-8")
 # At small sizes the neighbouring pixels in the lens would blur into noise: the mark is drawn
 # larger about its own centre (518, 534), with the picked pixel alone in the lens.
@@ -28,11 +28,11 @@ def render(svg, size):
 def main():
     assert SMALL.count('display="none"') == 1 and "scale(1.1)" in SMALL, "the small variant no longer matches the SVG structure"
     images = {size: render(SMALL if size <= 64 else SOURCE, size) for size in (16, 24, 32, 48, 64, 128, 256, 512, 1024)}
-    for size in (16, 24, 32, 48, 64, 128, 256, 512):
-        images[size].save(ASSETS / f"icon-{size}.png", optimize=True)
-    render(SMALL, 128).save(ASSETS / "icon-small-128.png", optimize=True)
-    images[256].save(ASSETS / "app.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)], append_images=[images[s] for s in (16, 24, 32, 48, 64, 128)])
-    images[1024].save(ASSETS / "app.icns", append_images=[images[s] for s in (16, 32, 64, 128, 256, 512)])
+    for size, name in [(32, "32x32.png"), (128, "128x128.png"), (512, "icon.png")]:
+        images[size].save(ASSETS / name, optimize=True)
+    images[256].save(ASSETS / "icon.ico", sizes=[(s,s) for s in (16,24,32,48,64,128,256)],
+                     append_images=[images[s] for s in (16,24,32,48,64,128)])
+    images[1024].save(ASSETS / "icon.icns", append_images=[images[s] for s in (16,32,64,128,256,512)])
     for path in sorted(ASSETS.iterdir()):
         print(f"{path.name:14} {path.stat().st_size:>8}")
 

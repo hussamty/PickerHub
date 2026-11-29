@@ -1,4 +1,4 @@
-// Boundary labeling for the image guide (desktop/ColorGuide.cs, Callouts): one label per marked color
+// Boundary labeling for the image guide: one label per marked color
 // in a column beside the frame, and a leader from each mark out to its label.
 //
 // The marks are split at their median x: the left half is labeled on the left and the right half on the

@@ -1,6 +1,6 @@
 # Using PickerHub in real work
 
-Use PickerHub 1.0.0 on GNOME for one week of your usual design or development work. The goal is to find where a routine task takes extra clicks, interrupts the app you were using, or feels slow often enough to fix.
+Use the current PickerHub build on GNOME for one week of your usual design or development work. The goal is to find where a routine task takes extra clicks, interrupts the app you were using, or feels slow often enough to fix.
 
 ## Capture colors while working
 

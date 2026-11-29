@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Tabler outline icons (desktop/Icons), drawn in the inherited text color.
+  // Tabler outline icons, drawn in the inherited text color.
   const files = import.meta.glob("../icons/*.svg", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const icons: Record<string, string> = {};
   // Normalized once: no comments, and every icon drawn as an outline in the current color.

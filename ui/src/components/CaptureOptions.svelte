@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Capture mode on Wayland (desktop/CaptureOptions.cs). The system picker gives one color with no
+  // Capture mode on Wayland. The system picker gives one color with no
   // lens; the live lens needs screen sharing, which the compositor asks consent for once and which
   // stays open until it is ended here, in Settings or from the tray. Opened from the button beside
   // the eyedropper, or when a multiple pick was refused because only the lens can make one.

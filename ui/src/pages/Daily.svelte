@@ -13,16 +13,25 @@
   import DailyStage, { type Card } from "../components/DailyStage.svelte";
   import { fade } from "svelte/transition";
 
-  interface Role { role: string; label: string; hex: string; ink: string; name: string; rgb: string; hsl: string }
+  interface Role {
+    role: string;
+    label: string;
+    hex: string;
+    ink: string;
+    name: string;
+    english: string;
+    rgb: string;
+    hsl: string;
+  }
   interface DailyPalette { id: string; name: string; english: string; story: string; storyEnglish: string; serial: number; createdAt: string; moods: { tag: string; label: string }[]; dark: Role[]; light: Role[]; accessible: boolean }
   interface Status { state: "sealed" | "revealed" | "waiting" | "clock"; palette: DailyPalette | null; remaining: number; retryAt: string | null; nextAt: string | null; serial: number; altered: boolean; fresh: boolean; flags: { saved: boolean; applied: boolean; dismissed: boolean } }
 
   const FORMATS = ["HEX", "RGB", "HSL"];
   let d = $state<Status | null>(null);
   let dark = $state(app.theme === "dark");
-  let format = $state(0);
+  let format = $state(app.tools.dailyFormat);
   let remaining = $state(0);
-  let names = $state<Record<string, string>>({});
+
   let sheet = $state<"" | "archive" | "locks">("");
   let arrived = $state(true);
   let stage = $state<DailyStage | null>(null);
@@ -52,12 +61,17 @@
 
   const p = $derived(d?.palette ?? null);
   const roles = $derived(p ? (dark ? p.dark : p.light) : []);
-  $effect(() => {
-    if (app.language !== "en" || !roles.length) return;
-    ipc.names(roles.map((r) => r.hex)).then((rows) => (names = Object.fromEntries(rows.map((r) => [r.hex, r.english]))));
-  });
+
   const code = (r: Role) => (format === 0 ? r.hex : format === 1 ? r.rgb : r.hsl);
-  const cards = $derived<Card[]>(roles.map((r) => ({ hex: r.hex, ink: r.ink, label: t(r.label), code: code(r), name: app.language === "en" ? (names[r.hex] ?? r.name) : r.name })));
+  const cards = $derived<Card[]>(
+    roles.map((r) => ({
+      hex: r.hex,
+      ink: r.ink,
+      label: t(r.label),
+      code: code(r),
+      name: app.language === "en" ? r.english : r.name,
+    })),
+  );
   const title = $derived(p ? (app.language === "en" ? p.english : p.name) + t(dark ? " (داكن)" : " (فاتح)") : "");
   const story = $derived(p ? (app.language === "en" ? p.storyEnglish : p.story) : "");
   const span = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
@@ -77,13 +91,23 @@
   function remember(pal: DailyPalette) {
     const id = `${pal.id}:${pal.serial}`;
     if (app.ws!.discoveries.some((x) => x.id === id)) return;
-    const discovery: Discovery = { id, name: pal.name, createdAt: pal.createdAt, light: roleMap(pal.light), dark: roleMap(pal.dark) };
+    const discovery: Discovery = {
+      id,
+      name: pal.name,
+      english: pal.english,
+      createdAt: pal.createdAt,
+      light: roleMap(pal.light),
+      dark: roleMap(pal.dark),
+    };
     app.edit([{ op: "archive", discovery }]);
   }
   async function reveal(): Promise<Card[] | null> {
     try {
       const next: Status = await ipc.daily("reveal");
-      if (!next.fresh || !next.palette) { d = next; return null; }
+      if (!next.fresh || !next.palette) {
+        d = next;
+        return null;
+      }
       arrived = false;
       opening = true;
       d = next;
@@ -91,8 +115,17 @@
       remember(next.palette);
       app.toast("فُتحت باقة اليوم: {0}", undefined, [app.language === "en" ? next.palette.english : next.palette.name]);
       const list = dark ? next.palette.dark : next.palette.light;
-      return list.map((r) => ({ hex: r.hex, ink: r.ink, label: t(r.label), code: code(r), name: r.name }));
-    } catch (e) { app.fail(e); return null; }
+      return list.map((r) => ({
+        hex: r.hex,
+        ink: r.ink,
+        label: t(r.label),
+        code: code(r),
+        name: app.language === "en" ? r.english : r.name,
+      }));
+    } catch (e) {
+      app.fail(e);
+      return null;
+    }
   }
   const newId = () => crypto.randomUUID().replaceAll("-", "");
   async function save() {
@@ -132,6 +165,9 @@
   }
   async function replay() { await ipc.daily("reset"); d = null; await load(); app.toast("الظرف مغلق من جديد"); }
   const local = (iso: string | null) => (iso ? new Date(iso).toLocaleString(app.language === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }) : "");
+  $effect(() => {
+    app.tools.dailyFormat = format;
+  });
 </script>
 
 {#if app.preview}<p class="preview muted">{t("معاينة: مكتبة مؤقتة تُحذف عند الإغلاق ولا تمسّ مكتبتك. R لإعادة المعاينة.")}</p>{/if}
@@ -219,13 +255,13 @@
     {#each app.ws!.discoveries as entry (entry.id)}
       <article class="entry">
         <div class="entry-head">
-          <strong>{entry.name}</strong>
+          <strong>{app.language === "en" ? entry.english ?? entry.name : entry.name}</strong>
           <span class="muted small">{local(entry.createdAt)}</span>
         </div>
         <div class="dots">{#each ROLES as r}{#if entry[dark ? "dark" : "light"][r]}<span class="dot small-dot" style:background={entry[dark ? "dark" : "light"][r]} title={t(ROLE_LABELS[r])}></span>{/if}{/each}</div>
         <div class="row">
           <button class="pill" onclick={() => exportThemes({ light: withLocks(entry.light), dark: withLocks(entry.dark) })}>{t("تصدير")}</button>
-          <button class="pill" onclick={() => app.edit([{ op: "import", into: null, palette: { id: "", name: entry.name + t(dark ? " (داكن)" : " (فاتح)"), collection: "", roles: entry[dark ? "dark" : "light"], colors: ROLES.filter((r) => entry[dark ? "dark" : "light"][r]).map((r) => ({ id: newId(), name: t(ROLE_LABELS[r]), hex: entry[dark ? "dark" : "light"][r], favorite: false })) } }], "حُفظت الباقة كلوحة جديدة")}>{t("حفظ كلوحة")}</button>
+          <button class="pill" onclick={() => app.edit([{ op: "import", into: null, palette: { id: "", name: (app.language==="en" ? entry.english??entry.name : entry.name) + t(dark ? " (داكن)" : " (فاتح)"), collection: "", roles: entry[dark ? "dark" : "light"], colors: ROLES.filter((r) => entry[dark ? "dark" : "light"][r]).map((r) => ({ id: newId(), name: t(ROLE_LABELS[r]), hex: entry[dark ? "dark" : "light"][r], favorite: false })) } }], "حُفظت الباقة كلوحة جديدة")}>{t("حفظ كلوحة")}</button>
         </div>
       </article>
     {/each}

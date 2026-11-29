@@ -1,4 +1,4 @@
-//! Wayland live lens: one user-approved ScreenCast session per app run (desktop/WaylandCapture.cs).
+//! Wayland live lens: one user-approved ScreenCast session per app run.
 //! Each shared monitor becomes a GStreamer pipeline `pipewiresrc ! videoconvert ! appsink`; a sample
 //! reads a square of the newest frame. GStreamer is loaded at run time, as 1.x did, so the app has
 //! no build-time dependency on it and still runs (with the system picker) where it is missing.

@@ -52,6 +52,10 @@
     <Toggle label="اتباع مظهر النظام" checked={ws.followSystemTheme} onchange={(v) => app.setting("followSystemTheme", v)} />
     <Toggle label="تقليل الحركة" checked={ws.reduceMotion} onchange={(v) => app.setting("reduceMotion", v)} />
     <Toggle label="تقليل الشفافية" checked={ws.reduceTransparency} onchange={(v) => app.setting("reduceTransparency", v)} />
+    <Toggle label="مؤشر النظام" checked={!!ws.systemCursor} onchange={(value) => app.setting("systemCursor", value)} />
+    <Toggle label="خلفية محايدة" checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
+    <Toggle label="تثبيت قائمة الأدوات" checked={!!ws.pinnedNavigation} onchange={(value) => app.setting("pinnedNavigation", value)} />
+    <Toggle label="تكبير النص" checked={!!ws.comfortableText} onchange={(value) => app.setting("comfortableText", value)} />
     <Toggle label="زجاج كامل" hint="تمويه حي خلف كل اللوحات. أجمل على الأجهزة القوية وأبطأ على غيرها." checked={!!ws.fullGlass} onchange={(v) => app.setting("fullGlass", v)} />
   </section>
 
@@ -64,9 +68,10 @@
 
   <section>
     <h3>{t("القطّارة")}</h3>
+    <p class="muted"><kbd>Ctrl/⌘ K</kbd> {t("الأوامر")} · <kbd>F8</kbd> {t("القطّارة")} · <kbd>Ctrl/⌘ Z</kbd> {t("تراجع")} · <kbd>Ctrl Y / Ctrl/⌘ Shift Z</kbd> {t("إعادة")}</p>
     <Toggle label="نسخ اللون تلقائياً بعد الالتقاط" checked={ws.autoCopy} onchange={(v) => app.setting("autoCopy", v)} />
     <div class="line"><span>{t("صيغة النسخ")}</span>
-      <Choice options={["HEX", "RGB", "HSL"]} value={["HEX", "RGB", "HSL"].indexOf(ws.copyFormat)} onchange={(i) => app.setting("copyFormat", ["HEX", "RGB", "HSL"][i])} raw />
+      <Choice options={["HEX", "RGB", "HSL", "OKLCH", "RGBA"]} value={["HEX", "RGB", "HSL", "OKLCH", "RGBA"].indexOf(ws.copyFormat)} onchange={(i) => app.setting("copyFormat", ["HEX", "RGB", "HSL", "OKLCH", "RGBA"][i])} raw />
     </div>
     {#if ws.copyFormat === "HEX"}
       <Toggle label="أحرف HEX كبيرة" checked={ws.hexUppercase} onchange={(v) => app.setting("hexUppercase", v)} />

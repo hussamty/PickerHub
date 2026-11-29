@@ -1,10 +1,11 @@
-//! The app's live state: the open library, its undo history and its writer.
+//! The app's live state: the open library, its undo history and pending save recovery.
 use pickerhub::color::Color;
-use pickerhub_store::{Backup, EditHistory, ErrorBody, Store, StoreError, Workspace, Writer};
+use pickerhub_store::{Backup, EditHistory, ErrorBody, Store, StoreError, Workspace};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// An error as the interface receives it. `message` is Arabic source text, which the interface
@@ -24,15 +25,18 @@ impl AppError {
         self.detail = Some(e.to_string());
         self
     }
-    pub fn with_message(mut self, m: &str) -> Self {
-        self.message = m.into();
-        self
-    }
 }
 impl From<&StoreError> for AppError {
     fn from(e: &StoreError) -> Self {
         let b = ErrorBody::from(e);
-        Self { code: b.code, message: b.message, detail: None }
+        match e {
+            StoreError::Io(err) => Self::new("io", "تعذّر حفظ المكتبة").with_detail(err),
+            _ => Self {
+                code: b.code,
+                message: b.message,
+                detail: None,
+            },
+        }
     }
 }
 impl From<StoreError> for AppError {
@@ -45,15 +49,30 @@ impl From<StoreError> for AppError {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub workspace: Workspace,
+    pub revision: u64,
     pub can_undo: bool,
     pub can_redo: bool,
 }
 
+#[derive(Clone, Copy)]
+enum Change {
+    Content,
+    Preference,
+    Travel(bool),
+}
+struct Unwritten {
+    workspace: Workspace,
+    action: Change,
+}
+
 pub struct AppState {
+    revision: AtomicU64,
+    unwritten: Mutex<Option<Unwritten>>,
     store: Arc<Mutex<Store>>,
     workspace: Mutex<Workspace>,
+    // Held only under the workspace lock. Reuse the last durable bytes for undo and rollback.
+    encoded: Mutex<String>,
     history: Mutex<EditHistory>,
-    writer: Writer,
     cache: Mutex<HashMap<(u8, u8, u8), Value>>,
     folder: PathBuf,
     pub recovery_notice: Option<String>,
@@ -66,13 +85,13 @@ impl AppState {
         let workspace = store.load()?;
         let recovery_notice = store.recovery_notice.map(str::to_string);
         let store = Arc::new(Mutex::new(store));
-        let saver = store.clone();
-        let writer = Writer::new(move |json| saver.lock().unwrap().save_snapshot(json));
         Ok(Self {
             store,
+            revision: AtomicU64::new(0),
+            unwritten: Mutex::new(None),
+            encoded: Mutex::new(serde_json::to_string(&workspace).expect("valid workspace")),
             workspace: Mutex::new(workspace),
             history: Mutex::default(),
-            writer,
             cache: Mutex::default(),
             folder,
             recovery_notice,
@@ -86,62 +105,210 @@ impl AppState {
         self.workspace.lock().unwrap()
     }
     pub fn snapshot(&self) -> Snapshot {
+        let w = self.workspace();
+        self.snapshot_of(&w)
+    }
+    fn snapshot_of(&self, w: &Workspace) -> Snapshot {
         let h = self.history.lock().unwrap();
-        let workspace = self.workspace().clone();
-        // The timing log follows its setting from every change that reaches the interface.
-        crate::support::follow(workspace.diagnostics_enabled, &self.folder);
-        Snapshot { workspace, can_undo: h.can_undo(), can_redo: h.can_redo() }
-    }
 
-    /// Applies a change to a copy, validates it, then makes it current, records it and saves it.
-    pub fn edit(&self, record: bool, change: impl FnOnce(&mut Workspace) -> Result<(), StoreError>) -> Result<Snapshot, AppError> {
-        {
-            let mut w = self.workspace();
-            let mut next = w.clone();
-            change(&mut next)?;
-            next.validate()?;
-            if next == *w {
-                drop(w);
-                return Ok(self.snapshot());
-            }
-            let after = next.to_json();
-            if record {
-                self.history.lock().unwrap().commit(w.to_json(), &after);
-            }
-            *w = next;
-            self.writer.enqueue(after);
+        Snapshot {
+            workspace: w.clone(),
+            revision: self.revision.load(Ordering::Relaxed),
+            can_undo: h.can_undo(),
+            can_redo: h.can_redo(),
         }
-        Ok(self.snapshot())
     }
 
+    pub fn ensure_saved(&self) -> Result<(), AppError> {
+        let _workspace = self.workspace();
+        self.check_pending()
+    }
+    fn check_pending(&self) -> Result<(), AppError> {
+        if self.unwritten.lock().unwrap().is_some() {
+            return Err(AppError::new("io", "تعذّر حفظ المكتبة"));
+        }
+        Ok(())
+    }
+    fn publish(&self, w: &mut Workspace, next: Workspace, action: Change) -> Result<(), AppError> {
+        let json = serde_json::to_string(&next).expect("workspace serializes");
+        if let Err(e) = self.store.lock().unwrap().write_validated(&json) {
+            *self.unwritten.lock().unwrap() = Some(Unwritten {
+                workspace: next,
+                action,
+            });
+            return Err(e.into());
+        }
+        let mut encoded = self.encoded.lock().unwrap();
+        let previous = std::mem::replace(&mut *encoded, json);
+        match action {
+            Change::Content => self.history.lock().unwrap().commit(previous, &encoded),
+            Change::Travel(forward) => {
+                self.history.lock().unwrap().travel(previous, forward);
+            }
+            Change::Preference => {}
+        }
+        *w = next;
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+    pub fn recover(&self, discard: bool) -> Result<Snapshot, AppError> {
+        let mut w = self.workspace();
+        let pending = self.unwritten.lock().unwrap().take();
+        if !discard && let Some(p) = pending {
+            self.publish(&mut w, p.workspace, p.action)?;
+        }
+        Ok(self.snapshot_of(&w))
+    }
+    pub fn edit(
+        &self,
+        record: bool,
+        change: impl FnOnce(&mut Workspace) -> Result<(), StoreError>,
+    ) -> Result<Snapshot, AppError> {
+        self.change(record, change, |w, _| self.snapshot_of(w))
+    }
+    pub fn change<R>(
+        &self,
+        record: bool,
+        change: impl FnOnce(&mut Workspace) -> Result<(), StoreError>,
+        reply: impl FnOnce(&Workspace, u64) -> R,
+    ) -> Result<R, AppError> {
+        let mut w = self.workspace();
+        self.check_pending()?;
+        let before = self.revision.load(Ordering::Relaxed);
+        let mut next = w.clone();
+        change(&mut next)?;
+        next.validate()?;
+        if next != *w {
+            self.publish(
+                &mut w,
+                next,
+                if record {
+                    Change::Content
+                } else {
+                    Change::Preference
+                },
+            )?;
+        }
+        Ok(reply(&w, before))
+    }
+    /// These operations validate their complete input before mutating an already validated
+    /// workspace. Keep its compact undo entry, and rebuild the old state only on write failure.
+    pub fn edit_small(&self, op: crate::edit::Op, base: u64) -> Result<Value, AppError> {
+        use crate::edit::{Op, apply};
+        let mut w = self.workspace();
+        self.check_pending()?;
+        let before_revision = self.revision.load(Ordering::Relaxed);
+        let mut encoded = self.encoded.lock().unwrap();
+        let fields = match &op {
+            Op::Favorite { palette, id, value } => {
+                Some(serde_json::json!({"favorite":{"palette":palette,"id":id,"value":value}}))
+            }
+            Op::SetColor { .. } | Op::Remember { .. } | Op::Forget { .. } | Op::ClearHistory => {
+                None
+            }
+            _ => return Err(StoreError::invalid_library().into()),
+        };
+        apply(&mut w, op)?;
+        let after = serde_json::to_string(&*w).unwrap();
+        if after != *encoded {
+            if let Err(e) = self.store.lock().unwrap().write_validated(&after) {
+                let prior = serde_json::from_str(&encoded)
+                    .expect("the current workspace serialized successfully");
+                let pending = std::mem::replace(&mut *w, prior);
+                *self.unwritten.lock().unwrap() = Some(Unwritten {
+                    workspace: pending,
+                    action: Change::Content,
+                });
+                return Err(e.into());
+            }
+            let previous = std::mem::replace(&mut *encoded, after);
+            self.history.lock().unwrap().commit(previous, &encoded);
+            self.revision.fetch_add(1, Ordering::Relaxed);
+        }
+        let changes =
+            fields.unwrap_or_else(|| serde_json::json!({"color":w.color,"history":w.history}));
+        Ok(self.edit_reply(&w, base, before_revision, Some(changes)))
+    }
+    pub fn edit_reply(
+        &self,
+        w: &Workspace,
+        base: u64,
+        before: u64,
+        changes: Option<Value>,
+    ) -> Value {
+        let revision = self.revision.load(Ordering::Relaxed);
+        if base == before
+            && let Some(changes) = changes
+        {
+            let h = self.history.lock().unwrap();
+
+            return serde_json::json!({"revision":revision,"base":base,"changes":changes,"canUndo":h.can_undo(),"canRedo":h.can_redo()});
+        }
+        serde_json::to_value(self.snapshot_of(w)).unwrap()
+    }
     pub fn travel(&self, forward: bool) -> Result<Snapshot, AppError> {
         {
             let mut w = self.workspace();
-            let current = w.to_json();
-            let Some(next) = self.history.lock().unwrap().travel(current, forward) else { drop(w); return Ok(self.snapshot()) };
-            let parsed = Workspace::parse(&next)?;
-            *w = parsed;
-            self.writer.enqueue(next);
+            self.check_pending()?;
+            let next = self
+                .history
+                .lock()
+                .unwrap()
+                .peek(forward)
+                .map(str::to_owned);
+            if let Some(next) = next {
+                let mut restored = Workspace::parse(&next)?;
+                // Undo edits to content while keeping the current preferences and daily archive.
+                restored.extra.clone_from(&w.extra);
+                restored.discoveries.clone_from(&w.discoveries);
+                restored.limit.clone_from(&w.limit);
+                restored
+                    .use_wayland_screen_sharing
+                    .clone_from(&w.use_wayland_screen_sharing);
+                restored.reduce_motion.clone_from(&w.reduce_motion);
+                restored
+                    .diagnostics_enabled
+                    .clone_from(&w.diagnostics_enabled);
+                restored.language.clone_from(&w.language);
+                restored
+                    .reduce_transparency
+                    .clone_from(&w.reduce_transparency);
+                restored.library_view.clone_from(&w.library_view);
+                restored
+                    .follow_system_theme
+                    .clone_from(&w.follow_system_theme);
+                restored.auto_copy.clone_from(&w.auto_copy);
+                restored.copy_format.clone_from(&w.copy_format);
+                restored.hex_uppercase.clone_from(&w.hex_uppercase);
+                restored.hex_prefix.clone_from(&w.hex_prefix);
+                restored.global_shortcut.clone_from(&w.global_shortcut);
+                restored.quick_pick.clone_from(&w.quick_pick);
+                restored.shortcut.clone_from(&w.shortcut);
+                restored.theme.clone_from(&w.theme);
+                restored.history.truncate(restored.limit as usize);
+                self.publish(&mut w, restored, Change::Travel(forward))?;
+            }
         }
         Ok(self.snapshot())
     }
 
     pub fn export_backup(&self) -> Result<String, AppError> {
-        let w = self.workspace().clone();
-        Ok(self.store.lock().unwrap().export_backup(&w)?)
+        let w = self.workspace();
+        let unwritten = self.unwritten.lock().unwrap();
+        let export = unwritten.as_ref().map(|p| &p.workspace).unwrap_or(&w);
+        Ok(self.store.lock().unwrap().export_backup(export)?)
     }
 
     pub fn restore(&self, backup: &Backup) -> Result<Snapshot, AppError> {
-        self.writer.flush().map_err(|m| AppError::new("io", "تعذّر حفظ المكتبة").with_detail(m))?;
+        let mut w = self.workspace();
+        self.check_pending()?;
         self.store.lock().unwrap().restore(backup)?;
-        *self.workspace() = backup.workspace.clone();
+        self.revision.fetch_add(1, Ordering::Relaxed);
+        *w = backup.workspace.clone();
+        *self.encoded.lock().unwrap() = serde_json::to_string(&*w).expect("validated backup");
         self.history.lock().unwrap().clear();
+        drop(w);
         Ok(self.snapshot())
-    }
-
-    /// Waits for the last change to reach the disk. Called before the app exits.
-    pub fn flush(&self) -> Result<(), String> {
-        self.writer.flush()
     }
 
     /// Color descriptions are pure; a bounded cache keeps grids and drags cheap.
@@ -157,5 +324,88 @@ impl AppState {
         }
         cache.insert(key, v.clone());
         v
+    }
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn rejected_save_can_be_exported_retried_or_discarded() {
+        let dir = std::env::temp_dir().join(pickerhub_store::model::new_id());
+        let state = AppState::open(dir.clone(), false).unwrap();
+        let initial = state.snapshot();
+        let path = dir.join("workspace.json");
+        std::fs::create_dir(&path).unwrap();
+        let change = |hex: &'static str| {
+            move |w: &mut Workspace| {
+                w.color = hex.into();
+                Ok(())
+            }
+        };
+        assert!(state.edit(true, change("#123456")).is_err());
+        assert!(state.ensure_saved().is_err());
+        assert_eq!(state.snapshot().workspace.color, initial.workspace.color);
+        assert_eq!(
+            Backup::parse(&state.export_backup().unwrap())
+                .unwrap()
+                .workspace
+                .color,
+            "#123456"
+        );
+        assert!(state.recover(false).is_err());
+        state.recover(true).unwrap();
+        state.ensure_saved().unwrap();
+        assert!(!state.snapshot().can_undo);
+        assert!(state.edit(true, change("#654321")).is_err());
+        std::fs::remove_dir(&path).unwrap();
+        let saved = state.recover(false).unwrap();
+        assert_eq!(saved.revision, 1);
+        assert_eq!(
+            Workspace::parse(&std::fs::read_to_string(path).unwrap())
+                .unwrap()
+                .color,
+            "#654321"
+        );
+        assert_eq!(
+            state.travel(false).unwrap().workspace.color,
+            initial.workspace.color
+        );
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn concurrent_reads_edits_and_history_preserve_preferences() {
+        let dir = std::env::temp_dir().join(pickerhub_store::model::new_id());
+        let state = AppState::open(dir.clone(), false).unwrap();
+        std::thread::scope(|group| {
+            for worker in 0..3 {
+                let state = &state;
+                group.spawn(move || {
+                    for step in 0..8 {
+                        state
+                            .edit(true, |w| {
+                                w.color = format!("#1234{worker}{step}");
+                                Ok(())
+                            })
+                            .unwrap();
+                        state.snapshot().workspace.validate().unwrap();
+                    }
+                });
+            }
+        });
+        state
+            .edit(false, |w| {
+                w.language = "en".into();
+                Ok(())
+            })
+            .unwrap();
+        for _ in 0..12 {
+            assert_eq!(state.travel(false).unwrap().workspace.language, "en");
+        }
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

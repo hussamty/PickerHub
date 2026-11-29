@@ -226,13 +226,62 @@ const NEUTRAL: &[(f64, u32, &str, &str)] = &[
 ];
 /// Tinted grays: dark, middle, light and very light, for each kind of tint. Each reference sits inside its
 /// band of chroma, between the neutral and tint limits, so it is named after itself.
-const TINTED: &[(&str, [(u32, &str, &str); 4])] = &[
-    ("rose", [(0x442F32, "رمادي وردي داكن", "Dark rose gray"), (0x897073, "رمادي وردي", "Rose gray"), (0xD1B6B9, "رمادي وردي فاتح", "Light rose gray"), (0xFFE4E8, "وردي ضبابي", "Misty rose")]),
-    ("warm", [(0x3F332A, "رمادي بني داكن", "Dark taupe"), (0x837468, "رمادي بني", "Taupe"), (0xCBBAAE, "رمادي بني فاتح", "Light taupe"), (0xFEEADB, "كتاني", "Linen")]),
-    ("yellow", [(0x383628, "رمادي زيتوني داكن", "Dark olive gray"), (0x7A7866, "رمادي زيتوني", "Olive gray"), (0xC1BFAC, "بيج", "Beige"), (0xF3EFD8, "عاجي", "Ivory")]),
-    ("green", [(0x2D3A2A, "رمادي مخضر داكن", "Dark green gray"), (0x6E7C6A, "رمادي مخضر", "Green gray"), (0xB3C3B0, "رمادي مخضر فاتح", "Light green gray"), (0xE4F4E0, "أبيض مخضر", "Honeydew")]),
-    ("cool", [(0x263844, "فحمي مزرق", "Charcoal blue"), (0x677A89, "رمادي أردوازي", "Slate gray"), (0xACC1D1, "رمادي مزرق فاتح", "Light blue gray"), (0xD7F3FF, "أبيض مزرق", "Ghost white")]),
-    ("purple", [(0x393143, "رمادي أرجواني داكن", "Dark purple gray"), (0x7C7387, "رمادي أرجواني", "Purple gray"), (0xC2B9CF, "رمادي خزامي", "Lavender gray"), (0xF3EAFF, "خزامي", "Lavender")]),
+type TintedFamily = (&'static str, [(u32, &'static str, &'static str); 4]);
+const TINTED: &[TintedFamily] = &[
+    (
+        "rose",
+        [
+            (0x442F32, "رمادي وردي داكن", "Dark rose gray"),
+            (0x897073, "رمادي وردي", "Rose gray"),
+            (0xD1B6B9, "رمادي وردي فاتح", "Light rose gray"),
+            (0xFFE4E8, "وردي ضبابي", "Misty rose"),
+        ],
+    ),
+    (
+        "warm",
+        [
+            (0x3F332A, "رمادي بني داكن", "Dark taupe"),
+            (0x837468, "رمادي بني", "Taupe"),
+            (0xCBBAAE, "رمادي بني فاتح", "Light taupe"),
+            (0xFEEADB, "كتاني", "Linen"),
+        ],
+    ),
+    (
+        "yellow",
+        [
+            (0x383628, "رمادي زيتوني داكن", "Dark olive gray"),
+            (0x7A7866, "رمادي زيتوني", "Olive gray"),
+            (0xC1BFAC, "بيج", "Beige"),
+            (0xF3EFD8, "عاجي", "Ivory"),
+        ],
+    ),
+    (
+        "green",
+        [
+            (0x2D3A2A, "رمادي مخضر داكن", "Dark green gray"),
+            (0x6E7C6A, "رمادي مخضر", "Green gray"),
+            (0xB3C3B0, "رمادي مخضر فاتح", "Light green gray"),
+            (0xE4F4E0, "أبيض مخضر", "Honeydew"),
+        ],
+    ),
+    (
+        "cool",
+        [
+            (0x263844, "فحمي مزرق", "Charcoal blue"),
+            (0x677A89, "رمادي أردوازي", "Slate gray"),
+            (0xACC1D1, "رمادي مزرق فاتح", "Light blue gray"),
+            (0xD7F3FF, "أبيض مزرق", "Ghost white"),
+        ],
+    ),
+    (
+        "purple",
+        [
+            (0x393143, "رمادي أرجواني داكن", "Dark purple gray"),
+            (0x7C7387, "رمادي أرجواني", "Purple gray"),
+            (0xC2B9CF, "رمادي خزامي", "Lavender gray"),
+            (0xF3EAFF, "خزامي", "Lavender"),
+        ],
+    ),
 ];
 /// Hue bands in OKLCH degrees; the last one wraps past 360 back to 15.
 const BANDS: &[(f64, f64, Family)] = &[
@@ -564,12 +613,24 @@ mod tests {
         let mut last = None;
         for step in 0..360 {
             let f = family(0.55, 0.12, step as f64);
-            let f = if f == Family::Brown { Family::Orange } else if f == Family::Pink { Family::Red } else { f };
-            if let Some(prev) = last {
-                if prev != f {
-                    let (a, b) = (order.iter().position(|x| *x == prev).unwrap(), order.iter().position(|x| *x == f).unwrap());
-                    assert!((a + 1) % order.len() == b || (b + 1) % order.len() == a, "{prev:?} jumped to {f:?} at {step} degrees");
-                }
+            let f = if f == Family::Brown {
+                Family::Orange
+            } else if f == Family::Pink {
+                Family::Red
+            } else {
+                f
+            };
+            if let Some(prev) = last
+                && prev != f
+            {
+                let (a, b) = (
+                    order.iter().position(|x| *x == prev).unwrap(),
+                    order.iter().position(|x| *x == f).unwrap(),
+                );
+                assert!(
+                    (a + 1) % order.len() == b || (b + 1) % order.len() == a,
+                    "{prev:?} jumped to {f:?} at {step} degrees"
+                );
             }
             last = Some(f);
         }

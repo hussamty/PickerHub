@@ -67,15 +67,25 @@ pub async fn update_install(app: AppHandle) -> Result<(), AppError> {
     #[cfg(feature = "updater")]
     if update_supported() {
         use tauri::Manager;
+        app.state::<crate::state::AppState>().ensure_saved()?;
         let Some(update) = app.state::<Pending>().0.lock().unwrap().take() else {
             return Err(AppError::new("update_none", "لا يوجد تحديث جاهز. تحقق من التحديثات أولاً."));
         };
-        // The library is on disk before the installer replaces the program.
-        let _ = app.state::<crate::state::AppState>().flush();
-        update
-            .download_and_install(|_, _| {}, || {})
-            .await
-            .map_err(|e| AppError::new("update_install", "تعذّر تثبيت التحديث. لم يتغير شيء في نسختك الحالية.").with_detail(e))?;
+        let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| {
+            AppError::new(
+                "update_install",
+                "تعذّر تثبيت التحديث. لم يتغير شيء في نسختك الحالية.",
+            )
+            .with_detail(e)
+        })?;
+        app.state::<crate::state::AppState>().ensure_saved()?;
+        update.install(bytes).map_err(|e| {
+            AppError::new(
+                "update_install",
+                "تعذّر تثبيت التحديث. لم يتغير شيء في نسختك الحالية.",
+            )
+            .with_detail(e)
+        })?;
         app.restart();
     }
     let _ = app;

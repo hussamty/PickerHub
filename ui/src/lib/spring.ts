@@ -1,4 +1,4 @@
-// Damped springs as CSS easing (desktop/PackStage.cs moves everything with springs). A spring is
+// Damped springs as CSS easing. A spring is
 // sampled once into a `linear()` easing, so the browser runs it on the compositor at any frame rate.
 export function spring(stiffness = 170, damping = 16, mass = 1): { easing: string; duration: number } {
   const dt = 1 / 120;

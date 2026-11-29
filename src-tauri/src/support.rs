@@ -1,4 +1,4 @@
-//! The local timing log (desktop/SupportLog.cs): opt-in, bounded and off the main thread. An entry
+//! The local timing log: opt-in, bounded and off the main thread. An entry
 //! holds a time, the version, an operation name from a fixed list, an error code and a duration;
 //! never a message, a path, a color, a name or a picture. Entries go to `diagnostics.jsonl` in the
 //! library folder (256 KiB, then one previous file), and the last 64 of this session go into the

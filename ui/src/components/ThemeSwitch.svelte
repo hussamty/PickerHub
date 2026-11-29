@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Light and dark as one physical switch (desktop/ThemeSwitch.cs). A frosted knob slides in a
+  // Light and dark as one physical switch. A frosted knob slides in a
   // recessed track; its pixel moon bursts apart and gathers again as a sun while a rim light travels
   // round the knob. Clicking plays the change; dragging the knob scrubs it.
   import { onMount } from "svelte";

@@ -20,6 +20,11 @@ fn push(list: &mut Vec<String>, value: String) {
 }
 
 impl EditHistory {
+    pub fn peek(&self, forward: bool) -> Option<&str> {
+        (if forward { &self.redo } else { &self.undo })
+            .last()
+            .map(String::as_str)
+    }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }

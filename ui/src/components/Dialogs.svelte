@@ -18,7 +18,7 @@
 
 {#if app.dialog}
   {@const d = app.dialog}
-  <Sheet title={t(d.title)} onclose={() => close(null)} width={420}>
+  <Sheet title={t(d.title)} onclose={() => close(null)} width={d.kind === "choose" && d.anchor ? 285 : 420} anchor={d.kind === "choose" ? d.anchor : undefined}>
     {#if d.kind === "confirm"}
       {#if d.body}<p class="muted">{t(d.body)}</p>{/if}
       <div class="row">
@@ -27,7 +27,7 @@
       </div>
     {:else if d.kind === "prompt"}
       <form onsubmit={(e) => { e.preventDefault(); if (value.trim()) close(value.trim()); }}>
-        <input class="field" dir="auto" bind:value placeholder={d.placeholder ? t(d.placeholder) : ""} maxlength="100" />
+        <input class="field" dir="auto" aria-label={t(d.title)} bind:value placeholder={d.placeholder ? t(d.placeholder) : ""} maxlength="100" />
         <div class="row">
           <button class="pill pill-accent" type="submit" disabled={!value.trim()}>{t("حفظ")}</button>
           <button class="pill" type="button" onclick={() => close(null)}>{t("إلغاء")}</button>

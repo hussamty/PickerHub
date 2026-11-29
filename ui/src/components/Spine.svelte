@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Edge navigation (desktop/Controls.cs, Spine). One pane of glass grown out of the window's right
+  // Edge navigation. One pane of glass grown out of the window's right
   // edge through two concave shoulders. At rest it is a slim rail of icons; under the pointer or
   // keyboard focus it opens over the page and shows labels under a "Menu" header. One marker follows
   // the pointer from row to row and squashes on press; a second, filled marker shows the current tool
@@ -14,7 +14,8 @@
   let el: HTMLElement;
   let list: HTMLElement;
   let size = $state({ w: CLOSED, h: 400 });
-  let expanded = $state(false);
+  let hovering = $state(false);
+  const expanded = $derived(hovering || !!app.ws?.pinnedNavigation);
   let keyboard = false;
   let over = false;
   let closing = 0;
@@ -29,8 +30,7 @@
   });
 
   function expand(open: boolean) {
-    if (expanded === open) return;
-    expanded = open;
+    hovering = open;
   }
   function enter() {
     over = true;

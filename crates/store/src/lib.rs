@@ -1,7 +1,6 @@
 //! PickerHub library storage, shared by the Tauri app and its tests.
 //!
-//! The formats are those of PickerHub 1.x (`desktop/Workspace.cs`, `BackupBundle.cs`,
-//! `PaletteExchange.cs`, `SemanticPalette.cs`): the two versions read each other's files.
+//! Workspace, backup and exchange formats retain compatibility with PickerHub 1.x libraries.
 pub mod error;
 pub mod export;
 pub mod history;

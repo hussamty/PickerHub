@@ -4,7 +4,7 @@ Every platform then matches weights by OS/2 class, without depending on variable
 Download the upstream variable fonts from github.com/google/fonts (ofl/plusjakartasans and ofl/notokufiarabic)
 into one folder, then run:
 
-    uv run --with fonttools python scripts/fonts.py <folder> desktop/Fonts
+    uv run --with fonttools python scripts/fonts.py <folder> ui/public/fonts
 """
 import sys
 from pathlib import Path

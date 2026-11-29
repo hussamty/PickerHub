@@ -27,7 +27,10 @@ self.onmessage = (e: MessageEvent<Job>) => {
   const { id, width, height, canvas, pools } = e.data;
   const out = new Uint8ClampedArray(width * height * 4);
   // Bottom to top, as CSS stacks background layers: the last pool in the list is painted first.
-  const order = [...pools].reverse();
+  const steps = 4096;
+  const order = [...pools].reverse().map(p => ({ ...p, invRadiusSquared: 1 / (p.r * p.r),
+    alpha: Float32Array.from({ length: steps + 1 }, (_, i) => p.color[3] * falloff(p.stops, Math.sqrt(i / steps)))
+  }));
   let seed = 0x9e3779b9;
   const rand = () => {
     seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
@@ -38,8 +41,8 @@ self.onmessage = (e: MessageEvent<Job>) => {
       let r = canvas[0], g = canvas[1], b = canvas[2];
       for (const p of order) {
         const dx = x - p.x, dy = y - p.y;
-        const t = Math.sqrt(dx * dx + dy * dy) / p.r;
-        const a = p.color[3] * falloff(p.stops, t);
+        const squared = (dx * dx + dy * dy) * p.invRadiusSquared;
+        const a = p.alpha[Math.round(Math.min(1, squared) * steps)];
         if (a <= 0) continue;
         r += (p.color[0] - r) * a; g += (p.color[1] - g) * a; b += (p.color[2] - b) * a;
       }

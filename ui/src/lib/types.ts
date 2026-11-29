@@ -2,8 +2,8 @@
 export interface Swatch { id: string; name: string; hex: string; favorite: boolean }
 export interface Palette { id: string; name: string; colors: Swatch[]; collection: string; roles: Record<string, string> }
 export interface Stop { hex: string; pos: number }
-export interface Gradient { id: string; name: string; type: "linear" | "radial"; angle: number; stops: Stop[] }
-export interface Discovery { id: string; name: string; createdAt: string; light: Record<string, string>; dark: Record<string, string> }
+export interface Gradient { interpolation?:string; shape?:string; origin?:string; id: string; name: string; type: "linear" | "radial"; angle: number; stops: Stop[] }
+export interface Discovery { english?: string; id: string; name: string; createdAt: string; light: Record<string, string>; dark: Record<string, string> }
 export interface Workspace {
   version: number;
   nameScheme: number;
@@ -17,7 +17,7 @@ export interface Workspace {
   libraryView: "grid" | "list" | "deck";
   followSystemTheme: boolean;
   autoCopy: boolean;
-  copyFormat: "HEX" | "RGB" | "HSL";
+  copyFormat: "HEX" | "RGB" | "HSL" | "RGBA" | "OKLCH";
   hexUppercase: boolean;
   hexPrefix: boolean;
   globalShortcut: boolean;
@@ -30,12 +30,14 @@ export interface Workspace {
   palettes: Palette[];
   gradients: Gradient[];
   /** New in 2.0: a live blur behind every pane. */
+  systemCursor?: boolean; neutralCanvas?: boolean; pinnedNavigation?: boolean; comfortableText?: boolean;
   fullGlass?: boolean;
   /** New in 2.0: closing the window hides it in the tray instead of quitting. */
   minimizeToTray?: boolean;
 }
-export interface Snapshot { workspace: Workspace; canUndo: boolean; canRedo: boolean }
-export interface Boot extends Snapshot { recoveryNotice: string | null; platform: string; session: string; version: string; preview: boolean }
+export interface ChangeSet {revision:number;base:number;canUndo:boolean;canRedo:boolean;changes:{color?:string;history?:string[];favorite?:{palette:string;id:string;value:boolean}}}
+export interface Snapshot { revision:number;workspace: Workspace; canUndo: boolean; canRedo: boolean }
+export interface Boot extends Snapshot { profile:string; recoveryNotice: string | null; platform: string; session: string; version: string; preview: boolean }
 export interface ColorInfo {
   hex: string;
   name: string;

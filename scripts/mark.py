@@ -1,4 +1,4 @@
-"""Write desktop/Assets/icon.svg: the PickerHub mark, an eyedropper written as one broad-nib stroke in the shape of a P.
+"""Write src-tauri/icons/icon.svg: the PickerHub mark, an eyedropper written as one broad-nib stroke in the shape of a P.
 
 The centreline leaves the bulb's neck, runs along the bottom of the bowl, round a superellipse to the
 top, turns down into the stem and narrows into the dropper's tip. A broad-nib pen held at a slight angle
@@ -134,6 +134,6 @@ def icon():
 
 if __name__ == "__main__":
     from pathlib import Path
-    target = Path(__file__).resolve().parents[1] / "desktop" / "Assets" / "icon.svg"
+    target = Path(__file__).resolve().parents[1] / "src-tauri" / "icons" / "icon.svg"
     target.write_text(icon(), encoding="utf-8")
     print(target, target.stat().st_size)

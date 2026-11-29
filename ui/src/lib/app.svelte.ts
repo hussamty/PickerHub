@@ -1,13 +1,19 @@
 // The interface's live state. The library itself is owned by Rust; this holds the latest snapshot
 // Rust returned, the page on show, and the transient things only the interface knows about.
 import { ipc } from "./ipc";
-import type { AppError, Op, Snapshot, Workspace } from "./types";
+import type { AppError, Gradient, Op, Snapshot, Workspace } from "./types";
 
-export interface Toast { id: number; text: string; color?: string; tone?: "error" | "info"; args?: (string | number)[] }
+export interface Toast {
+  id: number;
+  text: string;
+  color?: string;
+  tone?: "error" | "info";
+  args?: (string | number)[];
+}
 export type Dialog =
   | { kind: "confirm"; title: string; body?: string; danger?: boolean; resolve: (v: boolean) => void }
   | { kind: "prompt"; title: string; value: string; placeholder?: string; resolve: (v: string | null) => void }
-  | { kind: "choose"; title: string; options: string[]; resolve: (v: number | null) => void };
+  | { kind: "choose"; title: string; options: string[]; anchor?: DOMRect; resolve: (v: number | null) => void };
 
 let toastId = 0;
 
@@ -15,7 +21,105 @@ class App {
   ws = $state<Workspace | null>(null);
   canUndo = $state(false);
   canRedo = $state(false);
+  gradientDraft: Gradient | null = null;
+  gradientBaseline: string | null = null;
+  draftUndo = $state<(() => void) | null>(null);
+  draftRedo = $state<(() => void) | null>(null);
+  historyRevision = $state(0);
   page = $state(0);
+  libraryFilters = $state({ query: "", favorites: false, sort: 0, simulation: 0, cardId: "", pageIndex: 0 });
+  tools = $state({
+    harmony: 0,
+    formats: false,
+    perceptual: false,
+    historyIndex: 0,
+    imageExpanded: false,
+    dailyFormat: 0,
+    opacity: 100,
+    contrastTarget: 4.5,
+    textSize: 24,
+    weight: 600,
+  });
+  recentCommands = $state<string[]>([]);
+  scrollPositions: Record<number, number> = {};
+  sessionKey = "";
+  restoreSession(key: string) {
+    this.sessionKey = "pickerhub-session-v1-" + key;
+    try {
+      const s = JSON.parse(localStorage.getItem(this.sessionKey) ?? "{}");
+      if (Number.isInteger(s.page) && s.page >= 0 && s.page <= 6) this.page = s.page;
+      if (this.ws?.palettes.some((p) => p.id === s.paletteId)) this.paletteId = s.paletteId;
+      const f = s.libraryFilters;
+      if (f && typeof f.query === "string" && typeof f.cardId === "string") {
+        this.libraryFilters = {
+          query: f.query.slice(0, 200),
+          cardId: f.cardId,
+          favorites: f.favorites === true,
+          sort: [0, 1, 2].includes(f.sort) ? f.sort : 0,
+          simulation: [0, 1, 2, 3].includes(f.simulation) ? f.simulation : 0,
+          pageIndex: Number.isInteger(f.pageIndex) ? Math.max(0, f.pageIndex) : 0,
+        };
+      }
+      if (s.tools && typeof s.tools === "object") {
+        const valid = (n: unknown, min: number, max: number): n is number =>
+          typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
+        const data = s.tools;
+        for (const key of ["formats", "perceptual", "imageExpanded"] as const) this.tools[key] = data[key] === true;
+        for (const [key, min, max] of [
+          ["harmony", 0, 5],
+          ["historyIndex", 0, 255],
+          ["dailyFormat", 0, 2],
+          ["opacity", 0, 100],
+          ["textSize", 12, 48],
+          ["weight", 400, 700],
+        ] as const)
+          if (valid(data[key], min, max)) this.tools[key] = data[key];
+        if ([4.5, 7].includes(data.contrastTarget)) this.tools.contrastTarget = data.contrastTarget;
+      }
+      if (/^#[0-9a-f]{6}$/i.test(s.fg)) this.contrastFg = s.fg;
+      if (/^#[0-9a-f]{6}$/i.test(s.bg)) this.contrastBg = s.bg;
+      if (
+        typeof s.gradient?.name === "string" &&
+        typeof s.gradient.id === "string" &&
+        ["linear", "radial"].includes(s.gradient.type) &&
+        Array.isArray(s.gradient.stops) &&
+        s.gradient.stops.length >= 2 &&
+        s.gradient.stops.length <= 32 &&
+        s.gradient.stops.every(
+          (stop: { hex: string; pos: number }) => stop && /^#[0-9a-f]{6}$/i.test(stop.hex) && Number.isFinite(stop.pos),
+        )
+      ) {
+        this.gradientDraft = s.gradient;
+        this.gradientBaseline = s.baseline;
+      }
+      if (Array.isArray(s.recentCommands)) this.recentCommands = s.recentCommands.filter((id: unknown) => typeof id === "string").slice(0, 5);
+      if (s.scroll && typeof s.scroll === "object")
+        for (let page = 0; page <= 6; page++)
+          if (Number.isFinite(s.scroll[page]) && s.scroll[page] >= 0) this.scrollPositions[page] = s.scroll[page];
+    } catch {
+      /* Invalid or unavailable session storage leaves the default workbench usable. */
+    }
+  }
+  saveSession() {
+    if (!this.sessionKey) return;
+    const value = JSON.stringify({
+      page: this.page,
+      paletteId: this.paletteId,
+      libraryFilters: this.libraryFilters,
+      tools: this.tools,
+      fg: this.contrastFg,
+      bg: this.contrastBg,
+      gradient: this.gradientDraft,
+      baseline: this.gradientBaseline,
+      scroll: this.scrollPositions,
+      recentCommands: this.recentCommands,
+    });
+    try {
+      localStorage.setItem(this.sessionKey, value);
+    } catch {
+      /* The library is persisted separately. */
+    }
+  }
   toasts = $state<Toast[]>([]);
   dialog = $state<Dialog | null>(null);
   settingsOpen = $state(false);
@@ -29,6 +133,22 @@ class App {
   contrastFg = $state("#172D46");
   contrastBg = $state("#FFFFFF");
   systemDark = $state(true);
+  private timers = new Map<number, ReturnType<typeof setTimeout>>();
+  dismiss(id: number) {
+    this.pause(id);
+    this.toasts = this.toasts.filter((item) => item.id !== id);
+  }
+  pause(id: number) {
+    clearTimeout(this.timers.get(id));
+    this.timers.delete(id);
+  }
+  resume(id: number, delay = 3200) {
+    this.pause(id);
+    this.timers.set(
+      id,
+      setTimeout(() => this.dismiss(id), delay),
+    );
+  }
   /** A Wayland screen-sharing session is open for the live lens. */
   sharing = $state(false);
   /** The eyedropper goes through the desktop portal (Wayland), so there is a capture mode to choose. */
@@ -54,7 +174,20 @@ class App {
     return !(this.ws?.reduceMotion || reduced);
   }
 
+  revision = -1;
+  saveFailure = $state(false);
+  saving = $state(0);
+  async recoverSave(discard = false) {
+    try {
+      this.set(await ipc.recoverSave(discard));
+      this.saveFailure = false;
+    } catch (e) {
+      this.fail(e);
+    }
+  }
   set(s: Snapshot) {
+    if (s.revision < this.revision) return;
+    this.revision = s.revision;
     this.ws = s.workspace;
     this.canUndo = s.canUndo;
     this.canRedo = s.canRedo;
@@ -63,30 +196,70 @@ class App {
 
   async edit(ops: Op[], done?: string): Promise<boolean> {
     try {
-      this.set(await ipc.edit(ops));
+      this.saving++;
+      const reply = await ipc.editChanges(ops, this.revision);
+      if ("workspace" in reply) this.set(reply);
+      else if (reply.base === this.revision && this.ws) {
+        const { color, history, favorite } = reply.changes;
+        if (color) this.ws.color = color;
+        if (history) this.ws.history = history;
+        if (favorite) {
+          const c = this.ws.palettes.find((p) => p.id === favorite.palette)?.colors.find((c) => c.id === favorite.id);
+          if (c) c.favorite = favorite.value;
+        }
+        this.revision = reply.revision;
+        this.canUndo = reply.canUndo;
+        this.canRedo = reply.canRedo;
+      } else if (reply.revision > this.revision) this.set(await ipc.boot());
       if (done) this.toast(done);
       return true;
     } catch (e) {
       this.fail(e);
       return false;
+    } finally {
+      this.saving--;
     }
   }
   /** Reports how long something took until it was drawn (two frames later), when the local log is on. */
   timed(operation: string, start = performance.now(), sinceLaunch = false) {
     if (!this.ws?.diagnosticsEnabled) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => ipc.logTiming(operation, sinceLaunch ? undefined : performance.now() - start).catch(() => {})));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => ipc.logTiming(operation, sinceLaunch ? undefined : performance.now() - start).catch(() => {})),
+    );
   }
   setting(key: keyof Workspace, value: unknown) {
     return this.edit([{ op: "setting", key, value }]);
   }
 
+  private syncSavedGradient() {
+    const current = this.gradientDraft;
+    if (current?.id && JSON.stringify(current) === this.gradientBaseline) {
+      this.gradientDraft = this.ws?.gradients.find((g) => g.id === current.id) ?? null;
+      this.gradientBaseline = this.gradientDraft ? JSON.stringify(this.gradientDraft) : null;
+    }
+    this.historyRevision++;
+  }
   async undo() {
+    if (this.draftUndo) return this.draftUndo();
     if (!this.canUndo) return;
-    try { this.set(await ipc.undo()); this.toast("تُراجع عن التعديل"); } catch (e) { this.fail(e); }
+    try {
+      this.set(await ipc.undo());
+      this.syncSavedGradient();
+      this.toast("تُراجع عن التعديل");
+    } catch (e) {
+      this.fail(e);
+    }
   }
   async redo() {
+    if (this.draftRedo) return this.draftRedo();
     if (!this.canRedo) return;
-    try { this.set(await ipc.redo()); this.toast("أُعيد التعديل"); } catch (e) { this.fail(e); }
+    try {
+      this.set(await ipc.redo());
+      this.syncSavedGradient();
+      this.toast("أُعيد التعديل");
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   /** Copies a color in the format chosen in Settings (or text as it is) and says what was copied. */
@@ -94,21 +267,24 @@ class App {
     try {
       const value = await ipc.copy(text, raw);
       this.toast("نُسخ {0}", /^#[0-9a-f]{6}$/i.test(text) ? text : undefined, [value]);
-    } catch (e) { this.fail(e); }
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   /** `text` is Arabic source text, translated when shown; `args` fill its {0}, {1}… */
   toast(text: string, color?: string, args?: (string | number)[]) {
     const id = ++toastId;
     this.toasts = [...this.toasts.slice(-2), { id, text, color, args }];
-    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== id)), 3200);
+    this.resume(id, 3200);
   }
   fail(e: unknown) {
     const err = e as AppError;
+    if (err?.code === "io") this.saveFailure = true;
     const id = ++toastId;
-    const text = typeof e === "string" ? e : err?.message ?? String(e);
+    const text = typeof e === "string" ? e : (err?.message ?? String(e));
     this.toasts = [...this.toasts.slice(-2), { id, text, tone: "error" }];
-    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== id)), 5200);
+    if (err?.code !== "io") this.resume(id, 5200);
     if (err?.detail) console.warn(err.code, err.detail);
   }
 
@@ -118,8 +294,8 @@ class App {
   prompt(title: string, value = "", placeholder?: string) {
     return new Promise<string | null>((resolve) => (this.dialog = { kind: "prompt", title, value, placeholder, resolve }));
   }
-  choose(title: string, options: string[]) {
-    return new Promise<number | null>((resolve) => (this.dialog = { kind: "choose", title, options, resolve }));
+  choose(title: string, options: string[], anchor?: DOMRect) {
+    return new Promise<number | null>((resolve) => (this.dialog = { kind: "choose", title, options, anchor, resolve }));
   }
 }
 

@@ -12,7 +12,7 @@ mod support;
 mod update;
 
 use state::AppState;
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 /// What the workbench remembers between sessions: its place, size and maximized state, but not
 /// whether it was showing, so a session that ended in the tray still opens to a window.
@@ -55,6 +55,15 @@ fn main() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.label() == "main"
+                && let Err(error) = window.state::<AppState>().ensure_saved()
+            {
+                use tauri::Emitter;
+                api.prevent_close();
+                let _ = window.emit("save-failed", error);
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.label() == "main"
                 && system::closes_to_tray(window.app_handle())
             {
                 api.prevent_close();
@@ -69,8 +78,12 @@ fn main() {
             commands::frame,
             commands::from_hsv,
             commands::contrast,
+            commands::matrix,
             commands::vision,
+            commands::visions,
             commands::edit,
+            commands::edit_changes,
+            commands::recover_save,
             commands::undo,
             commands::redo,
             commands::copy,
@@ -86,12 +99,14 @@ fn main() {
             commands::support_report,
             shot::qa_report,
             images::analyze_image,
+            images::cancel_image,
             images::analyze_image_file,
             images::paste_image,
             capture::pick,
             capture::pick_many,
             lens::lens_sample,
             lens::lens_backdrop,
+            lens::lens_latest,
             lens::lens_done,
             lens::stop_sharing,
             lens::start_sharing,
@@ -135,12 +150,5 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("PickerHub failed to start")
-        .run(|app, event| {
-            if let RunEvent::ExitRequested { .. } = event
-                && let Some(state) = app.try_state::<AppState>()
-                && let Err(e) = state.flush()
-            {
-                eprintln!("PickerHub could not save the library before exiting: {e}");
-            }
-        });
+        .run(|_, _| {});
 }

@@ -4,6 +4,9 @@
   import { t, colorName } from "../lib/i18n";
   import { addToPalette, exportColors, useInContrast, perFrame, isHex, normalHex } from "../lib/actions";
   import type { Frame } from "../lib/types";
+  import { onDestroy } from "svelte";
+  import { inGamut } from "colorjs.io/fn";
+  import { parseColor, hex as toHex, composite, oklch, perceptual as lchColor } from "../lib/color-tools";
   import Icon from "../components/Icon.svelte";
   import Select from "../components/Select.svelte";
 
@@ -11,28 +14,38 @@
   const MAIN = ["HEX", "RGB", "HSL", "OKLCH"] as const;
   const MORE = ["RGBA", "HSV", "HSB", "CMYK"] as const;
 
-  let kind = $state(0);
+  let kind = $state(app.tools.harmony);
   let frame = $state<Frame | null>(null);
   let hexText = $state(app.ws!.color);
-  let more = $state(false);
+  let more = $state(app.tools.formats);
   // The spectrum keeps its own hue, saturation and value while dragging, so rounding to 8-bit
   // colors never makes the handle jump.
   let hsv = $state<[number, number, number]>([0, 0, 0]);
   let dragging = false;
 
+  let generation = 0;
   async function load(hex: string, fromSpectrum = false) {
     try {
+      const revision = ++generation;
       const f = await ipc.frame(hex, kind);
+      if (revision !== generation) return;
       frame = f;
       if (!fromSpectrum) hsv = [...f.hsv];
       if (document.activeElement?.id !== "hex-field") hexText = f.hex;
-    } catch (e) { app.fail(e); }
+    } catch (e) {
+      app.fail(e);
+    }
   }
   $effect(() => { load(app.ws!.color); void kind; });
 
   const preview = perFrame((h: number, s: number, v: number) => ipc.fromHsv(h, s, v), (hex) => load(hex, true));
-  function commit(hex: string) {
-    if (hex.toUpperCase() !== app.ws!.color.toUpperCase()) app.edit([{ op: "setColor", hex }]);
+  onDestroy(() => {
+    preview.cancel();
+    generation++;
+  });
+  let commitRevision = 0;
+  async function commit(hex: string) {
+    if (hex.toUpperCase() !== app.ws!.color.toUpperCase()) await app.edit([{ op: "setColor", hex }]);
   }
 
   function spectrum(e: PointerEvent, el: HTMLElement) {
@@ -48,24 +61,67 @@
   }
   async function settle() {
     dragging = false;
-    if (frame) commit(frame.hex);
+    preview.cancel();
+    generation++;
+    const revision = ++commitRevision;
+    try {
+      const hex = await ipc.fromHsv(...hsv);
+      if (revision === commitRevision) {
+        await commit(hex);
+        await load(hex, true);
+      }
+    } catch (e) {
+      app.fail(e);
+    }
   }
   function spectrumKeys(e: KeyboardEvent) {
     const step = e.shiftKey ? 0.1 : 0.01;
     let [h, s, v] = hsv;
-    if (e.key === "ArrowLeft") s -= step; else if (e.key === "ArrowRight") s += step;
-    else if (e.key === "ArrowUp") v += step; else if (e.key === "ArrowDown") v -= step; else return;
+    if (e.key === "ArrowLeft") s -= step;
+    else if (e.key === "ArrowRight") s += step;
+    else if (e.key === "ArrowUp") v += step;
+    else if (e.key === "ArrowDown") v -= step;
+    else return;
     e.preventDefault();
     hsv = [h, Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, v))];
-    ipc.fromHsv(...hsv).then((hex) => { load(hex, true); commit(hex); });
+    settle();
+  }
+  let perceptual = $state(app.tools.perceptual);
+  const lch = $derived(oklch(frame?.hex ?? "#000000"));
+  let clipped = $state(false);
+  const chromaLimit = $derived.by(() => {
+    if (!perceptual) return 0;
+    let low = 0,
+      high = 0.5;
+    for (let i = 0; i < 12; i++) {
+      const mid = (low + high) / 2;
+      if (inGamut(lchColor(lch[0], mid, lch[2]), "srgb")) low = mid;
+      else high = mid;
+    }
+    return low;
+  });
+  function adjust(i: number, value: number) {
+    const c = lchColor(lch[0], lch[1], lch[2]);
+    c.coords[i] = value;
+    clipped = !inGamut(c, "srgb");
+    commit(toHex(c));
   }
   function applyHex() {
-    if (!isHex(hexText)) { app.fail("أدخل ست خانات HEX."); return; }
-    commit(normalHex(hexText));
+    try {
+      const color = parseColor(hexText);
+      hexText = color.alpha < 1 ? composite(color.hex, app.contrastBg, color.alpha) : color.hex;
+      commit(hexText);
+    } catch {
+      app.fail("قيمة لون غير صالحة");
+    }
   }
-  async function actions() {
+  async function actions(e: MouseEvent) {
     const hex = app.ws!.color;
-    const i = await app.choose("إجراءات اللون", ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة", "تصدير اللون"]);
+    const i = await app.choose(
+      "إجراءات اللون",
+      ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة", "تصدير اللون"],
+      (e.currentTarget as HTMLElement).getBoundingClientRect(),
+    );
     if (i === 0) app.copy(hex);
     if (i === 1) useInContrast(hex, "fg");
     if (i === 2) useInContrast(hex, "bg");
@@ -73,6 +129,11 @@
     if (i === 4 && frame) exportColors(colorName(frame), [[colorName(frame), hex]]);
   }
   const allFormats = $derived(frame ? [...MAIN, ...MORE].map((k) => `${k}: ${frame!.formats[k]}`).join("\n") : "");
+  $effect(() => {
+    app.tools.harmony = kind;
+    app.tools.formats = more;
+    app.tools.perceptual = perceptual;
+  });
 </script>
 
 {#if frame}
@@ -81,7 +142,7 @@
       <section class="specimen" style:background={frame.hex} style:color={frame.ink}>
         <div class="face">
           <div class="names">
-            <small class="code english">{frame.english.toLowerCase()}</small>
+            <small class="code english">{app.language === "en" ? frame.name : frame.english.toLowerCase()}</small>
             <h2>{colorName(frame)}</h2>
             <small>{t(frame.base)}{t("، ")}{t(frame.shade)}</small>
           </div>
@@ -95,12 +156,18 @@
       </section>
 
       <section class="glass card">
-        <label class="label muted" for="hex-field">HEX</label>
+        <label class="label muted" for="hex-field">sRGB · HEX / RGB / HSL / OKLCH</label>
         <form class="hexrow" onsubmit={(e) => { e.preventDefault(); applyHex(); }}>
-          <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="7" spellcheck="false" aria-label={t("قيمة HEX")} />
+          <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" aria-label={t("قيمة HEX")} />
           <button class="round" type="submit" title={t("اعتماد HEX")} aria-label={t("اعتماد HEX")}><Icon name="check" size={17} /></button>
         </form>
-        <button class="pill pill-accent wide" onclick={() => addToPalette([frame!.hex])}><Icon name="plus" size={16} />{t("إضافة إلى لوحة")}</button>
+        <button class="pill pill-accent wide" onclick={() => addToPalette([frame!.hex])}><Icon name="plus" size={16} />{t("إضافة إلى لوحة")} · {app.palette?.name}</button>
+        <button class="pill" aria-pressed={perceptual} onclick={() => perceptual=!perceptual}>{perceptual ? "HSV" : "OKLCH"}</button>
+        {#if perceptual}
+          {#each ["L","C","H"] as axis,i}<label>{axis} <input type="range" min="0" max={[1,.4,360][i]} step={[.005,.001,1][i]} value={lch[i]} oninput={e=>adjust(i,+e.currentTarget.value)}/> {lch[i].toFixed(i===2?0:3)}</label>{/each}
+          <small class="code">sRGB · C ≤ {chromaLimit.toFixed(3)}</small>
+          {#if clipped}<small>{t("ضُبط اللون ضمن نطاق sRGB")}</small>{/if}
+        {:else}
         <div
           class="spectrum"
           dir="ltr"
@@ -120,6 +187,7 @@
         </div>
         <input class="hue" dir="ltr" type="range" min="0" max="359" step="1" value={Math.round(hsv[0])} aria-label={t("درجة اللون")}
           oninput={(e) => hue(+(e.currentTarget as HTMLInputElement).value)} onchange={settle} />
+        {/if}
       </section>
     </div>
 
@@ -132,7 +200,7 @@
         <div class="formats">
           {#each more ? [...MAIN, ...MORE] : MAIN as key}
             <button class="format" onclick={() => app.copy(frame!.formats[key], true)} title={t("نسخ ") + key}>
-              <span class="key code">{key}</span>
+              <span class="key code">{key === "CMYK" ? "CMYK ≈" : key}</span>
               <span class="code val">{frame.formats[key]}</span>
               <Icon name="copy" size={15} class="muted" />
             </button>
@@ -323,7 +391,7 @@
     background: var(--tint);
   }
   .format:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--accent-stroke);
   }
   .key {
     font-size: var(--text-caption);

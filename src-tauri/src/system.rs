@@ -132,6 +132,12 @@ pub fn hide(app: &AppHandle) {
 
 /// Saves and quits for good: the tray's Quit, or closing with the tray option off.
 pub fn quit(app: &AppHandle) {
+    if let Err(error) = app.state::<crate::state::AppState>().ensure_saved() {
+        use tauri::Emitter;
+        show(app);
+        let _ = app.emit("save-failed", error);
+        return;
+    }
     save_window(app);
     app.exit(0);
 }

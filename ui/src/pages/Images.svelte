@@ -9,10 +9,28 @@
   import ImageGuide from "../components/ImageGuide.svelte";
 
   const COMPACT = 5;
-  let busy = $state(false);
+
   let over = $state(false);
-  let all = $state(false);
+  let all = $state(app.tools.imageExpanded);
   let cursor = $state<{ x: number; y: number; hex: string } | null>(null);
+  let opacity = $state(1);
+  let pixelName = $state("");
+  $effect(() => {
+    const hex = cursor?.hex,
+      language = app.language;
+    let current = true;
+    pixelName = "";
+    if (hex)
+      ipc
+        .describe(hex)
+        .then((info) => {
+          if (current) pixelName = language === "en" ? info.english : info.name;
+        })
+        .catch((e) => app.fail(e));
+    return () => {
+      current = false;
+    };
+  });
   let canvas: HTMLCanvasElement | null = null;
 
   const result = $derived(images.result);
@@ -23,29 +41,100 @@
     return all ? ordered : ordered.slice(0, COMPACT);
   });
   // Leaders draw out once for each new picture and for each Show all / Show top five; a page that is
-  // only revisited shows them at rest (desktop/Studio.cs).
+  // only revisited shows them at rest.
   let play = $state(images.drawn ? 0 : 1);
   const name = (c: ImageColor) => (app.language === "en" ? c.english : c.name);
 
   async function take(run: () => Promise<ImageResult | null>) {
-    busy = true;
+    const generation = ++images.generation;
+    images.busy = true;
     const started = performance.now();
     try {
       const r = await run();
-      if (r) { app.timed("image-to-colors", started); images.result = r; all = false; cursor = null; images.drawn = true; play++; app.toast("استُخرجت ألوان الصورة"); }
-    } catch (e) { app.fail(e); }
-    busy = false;
+      if (generation !== images.generation) {
+        if (r) URL.revokeObjectURL(r.preview);
+        return;
+      }
+      if (r) {
+        app.timed("image-to-colors", started);
+        if (images.result) URL.revokeObjectURL(images.result.preview);
+        images.result = r;
+        all = false;
+        cursor = null;
+        images.drawn = true;
+        play++;
+        app.toast("استُخرجت ألوان الصورة");
+      }
+    } catch (e) {
+      if (generation === images.generation) app.fail(e);
+    }
+    if (generation === images.generation) images.busy = false;
+  }
+  function example() {
+    const image = document.createElement("canvas");
+    image.width = 320;
+    image.height = 160;
+    const ctx = image.getContext("2d")!;
+    for (const [i, color] of ["#193A49", "#377E83", "#A6D4C5", "#E9DAB8", "#C35D44"].entries()) {
+      ctx.fillStyle = color;
+      ctx.fillRect(i * 64, 0, 64, 160);
+    }
+    image.toBlob((blob) => {
+      if (blob) fromFile(new File([blob], "Example.png", { type: "image/png" }));
+    });
   }
   async function fromFile(file: File) {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP."); return; }
-    if (file.size > 32 << 20) { app.fail("اختر صورة أصغر من 32 ميغابايت."); return; }
-    take(async () => ipc.analyzeImage(new Uint8Array(await file.arrayBuffer()), file.name));
+    if (!(file.type ? /^image\/(png|jpeg|webp)$/.test(file.type) : /\.(png|jpe?g|webp)$/i.test(file.name))) {
+      app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP.");
+      return;
+    }
+    if (file.size > 32 << 20) {
+      app.fail("اختر صورة أصغر من 32 ميغابايت.");
+      return;
+    }
+    const expected = images.generation + 1;
+    await take(async () => {
+      const buffer = await file.arrayBuffer();
+      if (expected !== images.generation) return null;
+      return ipc.analyzeImage(new Uint8Array(buffer), file.name, images.count);
+    });
+  }
+  async function recluster() {
+    if (!canvas || !result) return;
+    const source = canvas,
+      original = result;
+    await take(async () => {
+      const blob = await new Promise<Blob | null>((resolve) => source.toBlob(resolve));
+      if (!blob) return null;
+      const next = await ipc.analyzeImage(new Uint8Array(await blob.arrayBuffer()), original.name + ".png", images.count);
+      return { ...next, width: original.width, height: original.height };
+    });
+  }
+  async function compare(files: FileList | null) {
+    if (!files?.length) return;
+    const generation = ++images.generation;
+    images.busy = true;
+    images.comparisons = [];
+    try {
+      for (const file of Array.from(files).slice(0, 8)) {
+        if (generation !== images.generation) return;
+        if (file.size > 32 << 20) throw new Error(t("اختر صورة أصغر من 32 ميغابايت."));
+        const analysis = await ipc.analyzeImage(new Uint8Array(await file.arrayBuffer()), file.name, images.count);
+        URL.revokeObjectURL(analysis.preview);
+        if (generation === images.generation) images.comparisons.push({ name: file.name, colors: analysis.colors.map((c) => c.hex) });
+      }
+    } catch (e) {
+      if (generation === images.generation) app.fail(e);
+    } finally {
+      if (generation === images.generation) images.busy = false;
+    }
   }
   function paste(e: ClipboardEvent) {
     if (e.target instanceof HTMLInputElement) return;
     const file = [...(e.clipboardData?.files ?? [])][0];
     e.preventDefault();
-    if (file) fromFile(file); else take(() => ipc.pasteImage());
+    if (file) fromFile(file);
+    else take(() => ipc.pasteImage(images.count));
   }
   function drop(e: DragEvent) {
     e.preventDefault();
@@ -56,21 +145,41 @@
 
   // The preview drawn once on an offscreen canvas, so a click reads the exact pixel under it.
   $effect(() => {
+    canvas = null;
     if (!result) return;
     const img = new Image();
     img.onload = () => {
       canvas = document.createElement("canvas");
-      canvas.width = result.previewWidth; canvas.height = result.previewHeight;
+      canvas.width = result.previewWidth;
+      canvas.height = result.previewHeight;
       canvas.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0);
     };
     img.src = result.preview;
+    return () => {
+      img.onload = null;
+    };
   });
   function sample(x: number, y: number) {
     if (!canvas || !result) return;
     x = Math.max(0, Math.min(result.previewWidth - 1, Math.round(x)));
     y = Math.max(0, Math.min(result.previewHeight - 1, Math.round(y)));
-    const [r, g, b] = canvas.getContext("2d")!.getImageData(x, y, 1, 1).data;
-    cursor = { x, y, hex: "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase() };
+    const [r, g, b, alpha] = canvas.getContext("2d")!.getImageData(x, y, 1, 1).data;
+    if (!alpha) {
+      cursor = null;
+      app.toast("هذا البكسل شفاف.");
+      return;
+    }
+    opacity = alpha / 255;
+    cursor = {
+      x,
+      y,
+      hex:
+        "#" +
+        [r, g, b]
+          .map((v) => v.toString(16).padStart(2, "0"))
+          .join("")
+          .toUpperCase(),
+    };
   }
   function keys(e: KeyboardEvent) {
     if (!result) return;
@@ -81,10 +190,17 @@
     if (e.key === "Enter" && cursor) { app.copy(cursor.hex); app.edit([{ op: "remember", hex: cursor.hex }]); }
   }
 
-  async function colorActions(c: ImageColor) {
-    const i = await app.choose(name(c), ["نسخ اللون", "فتح في الملتقط", "إضافة إلى لوحة", "استخدام كلون للنص", "استخدام كلون للخلفية"]);
+  async function colorActions(c: ImageColor, anchor: DOMRect) {
+    const i = await app.choose(
+      name(c),
+      ["نسخ اللون", "فتح في الملتقط", "إضافة إلى لوحة", "استخدام كلون للنص", "استخدام كلون للخلفية"],
+      anchor,
+    );
     if (i === 0) app.copy(c.hex);
-    if (i === 1) { app.edit([{ op: "setColor", hex: c.hex }]); app.page = 0; }
+    if (i === 1) {
+      app.edit([{ op: "setColor", hex: c.hex }]);
+      app.page = 0;
+    }
     if (i === 2) addToPalette([c.hex]);
     if (i === 3) useInContrast(c.hex, "fg");
     if (i === 4) useInContrast(c.hex, "bg");
@@ -96,12 +212,16 @@
       app.toast("حُفظت الباقة كلوحة جديدة");
     }
   }
+  $effect(() => {
+    app.tools.imageExpanded = all;
+  });
 </script>
 
 <svelte:window onpaste={paste} />
 
 <section
   class="glass drop"
+  class:compact={!!result}
   class:over
   aria-label={t("تحليل الصورة")}
   ondragover={(e) => { e.preventDefault(); over = true; }}
@@ -110,19 +230,25 @@
 >
   <p class="muted">{t("اسحب صورة هنا أو الصقها باستخدام ")}<span class="code">Ctrl+V</span> · PNG / JPG / WEBP · 32 MB</p>
   <div class="row">
-    <button class="pill pill-accent" disabled={busy} onclick={() => take(() => ipc.analyzeImageFile())}><Icon name="upload" size={16} />{t(result ? "تغيير الصورة" : "اختيار صورة")}</button>
-    <button class="pill" disabled={busy} onclick={() => take(() => ipc.pasteImage())}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
-    {#if busy}<span class="muted">{t("جارٍ تحليل الصورة…")}</span>{/if}
+    <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t(result ? "تغيير الصورة" : "اختيار صورة")}</button>
+    <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
+    {#if !result}<button class="pill" onclick={example}>{t("تجربة صورة نموذجية")}</button>{/if}
+    <label class="pill">{t("مقارنة صور")} <input class="compare-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange={e=>compare(e.currentTarget.files)}/></label>
+    <label>{t("عدد الألوان")} <input type="range" min="3" max="16" bind:value={images.count} onchange={recluster}/> {images.count}</label>
+    {#if images.busy}<button class="pill" onclick={() => { images.generation++; images.busy = false; ipc.cancelImage().catch(e=>app.fail(e)); }}>{t("إلغاء")}</button><span class="muted">{t("جارٍ تحليل الصورة…")}</span>{/if}
   </div>
   <p class="muted small">{t("الصورة تبقى على جهازك. تُستخرج الألوان محلياً.")}</p>
 </section>
 
+{#each images.comparisons as comparison}
+<div class="row"><strong>{comparison.name}</strong>{#each comparison.colors as hex}<button class="chip" style:background={hex} title={hex} aria-label={hex} onclick={()=>app.copy(hex)}></button>{/each}</div>
+{/each}
 {#if result}
   <section class="glass result">
     <header class="head">
       <h2 dir="auto">{result.name}</h2>
       <div class="row">
-        <button class="pill pill-accent" onclick={savePalette} title={t("حفظ الألوان المعروضة كلوحة في مكتبتك")}><Icon name="device-floppy" size={16} />{t("حفظ اللوحة")}</button>
+        <button class="pill pill-accent" onclick={savePalette} title={t("حفظ الألوان المعروضة كلوحة في مكتبتك")}><Icon name="device-floppy" size={16} />{t("حفظ اللوحة")} ({shown.length})</button>
         <button class="round" onclick={() => exportColors(result!.name, shown.map((c) => [name(c), c.hex]))} title={t("تصدير الألوان المعروضة")} aria-label={t("تصدير الألوان المعروضة")}><Icon name="download" size={16} /></button>
         <button class="round" onclick={() => addToPalette(shown.map((c) => c.hex))} title={t("إضافة إلى لوحة")} aria-label={t("إضافة إلى لوحة")}><Icon name="plus" size={16} /></button>
       </div>
@@ -146,11 +272,12 @@
         <span class="muted small">{all ? t("تُعرض الألوان كلها ({0}).", result.colors.length) : t("عرض مختصر: أبرز {0} من {1} ألوان.", COMPACT, result.colors.length)}</span>
       </div>
     {/if}
-    <p class="muted small">{t("انقر لافتة لون لإجراءاته.")}</p>
+    <p class="muted small">{t("دقة المعاينة")} <span class="code">{result.previewWidth} × {result.previewHeight}</span></p>
     {#if cursor}
       <div class="pixel row">
+        <button class="pill" onclick={() => useInContrast(cursor!.hex,"fg")}>{t("فحص التباين")}</button>
         <span class="chip big" style:background={cursor.hex}></span>
-        <span class="code">{cursor.x}, {cursor.y} · {cursor.hex}</span>
+        <span class="code">{cursor.x}, {cursor.y} · {cursor.hex} · {pixelName} · {Math.round(opacity * 100)}%</span>
         <button class="pill" onclick={() => app.copy(cursor!.hex)}>{t("نسخ اللون")}</button>
         <button class="pill" onclick={() => { app.edit([{ op: "setColor", hex: cursor!.hex }]); app.page = 0; }}>{t("فتح في الملتقط")}</button>
         <button class="pill" onclick={() => addToPalette([cursor!.hex])}>{t("إضافة إلى لوحة")}</button>
@@ -160,6 +287,7 @@
 {/if}
 
 <style>
+  .compare-input {width: 95px;}
   .drop {
     padding: 20px;
     display: flex;
@@ -167,6 +295,8 @@
     gap: 12px;
     transition: border-color 0.2s, background 0.2s;
   }
+  .drop.compact { padding: 8px 14px; }
+  .drop.compact > p { display: none; }
   .drop.over {
     border-color: var(--color-brand);
     border-style: dashed;

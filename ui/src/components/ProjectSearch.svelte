@@ -5,7 +5,8 @@
   import { ROLE_LABELS } from "../lib/types";
   import Sheet from "./Sheet.svelte";
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, onjump }: { onjump: (id: string, hex?: string, role?: string, swatch?: string) => void; onclose: () => void } =
+    $props();
   let query = $state("");
   let typed = 0;
   // How long a keystroke takes to reach the drawn results, for the local timing log.
@@ -13,15 +14,16 @@
   const results = $derived.by(() => {
     const q = query.trim().toLowerCase().replace(/^#/, "");
     if (!q) return [];
-    const out: { palette: string; label: string; hex?: string; detail: string }[] = [];
+    const out: { palette: string; label: string; hex?: string; role?: string; swatch?: string; detail: string }[] = [];
     for (const p of app.ws!.palettes) {
       if (p.name.toLowerCase().includes(q) || p.collection.toLowerCase().includes(q))
         out.push({ palette: p.id, label: p.name, detail: p.collection ? t("المشروع: ") + p.collection : "" });
       for (const c of p.colors)
-        if (c.name.toLowerCase().includes(q) || c.hex.toLowerCase().includes(q)) out.push({ palette: p.id, label: c.name, hex: c.hex, detail: p.name });
+        if (c.name.toLowerCase().includes(q) || c.hex.toLowerCase().includes(q))
+          out.push({ palette: p.id, label: c.name, swatch: c.id, hex: c.hex, detail: p.name });
       for (const [role, hex] of Object.entries(p.roles))
         if (role.includes(q) || t(ROLE_LABELS[role]).toLowerCase().includes(q) || hex.toLowerCase().includes(q))
-          out.push({ palette: p.id, label: t(ROLE_LABELS[role]), hex, detail: p.name });
+          out.push({ palette: p.id, label: t(ROLE_LABELS[role]), role, hex, detail: p.name });
     }
     return out;
   });
@@ -33,7 +35,7 @@
   <ul>
     {#each results.slice(0, 30) as r}
       <li>
-        <button onclick={() => { app.paletteId = r.palette; onclose(); }}>
+        <button onclick={() => { onjump(r.palette,r.hex,r.role,r.swatch); }}>
           {#if r.hex}<span class="chip" style:background={r.hex}></span>{/if}
           <span class="label">{r.label}</span>
           {#if r.hex}<span class="code muted">{r.hex}</span>{/if}

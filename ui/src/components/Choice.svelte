@@ -23,7 +23,7 @@
 
 <style>
   .choice {
-    display: inline-flex;
+    display: inline-flex; flex-wrap: wrap;
     padding: 3px;
     gap: 2px;
     border-radius: 999px;

@@ -1,5 +1,7 @@
 # خطة نقل PickerHub إلى Tauri وRust
 
+> Historical migration proposal. The maintained desktop application is in `src-tauri/` and `ui/`. Current build and test instructions are in `docs/install.md` and `.github/workflows/tauri.yml`.
+
 هذه الخطة تنقل واجهة PickerHub من C# وAvalonia إلى Tauri 2. Rust تصبح البنية الخلفية الوحيدة للنظام، والواجهة تُبنى بتقنيات الويب: HTML وCSS وTailwind CSS 4 وTypeScript. الهدف أن يبقى التطبيق هو نفسه في نظر المستخدم، أي الهوية والصفحات والبيانات، وأن يصبح أسرع وأصغر وأسهل في التطوير.
 
 الخطة مبنية على قراءة الكود الحالي في الإصدار 1.2.0، وعلى نموذجين تجريبيين بُنيا وقيسا على جهاز التطوير:

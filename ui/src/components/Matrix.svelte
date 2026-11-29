@@ -13,10 +13,15 @@
   let sims = $state<Record<string, string[]>>({});
 
   $effect(() => {
-    Promise.all(colors.map((fg) => Promise.all(colors.map((bg) => ipc.contrast(fg.hex, bg.hex).then((r) => r.ratio)))))
-      .then((r) => (ratios = r)).catch((e) => app.fail(e));
-    Promise.all(colors.map((c) => ipc.vision(c.hex).then((v) => [c.hex, v] as const)))
-      .then((pairs) => (sims = Object.fromEntries(pairs)));
+    ipc
+      .matrix(colors.map((c) => c.hex))
+      .then((r) => (ratios = r))
+      .catch((e) => app.fail(e));
+    const hexes = colors.map((c) => c.hex);
+    ipc
+      .visions(hexes)
+      .then((rows) => (sims = Object.fromEntries(hexes.map((hex, i) => [hex, rows[i]]))))
+      .catch((e) => app.fail(e));
   });
   const shown = (hex: string) => (mode < 0 ? hex : sims[hex]?.[mode] ?? hex);
 </script>
@@ -28,15 +33,15 @@
   <div class="wrap scroll">
     <table dir="ltr">
       <thead>
-        <tr><th></th>{#each colors as c}<th><span class="chip" style:background={shown(c.hex)} title={c.name}></span></th>{/each}</tr>
+        <tr><td></td>{#each colors as c}<th scope="col" aria-label={c.name}><span class="chip" style:background={shown(c.hex)} title={c.name}></span></th>{/each}</tr>
       </thead>
       <tbody>
         {#each colors as fg, i}
           <tr>
-            <th><span class="chip" style:background={shown(fg.hex)} title={fg.name}></span></th>
+            <th scope="row" aria-label={fg.name}><span class="chip" style:background={shown(fg.hex)} title={fg.name}></span></th>
             {#each colors as bg, j}
               <td style:background={shown(bg.hex)} style:color={shown(fg.hex)}>
-                {#if ratios[i]}<span class="code">{ratios[i][j].toFixed(1)}{ratios[i][j] >= 4.5 ? " ✓" : ""}</span>{/if}
+                {#if ratios[i]}Aa <button class="ratio code" title={fg.hex + " / " + bg.hex} onclick={() => { app.contrastFg = fg.hex; app.contrastBg = bg.hex; onclose(); app.page = 2; }}>{ratios[i][j].toFixed(1)}{ratios[i][j] >= 4.5 ? " ✓" : ""}</button>{/if}
               </td>
             {/each}
           </tr>
@@ -47,6 +52,7 @@
 </Sheet>
 
 <style>
+  .ratio { background: var(--canvas); color: var(--ink); border:0; border-radius:5px; cursor:pointer; }
   .wrap {
     overflow: auto;
     max-height: 60vh;

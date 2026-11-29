@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The image guide (desktop/ColorGuide.cs): the picture in a frame of frosted glass, a glass mark on
+  // The image guide: the picture in a frame of frosted glass, a glass mark on
   // each of its colors, and a leader from every mark out to a glass label naming the color, its code and
   // its share. The leaders draw outward one after another, largest color first, and each label settles
   // in as its leader reaches it. Pointing at a label lights its leader and mark; clicking it opens that
@@ -10,10 +10,26 @@
   import { GUTTER, layout, path, type Placement } from "../lib/callouts";
   import type { ImageColor } from "../lib/types";
 
-  let { src, width: bw, height: bh, colors, play, cursor = null, onopen, onpixel, onkey }: {
-    src: string; width: number; height: number; colors: ImageColor[]; play: number;
+  let {
+    src,
+    width: bw,
+    height: bh,
+    colors,
+    play,
+    cursor = null,
+    onopen,
+    onpixel,
+    onkey,
+  }: {
+    src: string;
+    width: number;
+    height: number;
+    colors: ImageColor[];
+    play: number;
     cursor?: { x: number; y: number } | null;
-    onopen: (c: ImageColor) => void; onpixel: (fx: number, fy: number) => void; onkey: (e: KeyboardEvent) => void;
+    onopen: (c: ImageColor, anchor: DOMRect) => void;
+    onpixel: (fx: number, fy: number) => void;
+    onkey: (e: KeyboardEvent) => void;
   } = $props();
 
   const PAD = 12, DISC = 11, MAX_H = 460;
@@ -147,6 +163,22 @@
   }
   const name = (c: ImageColor) => (app.language === "en" ? c.english : c.name);
   const share = (c: ImageColor) => (c.percent < 10 ? c.percent.toFixed(1) : Math.round(c.percent)) + "%";
+  let loupe = $state<{ x: number; y: number } | null>(null);
+  let zoomCanvas: HTMLCanvasElement;
+  function magnify(e: PointerEvent) {
+    const img = (e.currentTarget as HTMLElement).querySelector("img")!,
+      rect = img.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width,
+      y = (e.clientY - rect.top) / rect.height;
+    loupe = { x: Math.min(rect.width - 70, Math.max(0, x * rect.width + 12)), y: Math.max(0, y * rect.height - 70) };
+    const ctx = zoomCanvas?.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 72, 72);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, x * bw - 4, y * bh - 4, 9, 9, 0, 0, 72, 72);
+    ctx.strokeStyle = "white";
+    ctx.strokeRect(32, 32, 8, 8);
+  }
   function click(e: MouseEvent) {
     const el = (e.currentTarget as HTMLElement).querySelector("img")!, r = el.getBoundingClientRect();
     onpixel((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
@@ -165,11 +197,13 @@
     style:top="{geo.rect.y}px"
     style:width="{geo.rect.w}px"
     style:height="{geo.rect.h}px"
+    onpointermove={magnify} onpointerleave={()=>loupe=null}
     onclick={click}
     onkeydown={onkey}
   >
     <div class="pic">
       <img {src} alt="" draggable="false" />
+      <canvas class="loupe" bind:this={zoomCanvas} width="72" height="72" style:display={loupe ? "block":"none"} style:left={(loupe?.x??0)+"px"} style:top={(loupe?.y??0)+"px"} aria-hidden="true"></canvas>
       {#if cursor}<span class="cursor" style:left="{((cursor.x + 0.5) / bw) * 100}%" style:top="{((cursor.y + 0.5) / bh) * 100}%"></span>{/if}
     </div>
   </div>
@@ -191,7 +225,7 @@
       onpointerleave={() => hot === i && (hot = -1)}
       onfocus={() => (hot = i)}
       onblur={() => hot === i && (hot = -1)}
-      onclick={() => onopen(c)}
+      onclick={(e) => onopen(c,e.currentTarget.getBoundingClientRect())}
       title={t("إجراءات اللون")}
       aria-label="{name(c)} {c.hex} {share(c)}"
     >
@@ -205,6 +239,7 @@
 </div>
 
 <style>
+  .pic .loupe {position:absolute;pointer-events:none;border:2px solid white;width:72px;height:72px;z-index:2;}
   .guide {
     position: relative;
     width: 100%;

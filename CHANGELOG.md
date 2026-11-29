@@ -1,3 +1,14 @@
+# 2.0.0-beta.8 — color workbench and save recovery
+
+- Edits are acknowledged after the library is written to disk. If saving fails, retry the edit or export a recovery backup. Undo preserves appearance and view preferences.
+- Keep swatch selections when favoriting and reordering, search Cards by name or HEX, and open project search results at the matching swatch or role. Large palettes render a bounded set of navigation buttons.
+- Open the command launcher with Ctrl+K (⌘K on macOS). Restore the previous tool and draft, pin the sidebar, and choose a neutral canvas or the system cursor.
+- Edit colors in OKLCH, paste CSS colors, compare alpha-composited WCAG and APCA results, and generate semantic roles with a live preview.
+- Keep gradient drafts across tool changes, undo stop edits, reverse or distribute stops, and export CSS with OKLab or OKLCH interpolation.
+- Compare images, adjust the extracted color count, and inspect named pixels with a loupe. New image requests supersede earlier analyses.
+- Export Tailwind v4 themes, tonal scales, SVG swatches, and Adobe ASE and ACO files. Preview imports from CSS/SCSS color variables, GPL and supported design tokens.
+- Correct Arabic and English color labels and improve keyboard focus, dialogs, and compact RTL layouts. The Tauri app continues to read existing libraries and backups after the removal of the Avalonia implementation.
+
 # 2.0.0-beta.7 — the tray
 
 - Add "Minimize to tray on close" in Settings: closing the window then hides it in the system tray and PickerHub keeps running. It is off by default, and closing still quits on a desktop without a tray icon.

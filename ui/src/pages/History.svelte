@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The history as a deck of cards beside a sheet of every color (desktop/Library.cs, History).
+  // The history as a deck of cards beside a sheet of every color.
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
@@ -8,7 +8,7 @@
   import Icon from "../components/Icon.svelte";
   import DeckView from "../components/DeckView.svelte";
 
-  let index = $state(0);
+  let index = $state(app.tools.historyIndex);
   let rows = $state<Record<string, NameRow>>({});
   let limit = $state(app.ws!.limit);
   $effect(() => { ipc.names(app.ws!.history).then((r) => (rows = Object.fromEntries(r.map((x) => [x.hex, x])))).catch((e) => app.fail(e)); });
@@ -19,12 +19,19 @@
   async function clear() {
     if (await app.confirm("مسح السجل", "مسح سجل الألوان؟", true)) { await app.edit([{ op: "clearHistory" }]); index = 0; }
   }
-  async function actions() {
-    const i = await app.choose("إجراءات اللون", ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية"]);
+  async function actions(e: MouseEvent) {
+    const i = await app.choose(
+      "إجراءات اللون",
+      ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية"],
+      (e.currentTarget as HTMLElement).getBoundingClientRect(),
+    );
     if (i === 0) app.copy(top);
     if (i === 1) useInContrast(top, "fg");
     if (i === 2) useInContrast(top, "bg");
   }
+  $effect(() => {
+    app.tools.historyIndex = index;
+  });
 </script>
 
 {#if app.ws!.history.length === 0}

@@ -75,7 +75,7 @@ pub fn centre(p: &Patch) -> Rgb {
     Rgb(p[i], p[i + 1], p[i + 2])
 }
 
-/// What the user did during a lens session (desktop/native/x11.c, pickerhub_input_poll).
+/// What the user did during a lens session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LensAction {
     Pick(i32, i32),

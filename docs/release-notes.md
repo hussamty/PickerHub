@@ -1,3 +1,5 @@
+# Historical 1.x release notes
+
 PickerHub is an Arabic and English desktop color workbench for Linux, Windows, and macOS. Each archive includes its runtime.
 
 ## New in 1.2.0

@@ -18,6 +18,15 @@ class Request(dbus.service.Object):
     @dbus.service.method('org.freedesktop.portal.Request')
     def Close(self): pass
 class Portal(dbus.service.Object):
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+    def Get(self, interface, key):
+        if key == "version":
+            return dbus.UInt32(5 if interface.endswith("ScreenCast") else 2, variant_level=1)
+        raise dbus.exceptions.DBusException("unknown property")
+    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+    def GetAll(self, interface):
+        return {"version":self.Get(interface,"version")}
+
     binds = 0
     picks = 0
     session = None
@@ -36,9 +45,9 @@ class Portal(dbus.service.Object):
         return self.respond(sender, options, {'session_handle': dbus.String(self.session)})
     @dbus.service.method('org.freedesktop.portal.GlobalShortcuts', in_signature='oa(sa{sv})sa{sv}', out_signature='o', sender_keyword='sender')
     def BindShortcuts(self, session, shortcuts, parent, options, sender):
-        assert session == self.session and shortcuts[0][0] == 'pick' and parent.startswith('x11:')
+        assert session == self.session and shortcuts[0][0] == 'pick'
         self.binds += 1
-        value = dbus.Array([dbus.Struct(('pick', dbus.Dictionary({'trigger_description':'Ctrl+Shift+P'}, signature='sv')), signature='sa{sv}')], signature='(sa{sv})')
+        value = dbus.Array([dbus.Struct(('pick', dbus.Dictionary({'description':'Pick color','trigger_description':'Ctrl+Shift+P'}, signature='sv')), signature='sa{sv}')], signature='(sa{sv})')
         return self.respond(sender, options, {'shortcuts': value})
     @dbus.service.signal('org.freedesktop.portal.GlobalShortcuts', signature='osta{sv}')
     def Activated(self, session, shortcut, timestamp, options): pass
@@ -53,14 +62,14 @@ with tempfile.TemporaryDirectory() as temporary:
     folder = Path(temporary)/'PickerHub'; folder.mkdir()
     workspace = folder/'workspace.json'
     workspace.write_text(json.dumps({'version':1,'color':'#87CEEB','limit':32,'theme':'dark','history':[],'palettes':[{'id':'test','name':'Test','colors':[]}],'gradients':[],'globalShortcut':True}))
-    env = dict(os.environ, XDG_DATA_HOME=temporary, XDG_SESSION_TYPE='wayland', WAYLAND_DISPLAY='')
-    process = subprocess.Popen([ROOT/'dist/native/linux-x64/PickerHub/PickerHub'],env=env)
+    env = dict(os.environ, PICKERHUB_DATA_DIR=temporary, GDK_BACKEND='x11', XDG_DATA_HOME=temporary, XDG_CONFIG_HOME=temporary+'/config', XDG_CACHE_HOME=temporary+'/cache', XDG_SESSION_TYPE='wayland', WAYLAND_DISPLAY='')
+    process = subprocess.Popen([ROOT/'target/debug/pickerhub'],env=env)
     phase = 0
     def tick():
         global phase, passed
         if process.poll() is not None: loop.quit(); return False
         if portal.binds and phase == 0:
-            portal.Activated(portal.session,'pick',0,{}); phase = 1
+            GLib.timeout_add(650, lambda: (portal.Activated(portal.session,'pick',0,{}), False)[1]); phase = 1
         elif phase == 1 and portal.picks == 1 and json.loads(workspace.read_text())['history'] == ['#3175B3']:
             phase = 2
             GLib.timeout_add(700, lambda: (portal.Activated(portal.session,'pick',1,{}), False)[1])

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Everything that opens over the page lives in one layer inside the window (desktop/Overlay.cs),
+  // Everything that opens over the page lives in one layer inside the window,
   // so it can be real glass over the page and follow the theme.
   import type { Snippet } from "svelte";
   import { app } from "../lib/app.svelte";
@@ -7,8 +7,15 @@
   import { t } from "../lib/i18n";
   import Icon from "./Icon.svelte";
 
-  let { title, onclose, width = 460, children }: { title: string; onclose: () => void; width?: number; children: Snippet } = $props();
+  let {
+    title,
+    onclose,
+    width = 460,
+    anchor,
+    children,
+  }: { title: string; onclose: () => void; width?: number; anchor?: DOMRect; children: Snippet } = $props();
   let panel: HTMLElement;
+  let height = $state(0);
   const id = `sheet-${Math.random().toString(36).slice(2, 8)}`;
   // The first control takes focus; on close, focus goes back to what opened the sheet.
   $effect(() => {
@@ -21,7 +28,7 @@
   function keys(e: KeyboardEvent) {
     if (e.key === "Escape") { e.stopPropagation(); onclose(); return; }
     if (e.key !== "Tab") return;
-    const list = [...panel.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+    const list = [...panel.querySelectorAll<HTMLElement>("button, input, select, textarea, summary, [tabindex]:not([tabindex='-1'])")].filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
     if (!list.length) return;
     const first = list[0], last = list[list.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -37,6 +44,10 @@
   aria-labelledby={id}
   tabindex="-1"
   bind:this={panel}
+  bind:clientHeight={height}
+  class:anchored={!!anchor}
+  style:left={anchor ? Math.max(8, Math.min(innerWidth - Math.min(width, innerWidth - 48) - 8, anchor.left))+"px" : undefined}
+  style:top={anchor ? Math.max(8, anchor.bottom + height + 8 < innerHeight ? anchor.bottom + 4 : anchor.top - height - 4)+"px" : undefined}
   style:width="min({width}px, calc(100vw - 48px))"
   transition:scale={{ start: 0.96, duration: app.motion ? 180 : 0, easing: (t: number) => 1 - Math.pow(1 - t, 3) }}
   onkeydown={keys}
@@ -59,18 +70,19 @@
   .sheet {
     position: fixed;
     z-index: var(--z-sheet);
-    top: 50%;
-    left: 50%;
-    translate: -50% -50%;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
     max-height: calc(100vh - 80px);
     display: flex;
     flex-direction: column;
-    background: var(--glass-sheen), var(--sheet-tint);
+    background: var(--glass-sheen), var(--canvas);
     outline: none;
-    will-change: transform, opacity;
+
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
   }
+  .sheet.anchored { margin:0; right:auto; bottom:auto; }
   .head {
     display: flex;
     align-items: center;

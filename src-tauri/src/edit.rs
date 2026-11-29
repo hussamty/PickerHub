@@ -9,27 +9,6 @@ use std::collections::BTreeMap;
 /// Settings the interface may change, by their names in `workspace.json`.
 /// `fullGlass` and `minimizeToTray` are new in 2.0; they are kept with the other unknown fields and
 /// ignored by 1.x.
-const SETTINGS: [&str; 18] = [
-    "fullGlass",
-    "minimizeToTray",
-    "theme",
-    "language",
-    "reduceMotion",
-    "reduceTransparency",
-    "followSystemTheme",
-    "autoCopy",
-    "copyFormat",
-    "hexUppercase",
-    "hexPrefix",
-    "globalShortcut",
-    "quickPick",
-    "shortcut",
-    "libraryView",
-    "useWaylandScreenSharing",
-    "diagnosticsEnabled",
-    "limit",
-];
-
 #[derive(Deserialize, Debug)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
@@ -58,11 +37,9 @@ pub enum Op {
 }
 
 impl Op {
-    /// As in 1.x (`MainWindow.Edit`), every change is a step Undo can walk back through: choosing a
-    /// color, a setting, a palette edit. Only the palette-of-the-day archive is kept out, because it
-    /// records what the user saw, not something they did.
+    /// Preferences and automatic daily discoveries survive content undo.
     pub fn recorded(&self) -> bool {
-        !matches!(self, Op::Archive { .. })
+        !matches!(self, Op::Archive { .. } | Op::Setting { .. })
     }
 }
 
@@ -94,16 +71,49 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
         Op::Forget { hex } => w.history.retain(|h| !h.eq_ignore_ascii_case(&hex)),
         Op::ClearHistory => w.history.clear(),
         Op::Setting { key, value } => {
-            if !SETTINGS.contains(&key.as_str()) {
-                return Err(bad());
+            match key.as_str() {
+                "theme" => w.theme = serde_json::from_value(value).map_err(|_| bad())?,
+                "language" => w.language = serde_json::from_value(value).map_err(|_| bad())?,
+                "reduceMotion" => {
+                    w.reduce_motion = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "reduceTransparency" => {
+                    w.reduce_transparency = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "followSystemTheme" => {
+                    w.follow_system_theme = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "autoCopy" => w.auto_copy = serde_json::from_value(value).map_err(|_| bad())?,
+                "copyFormat" => w.copy_format = serde_json::from_value(value).map_err(|_| bad())?,
+                "hexUppercase" => {
+                    w.hex_uppercase = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "hexPrefix" => w.hex_prefix = serde_json::from_value(value).map_err(|_| bad())?,
+                "globalShortcut" => {
+                    w.global_shortcut = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "quickPick" => w.quick_pick = serde_json::from_value(value).map_err(|_| bad())?,
+                "shortcut" => w.shortcut = serde_json::from_value(value).map_err(|_| bad())?,
+                "libraryView" => {
+                    w.library_view = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "useWaylandScreenSharing" => {
+                    w.use_wayland_screen_sharing =
+                        serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "diagnosticsEnabled" => {
+                    w.diagnostics_enabled = serde_json::from_value(value).map_err(|_| bad())?
+                }
+                "limit" => w.limit = serde_json::from_value(value).map_err(|_| bad())?,
+                "fullGlass" | "minimizeToTray" | "systemCursor" | "neutralCanvas"
+                | "pinnedNavigation" | "comfortableText"
+                    if value.is_boolean() =>
+                {
+                    w.extra.insert(key, value);
+                }
+                _ => return Err(bad()),
             }
-            let mut v = serde_json::to_value(&*w).map_err(|_| bad())?;
-            v[&key] = value;
-            let mut next: Workspace = serde_json::from_value(v).map_err(|_| bad())?;
-            if key == "limit" {
-                next.history.truncate(next.limit.clamp(1, 256) as usize);
-            }
-            *w = next;
+            w.history.truncate(w.limit.clamp(1, 256) as usize);
         }
         Op::AddPalette { name, colors } => {
             if w.palettes.len() >= MAX_PALETTES {

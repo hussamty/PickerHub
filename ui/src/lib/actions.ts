@@ -2,7 +2,7 @@
 import { app } from "./app.svelte";
 import { ipc } from "./ipc";
 
-export const FORMATS = ["css", "scss", "json", "csv", "txt", "gpl"] as const;
+export const FORMATS = ["css", "scss", "json", "csv", "txt", "gpl", "tailwind.css", "scale.css", "svg", "ase", "aco"] as const;
 
 /** Adds colors to the palette selected on the library page. */
 export async function addToPalette(hexes: string[]) {
@@ -28,17 +28,22 @@ export function useInContrast(hex: string, role: "fg" | "bg") {
 
 /** The latest request wins, at most one per frame: for drags that ask Rust for every position. */
 export function perFrame<A extends unknown[], R>(fn: (...a: A) => Promise<R>, done: (r: R) => void) {
-  let pending: A | null = null, busy = false;
-  const run = async () => {
-    const args = pending!; pending = null;
-    try { done(await fn(...args)); } catch (e) { app.fail(e); }
-    busy = false;
-    if (pending) { busy = true; requestAnimationFrame(run); }
-  };
-  return (...args: A) => {
-    pending = args;
-    if (!busy) { busy = true; requestAnimationFrame(run); }
-  };
+  let pending: A | null = null, busy = false, revision = 0, frame = 0;
+  async function run() {
+    frame=0;
+    const args=pending; if (!args) return;
+    pending=null; busy=true;
+    const current=revision;
+    try {const result=await fn(...args); if(current===revision)done(result);}
+    catch(e){if(current===revision)app.fail(e);}
+    finally {busy=false;if(pending)frame=requestAnimationFrame(run);}
+  }
+  function schedule(...args:A) {
+    revision++;pending=args;
+    if(!busy&&!frame)frame=requestAnimationFrame(run);
+  }
+  schedule.cancel=()=>{revision++;pending=null;cancelAnimationFrame(frame);frame=0;};
+  return schedule;
 }
 
 export const isHex = (s: string) => /^#?[0-9a-f]{6}$/i.test(s.trim());

@@ -6,10 +6,37 @@
   import Icon from "../components/Icon.svelte";
   import ColorChip from "../components/ColorChip.svelte";
 
+  import { contrastAPCA } from "colorjs.io/fn";
+  import { composite, repairPair } from "../lib/color-tools";
+  let opacity = $state(app.tools.opacity),
+    target = $state(app.tools.contrastTarget),
+    size = $state(app.tools.textSize),
+    weight = $state(app.tools.weight);
+  const visible = $derived(composite(app.contrastFg, app.contrastBg, opacity / 100));
+  const lc = $derived(contrastAPCA(app.contrastBg, visible));
+  function fix(role: "fg" | "bg") {
+    const value = repairPair(app.contrastFg, app.contrastBg, opacity / 100, target, role);
+    if (!value) {
+      app.fail("تعذّر تحقيق الهدف بهذه الشفافية");
+      return;
+    }
+    if (role === "fg") app.contrastFg = value;
+    else app.contrastBg = value;
+  }
   let result = $state<Contrast | null>(null);
   $effect(() => {
-    const fg = app.contrastFg, bg = app.contrastBg;
-    ipc.contrast(fg, bg).then((r) => (result = r)).catch((e) => app.fail(e));
+    const fg = visible,
+      bg = app.contrastBg;
+    let current = true;
+    ipc
+      .contrast(fg, bg)
+      .then((r) => {
+        if (current) result = r;
+      })
+      .catch((e) => app.fail(e));
+    return () => {
+      current = false;
+    };
   });
   const cells = $derived(result ? [
     { level: "AA", size: "نص عادي", pass: result.aa },
@@ -21,22 +48,37 @@
   async function saveRoles() {
     const p = app.palette;
     if (!p) return;
-    if ((p.roles.text || p.roles.background) && !(await app.confirm("حفظ النص والخلفية في لوحة", "استبدال دوري النص والخلفية في اللوحة المختارة؟"))) return;
-    if (await app.edit([{ op: "setRoles", id: p.id, roles: { ...p.roles, text: app.contrastFg, background: app.contrastBg } }]))
+    if (
+      (p.roles.text || p.roles.background) &&
+      !(await app.confirm("حفظ النص والخلفية في لوحة", "استبدال دوري النص والخلفية في اللوحة المختارة؟"))
+    )
+      return;
+    if (await app.edit([{ op: "setRoles", id: p.id, roles: { ...p.roles, text: visible, background: app.contrastBg } }]))
       app.toast("حُفظ دوران في {0}", undefined, [p.name]);
   }
   function swap() {
     [app.contrastFg, app.contrastBg] = [app.contrastBg, app.contrastFg];
   }
+  $effect(() => {
+    app.tools.opacity = opacity;
+    app.tools.contrastTarget = target;
+    app.tools.textSize = size;
+    app.tools.weight = weight;
+  });
 </script>
 
 <div class="grid">
   <div class="col">
-    <section class="preview" style:background={app.contrastBg} style:color={app.contrastFg}>
-      <h2>{t("تصميم واضح للجميع")}</h2>
+    <section class="preview" style:background={app.contrastBg} style:color={visible}>
+      <h2 style:font-size="{size}px" style:font-weight={weight}>{t("تصميم واضح للجميع")}</h2>
       <p>{t("النص المقروء يبدأ بتباين مناسب بين اللون والخلفية.")}</p>
     </section>
     <section class="glass card">
+      <label>{t("الشفافية")} <input type="range" min="0" max="100" bind:value={opacity}/> {opacity}%</label>
+      <label>{t("حجم النص")} <input type="range" min="12" max="48" bind:value={size}/> {size}px</label>
+      <label>{t("وزن الخط")} <select bind:value={weight}>{#each [400,500,600,700] as w}<option value={w}>{w}</option>{/each}</select></label>
+      <label>{t("لوحات الألوان")} <select onchange={e=>{if(e.currentTarget.value)app.contrastFg=e.currentTarget.value;}}><option value="">{t("لون النص")}</option>{#each app.palette?.colors ?? [] as c}<option value={c.hex}>{c.name} · {c.hex}</option>{/each}</select></label>
+      <label>{t("الخلفية")} <select onchange={e=>{if(e.currentTarget.value)app.contrastBg=e.currentTarget.value;}}><option value="">{t("لوحات الألوان")}</option>{#each app.palette?.colors ?? [] as c}<option value={c.hex}>{c.name} · {c.hex}</option>{/each}</select></label>
       <div class="pair">
         <div class="field-col">
           <span class="muted small">{t("لون النص")}</span>
@@ -53,9 +95,10 @@
         <button class="pill" onclick={() => (app.contrastBg = app.ws!.color)}>{t("استخدام اللون المحدد للخلفية")}</button>
       </div>
       <div class="row">
-        <button class="pill" onclick={saveRoles}><Icon name="device-floppy" size={16} />{t("حفظ دوري النص والخلفية")}</button>
-        {#if result && !result.aa}
-          <button class="pill pill-accent" onclick={() => (app.contrastFg = result!.suggestion)}>{t("تحسين لون النص")}</button>
+        <button class="pill" onclick={saveRoles}><Icon name="device-floppy" size={16} />{t("حفظ دوري النص والخلفية")} · {app.palette?.name}</button>
+        <label>{t("الهدف")} <select bind:value={target}><option value={4.5}>AA</option><option value={7}>AAA</option></select></label>
+        {#if result && result.ratio < target}
+          <button class="pill pill-accent" onclick={() => fix("fg")}>{t("تحسين لون النص")}</button><button class="pill" onclick={()=>fix("bg")}>{t("تحسين الخلفية")}</button>
         {/if}
       </div>
     </section>
@@ -65,6 +108,7 @@
     <h3>{t("نتيجة الفحص")}</h3>
     {#if result}
       <strong class="ratio code">{result.ratio.toFixed(2)}:1</strong>
+      <span class="code">APCA {lc.toFixed(1)} Lc</span>
       <span class="muted small">{t("نسبة التباين")}</span>
       <div class="cells">
         {#each cells as c}

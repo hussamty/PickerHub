@@ -40,6 +40,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// The open library: its folder and the lock that keeps a second PickerHub (1.x or 2.x) out.
 pub struct Store {
     folder: PathBuf,
+    validated_file: std::sync::Mutex<Option<(u64, std::time::SystemTime)>>,
     _lock: Option<File>,
     pub recovery_notice: Option<&'static str>,
 }
@@ -55,11 +56,25 @@ impl Store {
             Err(fs::TryLockError::WouldBlock) => return Err(StoreError::Locked),
             Err(fs::TryLockError::Error(e)) => return Err(e.into()),
         }
-        Ok(Self { folder, _lock: Some(lock), recovery_notice: None })
+        Ok(Self {
+            folder,
+            validated_file: Default::default(),
+            _lock: Some(lock),
+            recovery_notice: None,
+        })
     }
     /// A store without the lock, for reading in tests and the self-test.
     pub fn unlocked(folder: PathBuf) -> Self {
-        Self { folder, _lock: None, recovery_notice: None }
+        Self {
+            folder,
+            validated_file: Default::default(),
+            _lock: None,
+            recovery_notice: None,
+        }
+    }
+    fn fingerprint(&self) -> Option<(u64, std::time::SystemTime)> {
+        let meta = fs::metadata(self.workspace_path()).ok()?;
+        Some((meta.len(), meta.modified().ok()?))
     }
     pub fn folder(&self) -> &Path {
         &self.folder
@@ -96,6 +111,7 @@ impl Store {
                 if !self.first_run_copy().exists() {
                     atomic_write(&self.first_run_copy(), text.as_bytes())?;
                 }
+                *self.validated_file.lock().unwrap() = self.fingerprint();
                 Ok(w)
             }
             Err(StoreError::NewerVersion) => Err(StoreError::NewerVersion),
@@ -119,14 +135,35 @@ impl Store {
     /// Validates and saves a snapshot, keeping the previous valid file as `.bak`.
     pub fn save_snapshot(&self, json: &str) -> Result<(), StoreError> {
         Workspace::parse(json)?;
+        self.write_validated(json)
+    }
+
+    /// The caller has already validated this exact workspace.
+    pub fn write_validated(&self, json: &str) -> Result<(), StoreError> {
         fs::create_dir_all(&self.folder)?;
         let path = self.workspace_path();
-        if let Ok(old) = fs::read_to_string(&path)
-            && Workspace::parse(&old).is_ok()
+        let stamp = self.fingerprint();
+        if stamp.is_some()
+            && (stamp == *self.validated_file.lock().unwrap()
+                || fs::read_to_string(&path).is_ok_and(|s| Workspace::parse(&s).is_ok()))
         {
-            atomic_write(&self.backup_path(), old.as_bytes())?;
+            let backup = self.backup_path();
+            let temporary = backup.with_extension(format!("bak.{}", crate::model::new_id()));
+            let copy = (|| {
+                fs::copy(&path, &temporary)?;
+                OpenOptions::new()
+                    .write(true)
+                    .open(&temporary)?
+                    .sync_all()?;
+                fs::rename(&temporary, backup)
+            })();
+            if copy.is_err() {
+                let _ = fs::remove_file(&temporary);
+            }
+            copy?;
         }
         atomic_write(&path, json.as_bytes())?;
+        *self.validated_file.lock().unwrap() = self.fingerprint();
         Ok(())
     }
     pub fn save(&self, w: &Workspace) -> Result<(), StoreError> {

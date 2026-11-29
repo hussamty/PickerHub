@@ -35,7 +35,7 @@ impl StoreError {
             Self::NewerVersion => "هذه المكتبة تحتاج إلى إصدار أحدث من PickerHub.".into(),
             Self::Locked => "PickerHub مفتوح بالفعل. أغلق النسخة الأخرى ثم أعد المحاولة.".into(),
             // The OS text can carry a path; the support report never includes it, the interface may.
-            Self::Io(e) => format!("تعذّر حفظ المكتبة: {e}"),
+            Self::Io(_) => "تعذّر حفظ المكتبة".into(),
         }
     }
 }

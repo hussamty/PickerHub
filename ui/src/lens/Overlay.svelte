@@ -1,6 +1,6 @@
 <script lang="ts">
   // Wayland live lens: a full-screen surface that receives the pointer (the compositor gives events
-  // only to a visible surface) and draws the lens beside it (desktop/PickerInput.cs). WebKitGTK
+  // only to a visible surface) and draws the lens beside it. WebKitGTK
   // cannot make the surface see-through on Wayland, so it shows the screen itself: a frame taken
   // from the shared stream as the eyedropper opened. The lens reads that same frame, so what is
   // seen is exactly what is picked.
@@ -9,7 +9,7 @@
   import Lens, { type LensFrame } from "./Lens.svelte";
 
   const W = 232, GAP = 24;
-  let backdrop = $state<string | null>(null);
+  let backdrop: HTMLCanvasElement;
   let frame = $state<LensFrame | null>(null);
   let zoom = $state(12);
   let at = $state({ x: -1000, y: -1000 });
@@ -33,7 +33,8 @@
     at = { x: Math.max(0, Math.min(innerWidth - 1, x)), y: Math.max(0, Math.min(innerHeight - 1, y)) };
     if (!pending) { pending = true; requestAnimationFrame(sample); }
   }
-  function pick() {
+  async function pick() {
+    await sample();
     if (!frame) return;
     invoke("lens_done", { hex: frame.hex });
     if (frame.multiple) move(at.x, at.y);
@@ -49,7 +50,15 @@
     e.preventDefault();
   }
   onMount(async () => {
-    backdrop = await invoke<string | null>("lens_backdrop");
+    const bytes = await invoke<ArrayBuffer>("lens_backdrop");
+    if (bytes.byteLength < 8) {
+      await invoke("lens_done", { hex: null });
+      return;
+    }
+    const dimensions = new DataView(bytes);
+    backdrop.width = dimensions.getUint32(0, true);
+    backdrop.height = dimensions.getUint32(4, true);
+    backdrop.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(bytes, 8), backdrop.width, backdrop.height), 0, 0);
     move(innerWidth / 2, innerHeight / 2);
   });
 </script>
@@ -64,7 +73,7 @@
   oncontextmenu={(e) => e.preventDefault()}
   onwheel={(e) => { zoom = Math.max(6, Math.min(24, zoom + (e.deltaY < 0 ? 2 : -2))); }}
 >
-  {#if backdrop}<img class="backdrop" src={backdrop} alt="" draggable="false" />{/if}
+  <canvas class="backdrop" bind:this={backdrop} aria-hidden="true"></canvas>
   {#if frame}
     <div class="lens" style:transform="translate({lens.x}px, {lens.y}px)"><Lens {frame} {zoom} /></div>
   {/if}

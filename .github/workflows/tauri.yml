@@ -16,13 +16,14 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y dbus libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev xvfb fonts-noto-core python3-pil
+          sudo apt-get install -y dbus libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev xvfb fonts-noto-core python3-pil python3-dbus python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire pipewire pipewire-bin wireplumber x11-utils libxtst6
       - run: rustup update stable && rustup default stable
       - run: npm ci --prefix ui
       - run: npm --prefix ui run check
       - run: npm --prefix ui test
       - run: npm --prefix ui run build
       # The core, the store (with its 1.x compatibility fixtures), capture and the app's own tests.
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - if: runner.os == 'Linux'
         name: Real X11 picking, the app end to end, and the WebView checks
@@ -31,6 +32,10 @@ jobs:
           cargo build --locked -p pickerhub-app --features custom-protocol,qa
           cargo build --locked -p pickerhub-capture --example x11_click
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/e2e_pick.sh
+          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/workbench_regressions.py
+          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/save_recovery.py
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/run_portal_test.sh
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --pages
           # The accessibility audit runs on its own build: axe-core in the interface, prototypes unfrozen.
           VITE_QA=1 npm --prefix ui run build

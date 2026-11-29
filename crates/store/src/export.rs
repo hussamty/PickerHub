@@ -6,7 +6,19 @@ use crate::model::{MAX_COLORS, Palette, ROLES, Swatch, is_hex, refresh_automatic
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-pub const PALETTE_FORMATS: [&str; 6] = ["css", "scss", "json", "csv", "txt", "gpl"];
+pub const PALETTE_FORMATS: [&str; 11] = [
+    "css",
+    "scss",
+    "json",
+    "csv",
+    "txt",
+    "gpl",
+    "tailwind.css",
+    "scale.css",
+    "svg",
+    "ase",
+    "aco",
+];
 
 fn token(c: &Swatch, i: usize) -> String {
     let mut slug = String::new();
@@ -47,6 +59,50 @@ pub fn palette(p: &Palette, format: &str) -> Result<String, StoreError> {
     let lines = |f: &dyn Fn(usize, &Swatch) -> String| p.colors.iter().enumerate().map(|(i, c)| f(i, c)).collect::<Vec<_>>();
     Ok(match format {
         "css" => format!(":root {{\n{}\n}}\n", lines(&|i, c| format!("  --{}: {};", token(c, i), c.hex)).join("\n")),
+        "tailwind.css" => format!("@theme {{\n{}\n}}\n", lines(&|i, c| format!("  --{}: {};", token(c, i), c.hex)).join("\n")),
+        "scale.css" => {
+            let scales = lines(&|i, c| {
+                let [_, a, b] = crate::model::parse_hex(&c.hex).unwrap().oklab();
+                let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
+                let chroma = a.hypot(b);
+                [
+                    (50, 0.97),
+                    (100, 0.94),
+                    (200, 0.88),
+                    (300, 0.80),
+                    (400, 0.72),
+                    (500, 0.63),
+                    (600, 0.54),
+                    (700, 0.45),
+                    (800, 0.36),
+                    (900, 0.27),
+                    (950, 0.18),
+                ]
+                .iter()
+                .map(|(step, l)| format!("  --{}-{step}: oklch({l} {chroma:.4} {hue:.2});", token(c, i)))
+                .collect::<Vec<_>>()
+                .join("\n")
+            });
+            format!(":root {{\n{}\n}}\n", scales.join("\n"))
+        }
+        "svg" => {
+            let cards = lines(&|i, c| {
+                let y = i * 40;
+                let ink = crate::model::parse_hex(&c.hex).unwrap().ink().hex();
+                let label = c.name.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+                format!(
+                    r#"<rect y="{y}" width="100%" height="40" fill="{}"/><text x="12" y="{}" fill="{ink}">{} · {label}</text>"#,
+                    c.hex,
+                    y + 26,
+                    c.hex
+                )
+            });
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="{}" font-family="sans-serif">{}</svg>"#,
+                cards.len() * 40,
+                cards.join("\n")
+            )
+        }
         "scss" => lines(&|i, c| format!("${}: {};", token(c, i), c.hex)).join("\n"),
         "json" => serde_json::to_string_pretty(&json!({
             "name": p.name,
@@ -66,6 +122,183 @@ pub fn palette(p: &Palette, format: &str) -> Result<String, StoreError> {
         "txt" => format!("{}\n{}", p.name, lines(&|_, c| format!("{}  {}", c.name, c.hex)).join("\n")),
         _ => return Err(StoreError::invalid("unknown_format", "صيغة التصدير")),
     })
+}
+
+/// Adobe files use big-endian integers and normalized RGB samples.
+pub fn palette_bytes(p: &Palette, format: &str) -> Result<Vec<u8>, StoreError> {
+    if !matches!(format, "ase" | "aco") || p.colors.is_empty() {
+        return palette(p, format).map(String::into_bytes);
+    }
+    let mut out = Vec::new();
+    if format == "ase" {
+        out.extend(b"ASEF");
+        out.extend(1u16.to_be_bytes());
+        out.extend(0u16.to_be_bytes());
+        out.extend((p.colors.len() as u32).to_be_bytes());
+    } else {
+        out.extend(1u16.to_be_bytes());
+        out.extend((p.colors.len() as u16).to_be_bytes());
+    }
+    for c in &p.colors {
+        let rgb = crate::model::parse_hex(&c.hex).ok_or_else(StoreError::invalid_library)?;
+        if format == "aco" {
+            out.extend(0u16.to_be_bytes());
+            for v in [rgb.0, rgb.1, rgb.2, 0] {
+                out.extend((u16::from(v) * 257).to_be_bytes());
+            }
+        } else {
+            let name: Vec<u16> = c.name.encode_utf16().take(100).chain([0]).collect();
+            let mut block = Vec::new();
+            block.extend((name.len() as u16).to_be_bytes());
+            for v in name {
+                block.extend(v.to_be_bytes());
+            }
+            block.extend(b"RGB ");
+            for v in [rgb.0, rgb.1, rgb.2] {
+                block.extend((f32::from(v) / 255.).to_be_bytes());
+            }
+            block.extend(2u16.to_be_bytes());
+            out.extend(1u16.to_be_bytes());
+            out.extend((block.len() as u32).to_be_bytes());
+            out.extend(block);
+        }
+    }
+    Ok(out)
+}
+
+/// Read literal sRGB variables, GIMP swatches or color tokens for the import preview.
+pub fn import_file(file: &str, bytes: &[u8]) -> Result<Palette, StoreError> {
+    let invalid = || StoreError::invalid("invalid_palette", "ملف اللوحة غير صالح.");
+    if bytes.len() > 2 << 20 {
+        return Err(invalid());
+    }
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| invalid())?
+        .trim_start_matches('\u{feff}');
+    let path = std::path::Path::new(file);
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let mut p = Palette {
+        name: path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Palette")
+            .chars()
+            .take(100)
+            .collect(),
+        ..Default::default()
+    };
+    let mut pairs = Vec::new();
+    match ext.as_str() {
+        "css" | "scss" => {
+            for part in text.split(';') {
+                let decl = part.rsplit(['{', '}']).next().unwrap_or("").trim();
+                if let Some((key, value)) = decl.split_once(':')
+                    && let Some(name) = key
+                        .trim()
+                        .strip_prefix("--")
+                        .or_else(|| key.trim().strip_prefix('$'))
+                {
+                    pairs.push((name.to_owned(), value.trim().to_owned()));
+                }
+            }
+        }
+        "gpl" if text.starts_with("GIMP Palette") => {
+            for line in text.lines().skip(1) {
+                if let Some(name) = line.strip_prefix("Name:") {
+                    p.name = name.trim().chars().take(100).collect();
+                    continue;
+                }
+                if line.trim().is_empty() || line.starts_with(['#']) || line.starts_with("Columns:")
+                {
+                    continue;
+                }
+                let mut words = line.split_whitespace();
+                let mut channel = || {
+                    words
+                        .next()
+                        .and_then(|n| n.parse::<u8>().ok())
+                        .ok_or_else(invalid)
+                };
+                let hex = format!("#{:02X}{:02X}{:02X}", channel()?, channel()?, channel()?);
+                let name = words.collect::<Vec<_>>().join(" ");
+                pairs.push((if name.is_empty() { hex.clone() } else { name }, hex));
+            }
+        }
+        "json" => {
+            let root: Value = serde_json::from_str(text).map_err(|_| invalid())?;
+            if root.get("colors").is_some() {
+                return parse_palette(bytes);
+            }
+            fn walk(group: &Value, prefix: &str, pairs: &mut Vec<(String, String)>) {
+                if let Some(entries) = group.as_object() {
+                    for (key, value) in entries {
+                        if key.starts_with('$') {
+                            continue;
+                        }
+                        let name = if prefix.is_empty() {
+                            key.clone()
+                        } else {
+                            format!("{prefix}-{key}")
+                        };
+                        if let Some(token) = value.get("$value") {
+                            if let Some(hex) = token
+                                .as_str()
+                                .or_else(|| token.get("hex").and_then(Value::as_str))
+                            {
+                                pairs.push((name, hex.to_string()));
+                            } else if token["colorSpace"] == "srgb"
+                                && let Some(channels) = token["components"].as_array()
+                                && channels.len() == 3
+                                && channels
+                                    .iter()
+                                    .all(|c| c.as_f64().is_some_and(|v| (0.0..=1.0).contains(&v)))
+                            {
+                                let byte =
+                                    |i: usize| (channels[i].as_f64().unwrap() * 255.).round() as u8;
+                                pairs.push((
+                                    name,
+                                    format!("#{:02X}{:02X}{:02X}", byte(0), byte(1), byte(2)),
+                                ));
+                            }
+                        } else {
+                            walk(value, &name, pairs);
+                        }
+                    }
+                }
+            }
+            walk(&root, "", &mut pairs);
+        }
+        _ => return Err(invalid()),
+    }
+    if pairs.is_empty() || pairs.len() > MAX_COLORS || p.name.trim().is_empty() {
+        return Err(invalid());
+    }
+    for (name, hex) in pairs {
+        let hex = if hex.len() == 4
+            && hex.starts_with('#')
+            && hex[1..].bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            format!(
+                "#{}",
+                hex[1..].chars().flat_map(|c| [c, c]).collect::<String>()
+            )
+        } else {
+            hex
+        };
+        if !is_hex(&hex) || name.trim().is_empty() || name.encode_utf16().count() > 100 {
+            return Err(invalid());
+        }
+        p.colors.push(Swatch {
+            name,
+            hex: hex.to_ascii_uppercase(),
+            ..Default::default()
+        });
+    }
+    Ok(p)
 }
 
 /// Reads a palette JSON exported by PickerHub (any version) as a new palette.
@@ -109,6 +342,22 @@ fn validate(themes: &Themes) -> Result<(), StoreError> {
         return Err(StoreError::invalid("roles_missing", "Assign valid semantic roles before export."));
     }
     Ok(())
+}
+
+pub fn semantic_tailwind(themes: &Themes) -> Result<String, StoreError> {
+    validate(themes)?;
+    let mut vars = Vec::new();
+    for (mode, roles) in ordered(themes) {
+        for (role, hex) in roles {
+            let prefix = if themes.len() == 1 {
+                String::new()
+            } else {
+                format!("{mode}-")
+            };
+            vars.push(format!("  --color-{prefix}{role}: {hex};"));
+        }
+    }
+    Ok(format!("@theme {{\n{}\n}}\n", vars.join("\n")))
 }
 
 pub fn semantic_css(themes: &Themes) -> Result<String, StoreError> {
@@ -178,7 +427,9 @@ pub fn contrast_checks(colors: &BTreeMap<String, String>) -> Vec<Value> {
             if let (Some(f), Some(b)) = (colors.get(fg), colors.get(bg)) {
                 let (Some(f), Some(b)) = (crate::model::parse_hex(f), crate::model::parse_hex(b)) else { continue };
                 let ratio = f.ratio(b);
-                rows.push(json!({"foreground": fg, "background": bg, "ratio": ratio, "aa": ratio >= 4.5, "large": ratio >= 3.0, "aaa": ratio >= 7.0}));
+                rows.push(
+                    json!({"foreground": fg, "background": bg, "ratio": ratio, "aa": ratio >= 4.5, "large": ratio >= 3.0, "aaa": ratio >= 7.0}),
+                );
             }
         }
     }
@@ -224,6 +475,45 @@ mod tests {
         assert_eq!(back.colors.len(), 2);
         assert_eq!(unique_against(&back, &p.colors[..1]).len(), 1);
         assert!(parse_palette(b"{\"name\":\"x\",\"colors\":[]}").is_err());
+    }
+    #[test]
+    fn exchange_formats_keep_channel_order_and_import_previews() {
+        let p = sample();
+        for format in ["css", "scss", "gpl"] {
+            let result = import_file(
+                &format!("Brand.{format}"),
+                palette(&p, format).unwrap().as_bytes(),
+            )
+            .unwrap();
+            assert_eq!(
+                result.colors.iter().map(|c| &c.hex).collect::<Vec<_>>(),
+                p.colors.iter().map(|c| &c.hex).collect::<Vec<_>>()
+            );
+        }
+        let ase = palette_bytes(&p, "ase").unwrap();
+        assert_eq!(&ase[..12], b"ASEF\0\x01\0\0\0\0\0\x02");
+        let size = u32::from_be_bytes(ase[14..18].try_into().unwrap()) as usize;
+        assert_eq!(&ase[18 + size..20 + size], &1u16.to_be_bytes());
+        let aco = palette_bytes(&p, "aco").unwrap();
+        assert_eq!(
+            &aco[..14],
+            &[0, 1, 0, 2, 0, 0, 135, 135, 206, 206, 235, 235, 0, 0]
+        );
+        assert!(palette(&p, "svg").unwrap().contains("#87CEEB"));
+        assert!(palette(&p, "scale.css").unwrap().contains("-950: oklch("));
+        assert!(palette(&p, "tailwind.css").unwrap().starts_with("@theme"));
+        let themes = Themes::from([(
+            "light".into(),
+            BTreeMap::from([("primary".into(), "#87CEEB".into())]),
+        )]);
+        assert!(
+            semantic_tailwind(&themes)
+                .unwrap()
+                .contains("--color-primary: #87CEEB")
+        );
+        let tokens = semantic_tokens(&themes).unwrap();
+        let incoming = import_file("tokens.json", tokens.as_bytes()).unwrap();
+        assert_eq!(incoming.colors[0].hex, "#87CEEB");
     }
     #[test]
     fn semantic_exports() {
