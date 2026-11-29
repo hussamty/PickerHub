@@ -3,8 +3,7 @@
 use crate::capture::pick_once;
 use crate::state::{AppError, AppState};
 use serde::Deserialize;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow, Wry};
@@ -33,10 +32,9 @@ struct TrayItems {
 
 #[derive(Default)]
 pub struct System {
-    items: Mutex<Option<TrayItems>>,
+    // Installed once, only after the tray was created successfully.
+    items: OnceLock<TrayItems>,
     labels: Mutex<TrayLabels>,
-    /// Set once the tray icon exists: only then may closing hide the window instead of quitting.
-    tray: AtomicBool,
     shortcut: Mutex<Option<Registered>>,
 }
 
@@ -101,8 +99,7 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     let system = app.state::<System>();
-    *system.items.lock().unwrap() = Some(items);
-    system.tray.store(true, Ordering::Relaxed);
+    system.items.set(items).map_err(|_| std::io::Error::other("tray already initialized"))?;
     sync(app);
     Ok(())
 }
@@ -150,7 +147,7 @@ fn save_window(app: &AppHandle) {
 /// Whether closing the window should hide it in the tray: the setting is on and a tray exists to
 /// bring it back from. Without a tray, closing still quits, so the app can never become unreachable.
 pub fn closes_to_tray(app: &AppHandle) -> bool {
-    app.state::<System>().tray.load(Ordering::Relaxed)
+    app.state::<System>().items.get().is_some()
         && app.try_state::<AppState>().is_some_and(|s| s.workspace().extra.get("minimizeToTray").and_then(|v| v.as_bool()).unwrap_or(false))
 }
 
@@ -158,9 +155,13 @@ pub fn closes_to_tray(app: &AppHandle) -> bool {
 pub fn sync(app: &AppHandle) {
     let system = app.state::<System>();
     let visible = main_window(app).is_some_and(|w| w.is_visible().unwrap_or(false));
-    if let Some(items) = system.items.lock().unwrap().as_ref() {
-        let labels = system.labels.lock().unwrap();
-        let _ = items.toggle.set_text(if visible { &labels.hide } else { &labels.show });
+    if let Some(items) = system.items.get() {
+        // set_text waits for the UI thread, whose focus callback can itself call sync.
+        let text = {
+            let labels = system.labels.lock().unwrap();
+            if visible { labels.hide.clone() } else { labels.show.clone() }
+        };
+        let _ = items.toggle.set_text(text);
     }
 }
 
@@ -168,7 +169,7 @@ pub fn sync(app: &AppHandle) {
 #[tauri::command]
 pub fn tray_labels(app: AppHandle, labels: TrayLabels) {
     let system = app.state::<System>();
-    if let Some(items) = system.items.lock().unwrap().as_ref() {
+    if let Some(items) = system.items.get() {
         let _ = items.pick.set_text(&labels.pick);
         let _ = items.settings.set_text(&labels.settings);
         let _ = items.quit.set_text(&labels.quit);
@@ -180,7 +181,7 @@ pub fn tray_labels(app: AppHandle, labels: TrayLabels) {
 /// Whether this desktop has a tray icon, so the interface offers the close-to-tray setting.
 #[tauri::command]
 pub fn tray_available(app: AppHandle) -> bool {
-    app.state::<System>().tray.load(Ordering::Relaxed)
+    app.state::<System>().items.get().is_some()
 }
 
 fn plugin_accelerator(shortcut: &str) -> String {
@@ -240,8 +241,9 @@ mod portal {
         let session = proxy.create_session(Default::default()).await.map_err(fail)?;
         let trigger = shortcut.replace("Ctrl", "CTRL").replace("Shift", "SHIFT").replace("Alt", "ALT");
         let wanted = NewShortcut::new("pick", "PickerHub: التقاط ونسخ اللون").preferred_trigger(Some(trigger.as_str()));
-        proxy.bind_shortcuts(&session, &[wanted], None, Default::default()).await.map_err(fail)?.response().map_err(fail)?;
+        // The portal can activate the shortcut as soon as it acknowledges the binding.
         let mut activated = proxy.receive_activated().await.map_err(fail)?;
+        proxy.bind_shortcuts(&session, &[wanted], None, Default::default()).await.map_err(fail)?.response().map_err(fail)?;
         Ok(tauri::async_runtime::spawn(async move {
             let _keep = (proxy, session); // the binding lives as long as its session
             while let Some(a) = activated.next().await {
