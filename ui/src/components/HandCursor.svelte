@@ -24,8 +24,21 @@
     let pressed = false;
     let ring = 0;
 
-    const read = (target: EventTarget | null): Want =>
-      target instanceof Element ? want(getComputedStyle(target).getPropertyValue("--hand")) : "idle";
+    const CLICKABLE =
+      'button,a[href],summary,select,label,[role="button"],[role="link"],[role="tab"],[role="option"],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="switch"],[role="checkbox"],[role="radio"],input:is([type="checkbox"],[type="radio"],[type="color"],[type="file"],[type="button"],[type="submit"])';
+    const TEXT_EL =
+      'textarea,[contenteditable]:not([contenteditable="false"]),input:not([type="range"],[type="checkbox"],[type="radio"],[type="color"],[type="file"],[type="button"],[type="submit"])';
+    const read = (target: EventTarget | null): Want => {
+      if (!(target instanceof Element)) return "idle";
+      if (target.closest(':disabled, [aria-disabled="true"]')) return "idle";
+      const explicit = target.closest<HTMLElement>("[data-hand]")?.dataset.hand;
+      if (explicit) return want(explicit);
+      if (target.closest(".spectrum, .frame")) return "precision";
+      if (target.closest('.knob, [role="slider"], input[type="range"]')) return "grab";
+      if (target.closest(TEXT_EL)) return "text";
+      if (target.closest(CLICKABLE)) return "pointer";
+      return "idle";
+    };
     const pose = () => (current = mode(wanted, pressed));
     const paint = () => {
       frame = 0;
@@ -72,11 +85,14 @@
       if (pose() === "hidden") return;
       // A ring of yellow between black lines, centred on the exact point of the click.
       const el = ripples[ring++ % ripples.length];
-      el.style.left = `${e.clientX}px`;
-      el.style.top = `${e.clientY}px`;
-      el.classList.remove("go");
-      void el.offsetWidth; // restart the animation on a reused ring
-      el.classList.add("go");
+      el.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) scale(0.3)`;
+      el.animate?.(
+        [
+          { opacity: 0.9, transform: `translate3d(${e.clientX}px, ${e.clientY}px, 0) scale(0.3)` },
+          { opacity: 0, transform: `translate3d(${e.clientX}px, ${e.clientY}px, 0) scale(1.5)` },
+        ],
+        { duration: 420, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
     };
     const up = (e: PointerEvent) => {
       pressed = false;
@@ -208,7 +224,6 @@
     height: 40px;
     will-change: transform;
     contain: layout style size;
-    filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
     opacity: 0;
     transition: opacity 0.12s;
   }
@@ -322,18 +337,5 @@
       0 0 0 1px #111111,
       inset 0 0 0 1px #111111;
     opacity: 0;
-  }
-  .ripple:global(.go) {
-    animation: ripple 0.42s var(--ease-liquid);
-  }
-  @keyframes ripple {
-    from {
-      opacity: 0.9;
-      transform: scale(0.3);
-    }
-    to {
-      opacity: 0;
-      transform: scale(1.5);
-    }
   }
 </style>

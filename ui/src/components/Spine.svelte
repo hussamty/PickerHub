@@ -1,19 +1,15 @@
 <script lang="ts">
-  // Edge navigation. One pane of glass grown out of the window's right
-  // edge through two concave shoulders. At rest it is a slim rail of icons; under the pointer or
-  // keyboard focus it opens over the page and shows labels under a "Menu" header. One marker follows
-  // the pointer from row to row and squashes on press; a second, filled marker shows the current tool
-  // and slides when it changes. (Not .pill: that is the app's button utility, which adds a border.)
+  // Edge navigation: pure GPU-composited rail anchored to the right edge with stationary concave
+  // shoulders. Opening and closing animate strictly via transform & opacity without layout reflow.
   import { onMount } from "svelte";
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { TOOLS } from "../lib/tools";
   import Icon from "./Icon.svelte";
 
-  const CLOSED = 58, OPEN = 236, LIP = 18, RADIUS = 22; // RADIUS matches the panes (--radius-pane)
+  const CLOSED = 58, OPEN = 236, LIP = 18;
   let el: HTMLElement;
   let list: HTMLElement;
-  let size = $state({ w: CLOSED, h: 400 });
   let hovering = $state(false);
   const expanded = $derived(hovering || !!app.ws?.pinnedNavigation);
   let keyboard = false;
@@ -22,12 +18,6 @@
   let rowH = $state(44);
   let hoverY = $state(0), hoverShown = $state(false), hoverInstant = $state(true), squash = $state(false);
   let currentY = $state(0), currentShown = $state(false), currentInstant = $state(true);
-
-  // The pane outline, as Glass.Shape() draws it: concave shoulders where it meets the edge.
-  const shape = $derived.by(() => {
-    const { w, h } = size, s = LIP, r = Math.max(0, Math.min(RADIUS, Math.min(w, h - 2 * s) / 2));
-    return `M ${w} 0 A ${s} ${s} 0 0 1 ${w - s} ${s} L ${r} ${s} A ${r} ${r} 0 0 0 0 ${s + r} L 0 ${h - s - r} A ${r} ${r} 0 0 0 ${r} ${h - s} L ${w - s} ${h - s} A ${s} ${s} 0 0 1 ${w} ${h} Z`;
-  });
 
   function expand(open: boolean) {
     hovering = open;
@@ -43,7 +33,6 @@
     clearTimeout(closing);
     if (!keyboard) closing = window.setTimeout(() => { if (!over && !keyboard) expand(false); }, app.motion ? 160 : 0);
   }
-  // A pill that is not showing appears in place; one that is showing travels.
   function follow(row: HTMLElement) {
     hoverInstant = !hoverShown;
     hoverY = row.offsetTop;
@@ -58,7 +47,6 @@
   }
   $effect(() => { void app.page; void rowH; requestAnimationFrame(mark); });
 
-  // Every row stays on screen: in a short window the rows shrink, down to 30 px, before anything is cut off.
   function fit() {
     const rows = TOOLS.length + 2, rules = 2;
     const chrome = 16 + 2 * (LIP + 7) + 3 * (rows + rules - 1) + rules * 11;
@@ -66,11 +54,9 @@
   }
 
   onMount(() => {
-    const ro = new ResizeObserver(([e]) => (size = { w: e.borderBoxSize[0].inlineSize, h: e.borderBoxSize[0].blockSize }));
-    ro.observe(el);
     fit();
     addEventListener("resize", fit);
-    return () => { ro.disconnect(); removeEventListener("resize", fit); };
+    return () => { removeEventListener("resize", fit); };
   });
 </script>
 
@@ -80,7 +66,8 @@
   class:open={expanded}
   bind:this={el}
   aria-label={t("التنقل")}
-  style:width="{expanded ? OPEN : CLOSED}px"
+  style:width="{OPEN}px"
+  style:--shift="{OPEN - CLOSED}px"
   onpointerenter={enter}
   onpointerleave={leave}
   onpointerdown={() => (squash = true)}
@@ -88,31 +75,22 @@
   onfocusin={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) { keyboard = true; expand(true); follow(e.target as HTMLElement); } }}
   onfocusout={(e) => { if (!el.contains(e.relatedTarget as Node)) { keyboard = false; if (!over) { hoverShown = false; expand(false); } } }}
 >
-  <!-- One body of the panes' glass, built from shapes the GPU composites without repainting them on
-       every frame of the opening: a rounded rectangle for the body (tint, sheen, blur, shadow) and
-       two fixed shoulder pieces at the window edge with the same glass, cut to their curve by a mask.
-       One rim runs round the whole outline. A path clip or a filtered shadow here dropped frames at 2x. -->
   <div class="body" aria-hidden="true"></div>
-  <span class="shoulder top" aria-hidden="true"></span>
-  <span class="shoulder bottom" aria-hidden="true"></span>
-  <svg class="rim" width={size.w} height={size.h} aria-hidden="true"><path d={shape} /></svg>
-
-  <div class="layers" bind:this={list} dir={app.language === "ar" ? "rtl" : "ltr"} style:--row="{rowH}px">
-    <span class="marker active" class:shown={currentShown} class:instant={currentInstant} style:top="{currentY}px"></span>
-    <span class="marker hover" class:shown={hoverShown} class:instant={hoverInstant} class:squash style:top="{hoverY}px"></span>
-    <!-- A header, not a control: the nav's own label names it for assistive technology. -->
+  <div class="layers" class:rtl={app.language === "ar"} dir="ltr" bind:this={list} style:--row="{rowH}px">
+    <span class="marker active" class:shown={currentShown} class:instant={currentInstant} style:transform="translate3d(0, {currentY}px, 0)"></span>
+    <span class="marker hover" class:shown={hoverShown} class:instant={hoverInstant} class:squash style:transform="translate3d(0, {hoverY}px, 0) scale({squash ? '0.97, 0.86' : '1, 1'})"></span>
     <div class="row title" aria-hidden="true" onpointerenter={() => (hoverShown = false)}>
-      <span class="ico"><Icon name="dots" size={20} /></span><span class="label">{t("القائمة")}</span>
+      <span class="ico"><Icon name="dots" size={20} /></span><span class="label" dir={app.language === "ar" ? "rtl" : "ltr"}>{t("القائمة")}</span>
     </div>
     <span class="rule"></span>
     {#each TOOLS as tool, i}
       <button class="row" class:active={app.page === i} data-tool={i} onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.page = i)} aria-current={app.page === i ? "page" : undefined} aria-label={t(tool.title)}>
-        <span class="ico"><Icon name={tool.icon} size={20} /></span><span class="label">{t(tool.title)}</span>
+        <span class="ico"><Icon name={tool.icon} size={20} /></span><span class="label" dir={app.language === "ar" ? "rtl" : "ltr"}>{t(tool.title)}</span>
       </button>
     {/each}
     <span class="rule"></span>
     <button class="row" onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.settingsOpen = true)} aria-label={t("الإعدادات")}>
-      <span class="ico"><Icon name="settings" size={20} /></span><span class="label">{t("الإعدادات")}</span>
+      <span class="ico"><Icon name="settings" size={20} /></span><span class="label" dir={app.language === "ar" ? "rtl" : "ltr"}>{t("الإعدادات")}</span>
     </button>
   </div>
 </nav>
@@ -122,58 +100,37 @@
     position: absolute;
     right: 0;
     top: 50%;
-    translate: 0 calc(-50% - 8px);
+    transform: translate3d(0, calc(-50% - 8px), 0);
     z-index: var(--z-spine);
     box-sizing: border-box;
     padding: calc(18px + 7px) 7px;
     contain: layout style;
-    transition: width 460ms cubic-bezier(0.65, 0, 0.35, 1);
-  }
-  .body,
-  .shoulder,
-  .rim {
-    position: absolute;
     pointer-events: none;
   }
+  .spine.open {
+    pointer-events: auto;
+  }
   .body {
+    position: absolute;
+    pointer-events: none;
     inset: 18px 0;
     border-radius: 22px 0 0 22px;
+    border: 1px solid var(--glass-rim);
+    border-right: 0;
+    background: var(--glass-sheen), var(--dense-tint);
+    box-shadow: var(--glass-shadow), var(--glass-highlight);
+    transform: translate3d(var(--shift), 0, 0);
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .spine.open .body {
+    transform: translate3d(0, 0, 0);
+  }
+  :global(.full-glass) .body {
     background: var(--glass-sheen), var(--glass-tint);
-    box-shadow: var(--glass-shadow);
-  }
-  .shoulder {
-    right: 0;
-    width: 18px;
-    height: 18px;
-    background: var(--glass-tint);
-  }
-  /* The concave curve: everything outside a circle of the shoulder's radius around its inner corner. */
-  .shoulder.top {
-    top: 0;
-    mask-image: radial-gradient(circle 18px at 0 0, transparent 17.5px, #000 18px);
-    -webkit-mask-image: radial-gradient(circle 18px at 0 0, transparent 17.5px, #000 18px);
-  }
-  .shoulder.bottom {
-    bottom: 0;
-    mask-image: radial-gradient(circle 18px at 0 100%, transparent 17.5px, #000 18px);
-    -webkit-mask-image: radial-gradient(circle 18px at 0 100%, transparent 17.5px, #000 18px);
-  }
-  .body,
-  .shoulder {
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
   }
-  .rim {
-    inset: 0;
-    overflow: visible;
-  }
-  .rim path {
-    fill: none;
-    stroke: var(--glass-rim);
-    stroke-width: 1;
-  }
-  :global(.reduce-transparency) .body,
-  :global(.reduce-transparency) .shoulder {
+  :global(.reduce-transparency) .body {
     background: var(--raised);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -183,20 +140,41 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    overflow: hidden;
   }
   .row {
     all: unset;
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: 44px 1fr;
+    grid-template-columns: 1fr 44px;
     align-items: center;
     height: var(--row);
     color: var(--muted);
     cursor: pointer;
     white-space: nowrap;
     transition: color 0.18s, transform 0.18s;
+  }
+  .row .ico {
+    grid-column: 2;
+    pointer-events: auto;
+  }
+  .row .label {
+    grid-column: 1;
+    text-align: start;
+    padding-inline: 14px 4px;
+  }
+  .layers.rtl .row .label {
+    text-align: start;
+    padding-inline: 14px 4px;
+  }
+  .spine:not(.open) .row {
+    pointer-events: none;
+  }
+  .spine:not(.open) .row .ico {
+    pointer-events: auto;
+  }
+  .spine:not(.open) .marker {
+    transform-origin: right center;
   }
   .row:hover {
     color: var(--ink);
@@ -222,7 +200,7 @@
     color: var(--color-brand-ink);
   }
   .row:focus-visible .ico {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--accent-stroke);
     outline-offset: -4px;
     border-radius: 999px;
   }
@@ -234,9 +212,9 @@
   .label {
     font-size: var(--text-control);
     font-weight: 500;
-    margin-inline: 2px 14px;
     opacity: 0;
-    transition: opacity 220ms cubic-bezier(0.33, 1, 0.68, 1);
+    pointer-events: none;
+    transition: opacity 180ms cubic-bezier(0.33, 1, 0.68, 1);
   }
   .open .label {
     opacity: 1;
@@ -246,9 +224,15 @@
     margin: 5px 12px;
     background: var(--line);
     flex: none;
+    opacity: 0;
+    transition: opacity 180ms;
+  }
+  .open .rule {
+    opacity: 1;
   }
   .marker {
     position: absolute;
+    top: 0;
     left: 0;
     right: 0;
     height: var(--row);
@@ -257,9 +241,12 @@
     pointer-events: none;
     box-sizing: border-box;
     transition:
-      top 230ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      opacity 110ms,
-      transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      opacity 110ms;
+  }
+  .spine:not(.open) .marker {
+    left: auto;
+    width: 44px;
   }
   .marker.instant {
     transition: opacity 110ms;
@@ -270,9 +257,6 @@
   /* Flat: a tint under the pointer and a plain yellow fill for the current tool, no rims or shadows. */
   .marker.hover {
     background: var(--tint);
-  }
-  .marker.squash {
-    transform: scale(0.97, 0.86);
   }
   .marker.active {
     background: var(--color-brand);

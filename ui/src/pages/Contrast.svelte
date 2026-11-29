@@ -1,19 +1,20 @@
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import type { Contrast } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import ColorChip from "../components/ColorChip.svelte";
+  import Choice from "../components/Choice.svelte";
+  import Select from "../components/Select.svelte";
+  import { composite, contrastAPCA, contrastWCAG21, repairPair } from "../lib/color-tools";
 
-  import { contrastAPCA } from "colorjs.io/fn";
-  import { composite, repairPair } from "../lib/color-tools";
+  const WEIGHTS = ["400", "500", "600", "700"] as const;
   let opacity = $state(app.tools.opacity),
     target = $state(app.tools.contrastTarget),
     size = $state(app.tools.textSize),
     weight = $state(app.tools.weight);
   const visible = $derived(composite(app.contrastFg, app.contrastBg, opacity / 100));
   const lc = $derived(contrastAPCA(app.contrastBg, visible));
+  const ratio = $derived(contrastWCAG21(visible, app.contrastBg));
   function fix(role: "fg" | "bg") {
     const value = repairPair(app.contrastFg, app.contrastBg, opacity / 100, target, role);
     if (!value) {
@@ -23,27 +24,13 @@
     if (role === "fg") app.contrastFg = value;
     else app.contrastBg = value;
   }
-  let result = $state<Contrast | null>(null);
-  $effect(() => {
-    const fg = visible,
-      bg = app.contrastBg;
-    let current = true;
-    ipc
-      .contrast(fg, bg)
-      .then((r) => {
-        if (current) result = r;
-      })
-      .catch((e) => app.fail(e));
-    return () => {
-      current = false;
-    };
-  });
-  const cells = $derived(result ? [
-    { level: "AA", size: "نص عادي", pass: result.aa },
-    { level: "AA", size: "نص كبير", pass: result.large },
-    { level: "AAA", size: "نص عادي", pass: result.aaa },
-    { level: "AAA", size: "نص كبير", pass: result.aaaLarge },
-  ] : []);
+  const paletteOptions = $derived((app.palette?.colors ?? []).map((c) => `${c.name} · ${c.hex}`));
+  const cells = $derived([
+    { level: "AA", size: "نص عادي", pass: ratio >= 4.5 },
+    { level: "AA", size: "نص كبير", pass: ratio >= 3.0 },
+    { level: "AAA", size: "نص عادي", pass: ratio >= 7.0 },
+    { level: "AAA", size: "نص كبير", pass: ratio >= 4.5 },
+  ]);
 
   async function saveRoles() {
     const p = app.palette;
@@ -74,11 +61,31 @@
       <p>{t("النص المقروء يبدأ بتباين مناسب بين اللون والخلفية.")}</p>
     </section>
     <section class="glass card">
-      <label>{t("الشفافية")} <input type="range" min="0" max="100" bind:value={opacity}/> {opacity}%</label>
-      <label>{t("حجم النص")} <input type="range" min="12" max="48" bind:value={size}/> {size}px</label>
-      <label>{t("وزن الخط")} <select bind:value={weight}>{#each [400,500,600,700] as w}<option value={w}>{w}</option>{/each}</select></label>
-      <label>{t("لوحات الألوان")} <select onchange={e=>{if(e.currentTarget.value)app.contrastFg=e.currentTarget.value;}}><option value="">{t("لون النص")}</option>{#each app.palette?.colors ?? [] as c}<option value={c.hex}>{c.name} · {c.hex}</option>{/each}</select></label>
-      <label>{t("الخلفية")} <select onchange={e=>{if(e.currentTarget.value)app.contrastBg=e.currentTarget.value;}}><option value="">{t("لوحات الألوان")}</option>{#each app.palette?.colors ?? [] as c}<option value={c.hex}>{c.name} · {c.hex}</option>{/each}</select></label>
+      <div class="ctrl-grid">
+        <label class="slider-row">
+          <span class="muted small">{t("الشفافية")}</span>
+          <input type="range" min="0" max="100" bind:value={opacity} />
+          <span class="code small val">{opacity}%</span>
+        </label>
+        <label class="slider-row">
+          <span class="muted small">{t("حجم النص")}</span>
+          <input type="range" min="12" max="48" bind:value={size} />
+          <span class="code small val">{size}px</span>
+        </label>
+        <div class="ctrl-row">
+          <span class="muted small">{t("وزن الخط")}</span>
+          <Choice options={WEIGHTS} raw value={Math.max(0, WEIGHTS.indexOf(String(weight) as "400"|"500"|"600"|"700"))} onchange={(i) => (weight = Number(WEIGHTS[i]))} />
+        </div>
+        {#if paletteOptions.length}
+          <div class="ctrl-row wrap">
+            <span class="muted small">{t("اختيار من اللوحة")}</span>
+            <div class="row">
+              <Select options={[t("لون النص"), ...paletteOptions]} raw value={0} onchange={(i) => { if (i > 0) app.contrastFg = app.palette!.colors[i - 1].hex; }} label="لون النص" width={150} />
+              <Select options={[t("الخلفية"), ...paletteOptions]} raw value={0} onchange={(i) => { if (i > 0) app.contrastBg = app.palette!.colors[i - 1].hex; }} label="الخلفية" width={150} />
+            </div>
+          </div>
+        {/if}
+      </div>
       <div class="pair">
         <div class="field-col">
           <span class="muted small">{t("لون النص")}</span>
@@ -94,11 +101,14 @@
         <button class="pill" onclick={() => (app.contrastFg = app.ws!.color)}>{t("استخدام اللون المحدد للنص")}</button>
         <button class="pill" onclick={() => (app.contrastBg = app.ws!.color)}>{t("استخدام اللون المحدد للخلفية")}</button>
       </div>
-      <div class="row">
+      <div class="row align">
         <button class="pill" onclick={saveRoles}><Icon name="device-floppy" size={16} />{t("حفظ دوري النص والخلفية")} · {app.palette?.name}</button>
-        <label>{t("الهدف")} <select bind:value={target}><option value={4.5}>AA</option><option value={7}>AAA</option></select></label>
-        {#if result && result.ratio < target}
-          <button class="pill pill-accent" onclick={() => fix("fg")}>{t("تحسين لون النص")}</button><button class="pill" onclick={()=>fix("bg")}>{t("تحسين الخلفية")}</button>
+        <div class="target-group">
+          <span class="muted small">{t("الهدف")}</span>
+          <Choice options={["AA", "AAA"]} raw value={target === 7 ? 1 : 0} onchange={(i) => (target = i === 1 ? 7 : 4.5)} />
+        </div>
+        {#if ratio < target}
+          <button class="pill pill-accent" onclick={() => fix("fg")}>{t("تحسين لون النص")}</button><button class="pill" onclick={() => fix("bg")}>{t("تحسين الخلفية")}</button>
         {/if}
       </div>
     </section>
@@ -106,20 +116,18 @@
 
   <section class="glass card result">
     <h3>{t("نتيجة الفحص")}</h3>
-    {#if result}
-      <strong class="ratio code">{result.ratio.toFixed(2)}:1</strong>
-      <span class="code">APCA {lc.toFixed(1)} Lc</span>
-      <span class="muted small">{t("نسبة التباين")}</span>
-      <div class="cells">
-        {#each cells as c}
-          <div class="cell" class:fail={!c.pass}>
-            <span class="level code">{#if c.pass}<Icon name="check" size={15} />{:else}<Icon name="x" size={15} />{/if}{c.level}</span>
-            <span>{t(c.size)}</span>
-            <span class="muted small">{t(c.pass ? "ناجح" : "راسب")}</span>
-          </div>
-        {/each}
-      </div>
-    {/if}
+    <strong class="ratio code">{ratio.toFixed(2)}:1</strong>
+    <span class="code muted small">APCA {lc.toFixed(1)} Lc</span>
+    <span class="muted small">{t("نسبة التباين")}</span>
+    <div class="cells">
+      {#each cells as c}
+        <div class="cell" class:fail={!c.pass}>
+          <span class="level code">{#if c.pass}<Icon name="check" size={15} />{:else}<Icon name="x" size={15} />{/if}{c.level}</span>
+          <span>{t(c.size)}</span>
+          <span class="muted small">{t(c.pass ? "ناجح" : "راسب")}</span>
+        </div>
+      {/each}
+    </div>
   </section>
 </div>
 
@@ -210,5 +218,34 @@
   }
   .small {
     font-size: var(--text-label);
+  }
+  .ctrl-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .slider-row {
+    display: grid;
+    grid-template-columns: 92px 1fr 48px;
+    align-items: center;
+    gap: 10px;
+  }
+  .slider-row .val {
+    text-align: end;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ctrl-row.wrap {
+    flex-wrap: wrap;
+  }
+  .row.align,
+  .target-group {
+    align-items: center;
+    display: flex;
+    gap: 8px;
   }
 </style>

@@ -68,6 +68,8 @@ fn main() {
             {
                 api.prevent_close();
                 system::hide(window.app_handle());
+            } else if matches!(event, WindowEvent::Focused(true)) && window.label() == "main" {
+                system::sync(window.app_handle());
             }
         })
         .manage(lens::Lens::default())

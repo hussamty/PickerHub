@@ -2,8 +2,6 @@
   // A select button whose list drops in the window's own layer, as glass, following the theme.
   import { t } from "../lib/i18n";
   import Icon from "./Icon.svelte";
-  import { scale } from "svelte/transition";
-  import { app } from "../lib/app.svelte";
 
   let { options, value, onchange, raw = false, label = "", width = 0 }: {
     options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; width?: number;
@@ -53,7 +51,7 @@
     <Icon name="chevron-left" size={14} class="chev {open ? 'up' : ''}" />
   </button>
   {#if open}
-    <ul class="menu glass glass-live" class:above style:max-height="{available}px" role="listbox" transition:scale={{ start: 0.96, duration: app.motion ? 140 : 0, easing: (t: number) => 1 - Math.pow(1 - t, 3) }}>
+    <ul class="menu glass" class:above style:max-height="{available}px" role="listbox">
       {#each options as option, i}
         <li>
           <button role="option" aria-selected={i === value} class:on={i === value} onclick={() => { onchange(i); open = false; }}>
@@ -92,9 +90,12 @@
     padding: 6px;
     list-style: none;
     border-radius: 16px;
-    background: var(--sheet-tint);
+    background: var(--dense-tint);
     transform-origin: top;
-    will-change: transform, opacity;
+    animation: menu-in 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes menu-in {
+    from { opacity: 0; transform: scale(0.96); }
   }
   .menu.above { top:auto; bottom:calc(100% + 6px); }
   .menu { overflow:auto; }

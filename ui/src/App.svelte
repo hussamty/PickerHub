@@ -15,7 +15,6 @@
   import CaptureOptions from "./components/CaptureOptions.svelte";
   import Settings from "./components/Settings.svelte";
   import HandCursor from "./components/HandCursor.svelte";
-  import Backdrop from "./components/Backdrop.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   let commandsOpen = $state(false);
   import Picker from "./pages/Picker.svelte";
@@ -159,7 +158,6 @@
 <svelte:window onpagehide={() => app.saveSession()} onkeydown={keys} />
 
 <div class="room shell" class:neutral={app.ws?.neutralCanvas} class:pinned={app.ws?.pinnedNavigation}>
-  {#if !app.ws?.neutralCanvas}<Backdrop />{/if}
   <TitleBar onpick={pick} />
   {#if ready && app.ws}
     {@const Page = pages[app.page]}
@@ -190,7 +188,7 @@
 <!-- Last: a confirmation or prompt opens over the sheet that asked for it (Settings, Capture options). -->
 <Dialogs />
 {#if commandsOpen && app.ws}<CommandPalette onclose={() => commandsOpen=false}/>{/if}
-{#if !app.ws?.systemCursor}<HandCursor />{/if}
+{#if app.ws?.customCursor}<HandCursor />{/if}
 
 <style>
   .recovery {position:fixed;bottom:16px;inset-inline-start:16px;padding:12px;display:flex;align-items:center;gap:8px;z-index:var(--z-sheet);background:var(--canvas);}
@@ -199,6 +197,7 @@
   .shell {
     position: relative;
     height: 100%;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
   }

@@ -1,3 +1,10 @@
+# 2.0.0-beta.9 — pure CSS design and UI performance
+
+- Replaced `colorjs.io` with zero-dependency TypeScript colorimetry, removing external runtime dependencies and reducing bundle overhead.
+- Replaced the background canvas worker with pure CSS `oklab` radial gradients and shifted drawer, sheet, select, toggle, and ambient transitions onto GPU-composited `transform`/`opacity` and CSS keyframes with no idle 60fps canvas loop or heavy `backdrop-filter` passes.
+- Switched pointer handling to default hardware native CSS cursors (with custom hand cursor available as an opt-in preference) and optimized custom cursor hit-testing and animations.
+- Delivered 0 ms slider previews, faster PNG preview encoding, and UI polish plus legacy English name translation fixes across Picker, Contrast, Library, Images, Gradients, Daily, and Deck views.
+
 # 2.0.0-beta.8 — color workbench and save recovery
 
 - Edits are acknowledged after the library is written to disk. If saving fails, retry the edit or export a recovery backup. Undo preserves appearance and view preferences.

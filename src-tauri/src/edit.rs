@@ -105,7 +105,7 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
                     w.diagnostics_enabled = serde_json::from_value(value).map_err(|_| bad())?
                 }
                 "limit" => w.limit = serde_json::from_value(value).map_err(|_| bad())?,
-                "fullGlass" | "minimizeToTray" | "systemCursor" | "neutralCanvas"
+                "fullGlass" | "minimizeToTray" | "systemCursor" | "customCursor" | "neutralCanvas"
                 | "pinnedNavigation" | "comfortableText"
                     if value.is_boolean() =>
                 {

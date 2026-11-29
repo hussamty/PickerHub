@@ -2,8 +2,6 @@
   // Everything that opens over the page lives in one layer inside the window,
   // so it can be real glass over the page and follow the theme.
   import type { Snippet } from "svelte";
-  import { app } from "../lib/app.svelte";
-  import { scale, fade } from "svelte/transition";
   import { t } from "../lib/i18n";
   import Icon from "./Icon.svelte";
 
@@ -36,7 +34,7 @@
   }
 </script>
 
-<div class="scrim" transition:fade={{ duration: app.motion ? 140 : 0 }} onclick={onclose} aria-hidden="true"></div>
+<div class="scrim" onclick={onclose} aria-hidden="true"></div>
 <div
   class="sheet glass"
   role="dialog"
@@ -49,7 +47,6 @@
   style:left={anchor ? Math.max(8, Math.min(innerWidth - Math.min(width, innerWidth - 48) - 8, anchor.left))+"px" : undefined}
   style:top={anchor ? Math.max(8, anchor.bottom + height + 8 < innerHeight ? anchor.bottom + 4 : anchor.top - height - 4)+"px" : undefined}
   style:width="min({width}px, calc(100vw - 48px))"
-  transition:scale={{ start: 0.96, duration: app.motion ? 180 : 0, easing: (t: number) => 1 - Math.pow(1 - t, 3) }}
   onkeydown={keys}
 >
   <div class="head">
@@ -65,7 +62,7 @@
     inset: 0;
     z-index: var(--z-scrim);
     background: var(--scrim);
-    will-change: opacity;
+    animation: scrim-in 0.14s ease-out;
   }
   .sheet {
     position: fixed;
@@ -78,9 +75,13 @@
     flex-direction: column;
     background: var(--glass-sheen), var(--canvas);
     outline: none;
-
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
+    animation: sheet-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes scrim-in {
+    from { opacity: 0; }
+  }
+  @keyframes sheet-in {
+    from { opacity: 0; transform: scale(0.96); }
   }
   .sheet.anchored { margin:0; right:auto; bottom:auto; }
   .head {

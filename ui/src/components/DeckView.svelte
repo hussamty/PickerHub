@@ -139,7 +139,14 @@
     e.preventDefault();
   }
   const arabic = $derived(app.language === "ar");
-  const name = (s: Specimen) => (!arabic && rows[s.hex]?.name === s.name ? rows[s.hex].english : s.name);
+  const name = (s: Specimen) => {
+    if (arabic) return s.name;
+    const row = rows[s.hex];
+    if (!row) return s.name;
+    if (row.name === s.name) return row.english;
+    if (row.prevName === s.name) return row.prevEnglish ?? row.english;
+    return s.name;
+  };
   const family = (hex: string) => (rows[hex] ? (app.language === "en" ? rows[hex].family : rows[hex].base) : "");
   const strip = (v: string) => v.replace("rgb", "").replace("hsl", "").replace(/^\(|\)$/g, "");
 </script>

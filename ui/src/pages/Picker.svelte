@@ -2,11 +2,20 @@
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t, colorName } from "../lib/i18n";
-  import { addToPalette, exportColors, useInContrast, perFrame, isHex, normalHex } from "../lib/actions";
+  import { addToPalette, exportColors, useInContrast } from "../lib/actions";
   import type { Frame } from "../lib/types";
   import { onDestroy } from "svelte";
-  import { inGamut } from "colorjs.io/fn";
-  import { parseColor, hex as toHex, composite, oklch, perceptual as lchColor } from "../lib/color-tools";
+  import {
+    parseColor,
+    hex as toHex,
+    composite,
+    oklch,
+    perceptual as lchColor,
+    inSrgbGamut,
+    hsvToHex,
+    formatsForHex,
+    inkForHex,
+  } from "../lib/color-tools";
   import Icon from "../components/Icon.svelte";
   import Select from "../components/Select.svelte";
 
@@ -18,10 +27,12 @@
   let frame = $state<Frame | null>(null);
   let hexText = $state(app.ws!.color);
   let more = $state(app.tools.formats);
-  // The spectrum keeps its own hue, saturation and value while dragging, so rounding to 8-bit
-  // colors never makes the handle jump.
+  // The spectrum and OKLCH sliders preview locally at 0 ms while dragging and commit once on settle.
   let hsv = $state<[number, number, number]>([0, 0, 0]);
-  let dragging = false;
+  let previewHex = $state<string | null>(null);
+  let previewLch = $state<[number, number, number] | null>(null);
+  let dragging = $state(false);
+  let harmonicRaf = 0;
 
   let generation = 0;
   async function load(hex: string, fromSpectrum = false) {
@@ -30,17 +41,20 @@
       const f = await ipc.frame(hex, kind);
       if (revision !== generation) return;
       frame = f;
-      if (!fromSpectrum) hsv = [...f.hsv];
-      if (document.activeElement?.id !== "hex-field") hexText = f.hex;
+      if (!dragging) {
+        previewHex = null;
+        previewLch = null;
+        if (!fromSpectrum) hsv = [...f.hsv];
+        if (document.activeElement?.id !== "hex-field") hexText = f.hex;
+      }
     } catch (e) {
       app.fail(e);
     }
   }
   $effect(() => { load(app.ws!.color); void kind; });
 
-  const preview = perFrame((h: number, s: number, v: number) => ipc.fromHsv(h, s, v), (hex) => load(hex, true));
   onDestroy(() => {
-    preview.cancel();
+    cancelAnimationFrame(harmonicRaf);
     generation++;
   });
   let commitRevision = 0;
@@ -48,28 +62,31 @@
     if (hex.toUpperCase() !== app.ws!.color.toUpperCase()) await app.edit([{ op: "setColor", hex }]);
   }
 
+  function showLive(hex: string) {
+    previewHex = hex;
+    if (document.activeElement?.id !== "hex-field") hexText = hex;
+  }
   function spectrum(e: PointerEvent, el: HTMLElement) {
     const r = el.getBoundingClientRect();
     const s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     const v = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
     hsv = [hsv[0], s, v];
-    preview(hsv[0], s, v);
+    showLive(hsvToHex(hsv[0], s, v));
   }
   function hue(value: number) {
     hsv = [value, hsv[1], hsv[2]];
-    preview(value, hsv[1], hsv[2]);
+    showLive(hsvToHex(value, hsv[1], hsv[2]));
   }
   async function settle() {
     dragging = false;
-    preview.cancel();
     generation++;
     const revision = ++commitRevision;
     try {
-      const hex = await ipc.fromHsv(...hsv);
-      if (revision === commitRevision) {
-        await commit(hex);
-        await load(hex, true);
-      }
+      const target = previewHex ?? hsvToHex(...hsv);
+      previewLch = null;
+      await commit(target);
+      await load(target, true);
+      if (revision === commitRevision) previewHex = null;
     } catch (e) {
       app.fail(e);
     }
@@ -84,10 +101,14 @@
     else return;
     e.preventDefault();
     hsv = [h, Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, v))];
+    previewHex = hsvToHex(...hsv);
     settle();
   }
   let perceptual = $state(app.tools.perceptual);
-  const lch = $derived(oklch(frame?.hex ?? "#000000"));
+  const shownHex = $derived(previewHex ?? frame?.hex ?? "#000000");
+  const shownInk = $derived(previewHex ? inkForHex(previewHex) : (frame?.ink ?? "#FFFFFF"));
+  const shownFormats = $derived(previewHex ? formatsForHex(previewHex) : (frame?.formats ?? formatsForHex("#000000")));
+  const lch = $derived(previewLch ?? oklch(shownHex));
   let clipped = $state(false);
   const chromaLimit = $derived.by(() => {
     if (!perceptual) return 0;
@@ -95,28 +116,40 @@
       high = 0.5;
     for (let i = 0; i < 12; i++) {
       const mid = (low + high) / 2;
-      if (inGamut(lchColor(lch[0], mid, lch[2]), "srgb")) low = mid;
+      if (inSrgbGamut(lchColor(lch[0], mid, lch[2]))) low = mid;
       else high = mid;
     }
     return low;
   });
-  function adjust(i: number, value: number) {
-    const c = lchColor(lch[0], lch[1], lch[2]);
-    c.coords[i] = value;
-    clipped = !inGamut(c, "srgb");
-    commit(toHex(c));
+  function adjust(i: number, value: number, settleNow = false) {
+    const next: [number, number, number] = [...lch] as [number, number, number];
+    next[i] = value;
+    const c = lchColor(next[0], next[1], next[2]);
+    clipped = !inSrgbGamut(c);
+    const clampedHex = toHex(c);
+    previewLch = next;
+    showLive(clampedHex);
+    if (settleNow) {
+      dragging = false;
+      previewLch = null;
+      previewHex = null;
+      commit(clampedHex);
+    }
   }
   function applyHex() {
     try {
       const color = parseColor(hexText);
-      hexText = color.alpha < 1 ? composite(color.hex, app.contrastBg, color.alpha) : color.hex;
-      commit(hexText);
+      const next = color.alpha < 1 ? composite(color.hex, app.contrastBg, color.alpha) : color.hex;
+      hexText = next;
+      previewHex = null;
+      previewLch = null;
+      commit(next);
     } catch {
       app.fail("قيمة لون غير صالحة");
     }
   }
   async function actions(e: MouseEvent) {
-    const hex = app.ws!.color;
+    const hex = shownHex;
     const i = await app.choose(
       "إجراءات اللون",
       ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة", "تصدير اللون"],
@@ -128,7 +161,7 @@
     if (i === 3) addToPalette([hex]);
     if (i === 4 && frame) exportColors(colorName(frame), [[colorName(frame), hex]]);
   }
-  const allFormats = $derived(frame ? [...MAIN, ...MORE].map((k) => `${k}: ${frame!.formats[k]}`).join("\n") : "");
+  const allFormats = $derived([...MAIN, ...MORE].map((k) => `${k}: ${shownFormats[k]}`).join("\n"));
   $effect(() => {
     app.tools.harmony = kind;
     app.tools.formats = more;
@@ -139,19 +172,19 @@
 {#if frame}
   <div class="grid">
     <div class="col">
-      <section class="specimen" style:background={frame.hex} style:color={frame.ink}>
+      <section class="specimen" class:dragging style:background={shownHex} style:color={shownInk}>
         <div class="face">
           <div class="names">
-            <small class="code english">{app.language === "en" ? frame.name : frame.english.toLowerCase()}</small>
+            {#if app.language === "ar"}<small class="code english">{frame.english.toLowerCase()}</small>{/if}
             <h2>{colorName(frame)}</h2>
             <small>{t(frame.base)}{t("، ")}{t(frame.shade)}</small>
           </div>
           <div class="quick" dir="ltr">
-            <button class="round on-color" onclick={() => app.copy(frame!.hex)} title={t("نسخ اللون")} aria-label={t("نسخ اللون")}><Icon name="copy" size={17} /></button>
-            <button class="round on-color" onclick={() => exportColors(colorName(frame), [[colorName(frame), frame!.hex]])} title={t("تصدير اللون")} aria-label={t("تصدير اللون")}><Icon name="download" size={17} /></button>
+            <button class="round on-color" onclick={() => app.copy(shownHex)} title={t("نسخ اللون")} aria-label={t("نسخ اللون")}><Icon name="copy" size={17} /></button>
+            <button class="round on-color" onclick={() => exportColors(colorName(frame), [[colorName(frame), shownHex]])} title={t("تصدير اللون")} aria-label={t("تصدير اللون")}><Icon name="download" size={17} /></button>
             <button class="round on-color" onclick={actions} title={t("إجراءات اللون")} aria-label={t("إجراءات اللون")}><Icon name="dots" size={17} /></button>
           </div>
-          <strong class="code hex">{frame.hex}</strong>
+          <strong class="code hex">{shownHex}</strong>
         </div>
       </section>
 
@@ -161,12 +194,24 @@
           <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" aria-label={t("قيمة HEX")} />
           <button class="round" type="submit" title={t("اعتماد HEX")} aria-label={t("اعتماد HEX")}><Icon name="check" size={17} /></button>
         </form>
-        <button class="pill pill-accent wide" onclick={() => addToPalette([frame!.hex])}><Icon name="plus" size={16} />{t("إضافة إلى لوحة")} · {app.palette?.name}</button>
+        <button class="pill pill-accent wide" onclick={() => addToPalette([shownHex])}><Icon name="plus" size={16} />{t("إضافة إلى لوحة")} · {app.palette?.name}</button>
         <button class="pill" aria-pressed={perceptual} onclick={() => perceptual=!perceptual}>{perceptual ? "HSV" : "OKLCH"}</button>
         {#if perceptual}
-          {#each ["L","C","H"] as axis,i}<label>{axis} <input type="range" min="0" max={[1,.4,360][i]} step={[.005,.001,1][i]} value={lch[i]} oninput={e=>adjust(i,+e.currentTarget.value)}/> {lch[i].toFixed(i===2?0:3)}</label>{/each}
-          <small class="code">sRGB · C ≤ {chromaLimit.toFixed(3)}</small>
-          {#if clipped}<small>{t("ضُبط اللون ضمن نطاق sRGB")}</small>{/if}
+          <div class="lch-grid" dir="ltr">
+            {#each ["L","C","H"] as axis,i}
+              <label class="lch-row">
+                <span class="code axis">{axis}</span>
+                <input type="range" min="0" max={[1,.4,360][i]} step={[.005,.001,1][i]} value={lch[i]}
+                  oninput={e => { dragging = true; adjust(i, +e.currentTarget.value, false); }}
+                  onchange={e => adjust(i, +e.currentTarget.value, true)} />
+                <span class="code val-num">{lch[i].toFixed(i===2?0:3)}</span>
+              </label>
+            {/each}
+          </div>
+          <div class="lch-meta">
+            <small class="code muted">sRGB · C ≤ {chromaLimit.toFixed(3)}</small>
+            {#if clipped}<small class="gamut-note">{t("ضُبط اللون ضمن نطاق sRGB")}</small>{/if}
+          </div>
         {:else}
         <div
           class="spectrum"
@@ -174,7 +219,7 @@
           role="slider"
           tabindex="0"
           aria-label={t("تشبع اللون وسطوعه")}
-          aria-valuetext={frame.hex}
+          aria-valuetext={shownHex}
           aria-valuenow={Math.round(hsv[1] * 100)}
           style:--hue="hsl({hsv[0]} 100% 50%)"
           onpointerdown={(e) => { dragging = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); spectrum(e, e.currentTarget as HTMLElement); }}
@@ -183,7 +228,7 @@
           onpointercancel={settle}
           onkeydown={spectrumKeys}
         >
-          <span class="handle" style:left="{hsv[1] * 100}%" style:top="{(1 - hsv[2]) * 100}%" style:background={frame.hex}></span>
+          <span class="handle" style:left="{hsv[1] * 100}%" style:top="{(1 - hsv[2]) * 100}%" style:background={shownHex}></span>
         </div>
         <input class="hue" dir="ltr" type="range" min="0" max="359" step="1" value={Math.round(hsv[0])} aria-label={t("درجة اللون")}
           oninput={(e) => hue(+(e.currentTarget as HTMLInputElement).value)} onchange={settle} />
@@ -199,9 +244,9 @@
         </header>
         <div class="formats">
           {#each more ? [...MAIN, ...MORE] : MAIN as key}
-            <button class="format" onclick={() => app.copy(frame!.formats[key], true)} title={t("نسخ ") + key}>
+            <button class="format" onclick={() => app.copy(shownFormats[key], true)} title={t("نسخ ") + key}>
               <span class="key code">{key === "CMYK" ? "CMYK ≈" : key}</span>
-              <span class="code val">{frame.formats[key]}</span>
+              <span class="code val">{shownFormats[key]}</span>
               <Icon name="copy" size={15} class="muted" />
             </button>
           {/each}
@@ -267,6 +312,40 @@
     min-height: 136px;
     border: 1px solid var(--line);
     transition: background 0.25s, color 0.25s;
+  }
+  .specimen.dragging {
+    transition: none;
+  }
+  .lch-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 6px 2px;
+  }
+  .lch-row {
+    display: grid;
+    grid-template-columns: 22px 1fr 56px;
+    align-items: center;
+    gap: 10px;
+  }
+  .lch-row .axis {
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .lch-row .val-num {
+    text-align: end;
+    font-size: var(--text-label);
+  }
+  .lch-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .gamut-note {
+    color: var(--accent-text);
+    font-size: var(--text-caption);
   }
   .face {
     display: grid;

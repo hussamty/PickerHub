@@ -30,7 +30,7 @@ export interface Workspace {
   palettes: Palette[];
   gradients: Gradient[];
   /** New in 2.0: a live blur behind every pane. */
-  systemCursor?: boolean; neutralCanvas?: boolean; pinnedNavigation?: boolean; comfortableText?: boolean;
+  systemCursor?: boolean; customCursor?: boolean; neutralCanvas?: boolean; pinnedNavigation?: boolean; comfortableText?: boolean;
   fullGlass?: boolean;
   /** New in 2.0: closing the window hides it in the tray instead of quitting. */
   minimizeToTray?: boolean;
@@ -55,7 +55,7 @@ export interface ColorInfo {
 }
 export interface Frame extends ColorInfo { harmony: { hex: string; ink: string }[]; hsl: [number, number, number]; hsv: [number, number, number] }
 export interface Contrast { ratio: number; aa: boolean; large: boolean; aaa: boolean; aaaLarge: boolean; suggestion: string }
-export interface NameRow { hex: string; name: string; english: string; ink: string; base: string; family: string; shade: string }
+export interface NameRow { hex: string; name: string; english: string; prevName?: string; prevEnglish?: string; ink: string; base: string; family: string; shade: string }
 export interface AppError { code: string; message: string; detail?: string }
 export type Op =
   | { op: "setColor"; hex: string }

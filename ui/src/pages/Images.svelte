@@ -233,8 +233,8 @@
     <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t(result ? "تغيير الصورة" : "اختيار صورة")}</button>
     <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
     {#if !result}<button class="pill" onclick={example}>{t("تجربة صورة نموذجية")}</button>{/if}
-    <label class="pill">{t("مقارنة صور")} <input class="compare-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange={e=>compare(e.currentTarget.files)}/></label>
-    <label>{t("عدد الألوان")} <input type="range" min="3" max="16" bind:value={images.count} onchange={recluster}/> {images.count}</label>
+    <label class="pill compare-btn"><Icon name="palette" size={16} />{t("مقارنة صور")} <input class="compare-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange={e=>compare(e.currentTarget.files)}/></label>
+    <label class="count-ctrl">{t("عدد الألوان")} <input type="range" min="3" max="16" bind:value={images.count} onchange={recluster}/> <span class="code">{images.count}</span></label>
     {#if images.busy}<button class="pill" onclick={() => { images.generation++; images.busy = false; ipc.cancelImage().catch(e=>app.fail(e)); }}>{t("إلغاء")}</button><span class="muted">{t("جارٍ تحليل الصورة…")}</span>{/if}
   </div>
   <p class="muted small">{t("الصورة تبقى على جهازك. تُستخرج الألوان محلياً.")}</p>
@@ -287,7 +287,10 @@
 {/if}
 
 <style>
-  .compare-input {width: 95px;}
+  .compare-btn { position: relative; overflow: hidden; }
+  .compare-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .compare-btn:has(input:focus-visible) { outline: 2px solid var(--accent-stroke); outline-offset: -2px; }
+  .count-ctrl { display: inline-flex; align-items: center; gap: 8px; }
   .drop {
     padding: 20px;
     display: flex;

@@ -71,7 +71,7 @@
   // Plain values: the frame loop reads and writes them and poses the elements directly.
   let motions: Motion[] = [];
   const pitch = new Spring(), turn = new Spring(), flap = new Spring(), push = new Spring();
-  let clock = 0, idle = 0, dropAt = -1, pressed = false, busy = false, placed = false;
+  let clock = 0, dropAt = -1, pressed = false, busy = false, placed = false;
   let cues: [number, () => void][] = [];
   let far: Piece[] = [], near: Piece[] = [];
   const random = seeded(7);
@@ -384,22 +384,22 @@
       // Before the cue: a quick shake, as if something inside wants out.
       const opening = phase === "opening";
       const shake = opening && clock < 0.7 ? 6.5 * Math.sin(clock * 29) * Math.exp(-clock * 5.2) : 0;
-      const fall = dropAt < 0 ? 0 : clamp((clock - dropAt) / 0.5, 0, 1), bob = phase === "sealed" ? Math.sin(idle * 1.7) * 5 : 0;
+      const fall = dropAt < 0 ? 0 : clamp((clock - dropAt) / 0.5, 0, 1);
       const squeeze = 1 - push.x * 0.05 + (opening && clock < 0.3 ? -0.05 * Math.sin((clock / 0.3) * Math.PI) : 0);
       // Its work done, the envelope sinks a little and fades. It is gone before it could reach the stage's edge.
       const away = smooth(fall);
-      const lean = pose(pitch.x, turn.x + (phase === "sealed" ? Math.sin(idle * 1.1) * 3 : 0), shake + away * 4, squeeze * (1 - 0.06 * away), away * 6, bob + away * 26);
+      const lean = pose(pitch.x, turn.x, shake + away * 4, squeeze * (1 - 0.06 * away), away * 6, away * 26);
       const opacity = Math.pow(1 - fall, 1.6).toFixed(3);
       for (const layer of [backLayer, frontLayer]) if (layer) { layer.style.transform = lean; layer.style.opacity = opacity; }
       const deg = clamp(flap.x, 0, 178);
       const hinge = `perspective(${LENS}px) rotateX(${deg.toFixed(2)}deg)`;
       if (flapCanvas) { flapCanvas.style.transform = hinge; flapCanvas.style.visibility = deg < 90 ? "visible" : "hidden"; }
       if (liningCanvas) { liningCanvas.style.transform = hinge; liningCanvas.style.visibility = deg > 90 ? "visible" : "hidden"; }
-      paintEnvelope(deg, turn.x / 17 + (phase === "sealed" ? Math.sin(idle * 1.1) * 0.35 : 0) + flap.x / 400);
+      paintEnvelope(deg, turn.x / 17 + flap.x / 400);
       lightAt = { x: width / 2, y: ENV_Y + HEAD + 70 }; reach = 190;
       if (floorEl) {
         floorEl.style.transform = `translate(${(width / 2 + away * 6 - 118).toFixed(1)}px, ${TALL - 22 - 33}px)`;
-        floorEl.style.opacity = clamp((1 - fall) * (1 - bob / 30), 0, 1).toFixed(3);
+        floorEl.style.opacity = clamp(1 - fall, 0, 1).toFixed(3);
       }
     }
     // A soft pool of light behind the subject. It reaches nothing before the stage ends, so it has no edge.
@@ -425,7 +425,6 @@
       clock += dt;
       while (cues.length && cues[0][0] <= clock) cues.shift()![1]();
     }
-    if (phase === "sealed") idle += dt;
     for (let left = dt; left > 0; left -= 1 / 240) {
       const h = Math.min(left, 1 / 240);
       pitch.step(h, 120, 14); turn.step(h, 120, 14); push.step(h, 260, 20); flap.step(h, 58, 7.2);
@@ -433,9 +432,12 @@
     }
     fly(far, dt); fly(near, dt);
     const settled = motions.every((c) => c.x.still(0.05) && c.y.still(0.05) && c.pitch.still(0.05) && c.turn.still(0.05) && c.roll.still(0.05) && c.size.still(0.001));
+    const envSettled = pitch.still(0.05) && turn.still(0.05) && push.still(0.05) && flap.still(0.05);
     if (phase === "opening" && !cues.length && clock > 2.5 && settled) finish();
-    // The envelope breathes while it waits.
-    return phase === "resting" ? !settled || far.length + near.length > 0 : true;
+    // Run rAF only while springs or confetti are actually moving; CSS handles idle hover breathe.
+    return phase === "resting"
+      ? !settled || far.length + near.length > 0
+      : phase === "opening" || !envSettled;
   }
   function frame(now: number) {
     const dt = Math.min((now - last) / 1000, 1 / 24);
@@ -608,6 +610,7 @@
 <div
   class="stage"
   class:pointing
+  class:sealed-float={phase === "sealed"}
   bind:this={stage}
   style:height="{height}px"
   onpointermove={track}
@@ -717,7 +720,16 @@
     pointer-events: none;
     /* The envelope turns about the middle of its body. */
     transform-origin: 142px 206px;
-    will-change: transform;
+  }
+  .sealed-float .layer {
+    animation: env-float 3.8s ease-in-out infinite alternate;
+  }
+  .sealed-float:hover .layer {
+    animation-play-state: paused;
+  }
+  @keyframes env-float {
+    from { translate: 0 0; }
+    to { translate: 0 -5px; }
   }
   .layer.back {
     z-index: 1;
@@ -762,7 +774,6 @@
     opacity: 0;
     /* Resting cards take the pointer through the stage, which hit-tests their resting places. */
     pointer-events: none;
-    will-change: transform;
   }
   .card:focus-visible {
     outline: 3px solid var(--color-brand);
@@ -787,6 +798,9 @@
   .name {
     font-size: var(--text-caption);
     opacity: 0.78;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .foot .code {
     font-size: 13px;

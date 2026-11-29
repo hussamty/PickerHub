@@ -176,9 +176,7 @@
   {#if d.state === "sealed" || opening}
     <DailyStage bind:this={stage} sealed serial={sealSerial} {cards} onopen={reveal} ondone={() => (arrived = true)} oncopy={(c) => app.copy(c.code, true)} />
   {:else if p}
-    {#key `${p.id}|${p.serial}|${dark}|${format}|${app.language}`}
-      <DailyStage sealed={false} cards={cards} serial={p.serial} oncopy={(c) => app.copy(c.code, true)} />
-    {/key}
+    <DailyStage sealed={false} cards={cards} serial={p.serial} oncopy={(c) => app.copy(c.code, true)} />
   {/if}
 
   {#if d.state === "sealed"}

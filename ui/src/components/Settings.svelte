@@ -52,7 +52,7 @@
     <Toggle label="اتباع مظهر النظام" checked={ws.followSystemTheme} onchange={(v) => app.setting("followSystemTheme", v)} />
     <Toggle label="تقليل الحركة" checked={ws.reduceMotion} onchange={(v) => app.setting("reduceMotion", v)} />
     <Toggle label="تقليل الشفافية" checked={ws.reduceTransparency} onchange={(v) => app.setting("reduceTransparency", v)} />
-    <Toggle label="مؤشر النظام" checked={!!ws.systemCursor} onchange={(value) => app.setting("systemCursor", value)} />
+    <Toggle label="مؤشر اليد المخصص" hint="يعرض مؤشر PickerHub المصمم فوق الفأرة بدلاً من مؤشر النظام الافتراضي." checked={!!ws.customCursor} onchange={(value) => app.setting("customCursor", value)} />
     <Toggle label="خلفية محايدة" checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
     <Toggle label="تثبيت قائمة الأدوات" checked={!!ws.pinnedNavigation} onchange={(value) => app.setting("pinnedNavigation", value)} />
     <Toggle label="تكبير النص" checked={!!ws.comfortableText} onchange={(value) => app.setting("comfortableText", value)} />

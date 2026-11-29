@@ -52,14 +52,17 @@
     height: 18px;
     border-radius: 999px;
     background: var(--ink);
-    transition: inset-inline-start 0.22s var(--ease-spring), background 0.2s;
+    transition: transform 0.2s var(--ease-spring), background 0.2s;
   }
   input:checked + .track {
     background: var(--color-brand);
   }
   input:checked + .track .thumb {
-    inset-inline-start: 21px;
+    transform: translateX(18px);
     background: #111;
+  }
+  :global([dir="rtl"]) input:checked + .track .thumb {
+    transform: translateX(-18px);
   }
   input:focus-visible + .track {
     outline: 2px solid var(--color-brand);

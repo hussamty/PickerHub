@@ -6,8 +6,7 @@
   import { isHex, normalHex } from "../lib/actions";
   import { ROLES, ROLE_LABELS, type Palette } from "../lib/types";
   import Sheet from "./Sheet.svelte";
-  import { hex, repairPair, oklch, perceptual } from "../lib/color-tools";
-  import { contrastWCAG21 } from "colorjs.io/fn";
+  import { contrastWCAG21, hex, repairPair, oklch, perceptual } from "../lib/color-tools";
   import Choice from "./Choice.svelte";
 
   import { tick } from "svelte";

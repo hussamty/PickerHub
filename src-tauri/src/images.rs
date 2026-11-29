@@ -105,8 +105,12 @@ fn analyze_pixels(
     );
     active(ticket)?;
     let mut png = Vec::new();
-    image::DynamicImage::ImageRgba8(rgba)
-        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+    let encoder = image::codecs::png::PngEncoder::new_with_quality(
+        Cursor::new(&mut png),
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    );
+    rgba.write_with_encoder(encoder)
         .map_err(|e| unreadable().with_detail(e))?;
     let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name);
     Ok(Analysis {

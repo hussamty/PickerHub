@@ -68,7 +68,18 @@ pub fn names(state: State<'_, AppState>, hexes: Vec<String>) -> Result<Vec<Value
     hexes.iter().take(4096).map(|h| {
         let c = color(h)?;
         let v = state.describe_cached(c, || info(c));
-        Ok(json!({"hex": v["hex"], "name": v["name"], "english": v["english"], "ink": v["ink"], "base": v["base"], "family": v["family"], "shade": v["shade"]}))
+        let (prev_name, prev_english) = pickerhub::names::previous(c);
+        Ok(json!({
+            "hex": v["hex"],
+            "name": v["name"],
+            "english": v["english"],
+            "prevName": prev_name,
+            "prevEnglish": prev_english,
+            "ink": v["ink"],
+            "base": v["base"],
+            "family": v["family"],
+            "shade": v["shade"]
+        }))
     }).collect()
 }
 

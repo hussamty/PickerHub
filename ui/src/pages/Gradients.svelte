@@ -7,6 +7,12 @@
   import { onDestroy, untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import Choice from "../components/Choice.svelte";
+  import Select from "../components/Select.svelte";
+
+  const INTERPOLATIONS = ["sRGB", "OKLCH", "OKLab"] as const;
+  const INTERP_VALUES = ["", "oklch", "oklab"] as const;
+  const SHAPES = ["circle", "ellipse"] as const;
+  const ORIGINS = ["center", "top", "bottom", "left", "right"] as const;
 
   const fresh = (): Gradient => ({ id: "", name: t("تدرجي"), type: "linear", angle: 90, stops: [{ hex: "#2856B4", pos: 0 }, { hex: "#87CEEB", pos: 100 }] });
   const initial = app.gradientDraft ?? app.ws!.gradients[0] ?? fresh();
@@ -169,10 +175,12 @@
       <button class="pill" disabled={draft.stops.length <= 2} onclick={() => { draft.stops.splice(active, 1); active = Math.min(active, draft.stops.length - 1); }}><Icon name="minus" size={16} />{t("إزالة النقطة")}</button>
     </div>
     <div class="row">
-      <select aria-label={t("مزج الألوان")} value={draft.interpolation ?? ""} onchange={(e) => draft.interpolation = e.currentTarget.value}><option value="">sRGB</option><option value="oklch">OKLCH</option><option value="oklab">OKLab</option></select>
+      <Select options={INTERPOLATIONS} raw value={Math.max(0, INTERP_VALUES.indexOf((draft.interpolation ?? "") as ""|"oklch"|"oklab"))} onchange={(i) => (draft.interpolation = INTERP_VALUES[i])} label="مزج الألوان" width={104} />
       {#if draft.type==="linear"}{#each [0,45,90,135,180] as angle}<button class="pill" onclick={()=>draft.angle=angle}>{angle}°</button>{/each}
-      {:else}<select aria-label={t("الشكل")} value={draft.shape ?? "circle"} onchange={(e) => draft.shape = e.currentTarget.value}>{#each ["circle","ellipse"] as shape}<option value={shape}>{t(shape)}</option>{/each}</select>
-      <select aria-label={t("الموضع")} value={draft.origin ?? "center"} onchange={(e) => draft.origin = e.currentTarget.value}>{#each ["center","top","bottom","left","right"] as origin}<option value={origin}>{t(origin)}</option>{/each}</select>{/if}
+      {:else}
+        <Select options={SHAPES} value={Math.max(0, SHAPES.indexOf((draft.shape ?? "circle") as "circle"|"ellipse"))} onchange={(i) => (draft.shape = SHAPES[i])} label="الشكل" width={108} />
+        <Select options={ORIGINS} value={Math.max(0, ORIGINS.indexOf((draft.origin ?? "center") as "center"|"top"|"bottom"|"left"|"right"))} onchange={(i) => (draft.origin = ORIGINS[i])} label="الموضع" width={108} />
+      {/if}
       <button class="pill" onclick={()=>draft.stops.forEach(s=>s.pos=100-s.pos)}>{t("عكس النقاط")}</button>
       <button class="pill" onclick={()=>sorted.forEach((s,i)=>s.pos=Math.round(i*100/(sorted.length-1)))}>{t("توزيع النقاط")}</button>
       <button class="pill" onclick={()=>{ draft.id="";draft.name+=" (2)"; }}>{t("نسخ التدرج")}</button>
@@ -223,13 +231,13 @@
     }
   }
   .card {
-    padding: 20px;
+    padding: 18px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 11px;
   }
   .preview {
-    height: 200px;
+    height: 156px;
     border-radius: 18px;
     border: 1px solid var(--line);
   }

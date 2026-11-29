@@ -173,11 +173,7 @@ select {
 
 }
 
-/* The room behind the glass: yellow light from the corner where the eyedropper lives, a neutral
-   pool opposite it and a faint warm core, each falling off along an eased curve. This CSS version
-   shows first and while a theme change repaints; components/Backdrop.svelte paints the same pools
-   at device resolution with a true dither (no bands, no visible texture) and fades in over it. Keep
-   the two in step. */
+/* The room behind the glass: pure GPU-accelerated CSS radial ambient lighting pools in oklab. */
 .room {
   isolation: isolate;
   background:
@@ -278,6 +274,7 @@ select {
   place-items: center;
   width: 40px;
   height: 40px;
+  padding: 0;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--tint);
@@ -404,10 +401,47 @@ html.surface body::after {
 }
 
 :root { --accent-stroke: #fff000; }
-[data-theme="light"] { --accent-stroke: #111; }
+[data-theme="light"] { --accent-stroke: #111111; }
 html :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--accent-stroke) !important; outline-offset: -2px; }
 html.comfortable { --text-body: 16px; --text-caption: 13px; --text-label: 15px; --text-control: 15px; }
-input[type=number] { color-scheme: dark; }
-[data-theme="light"] input[type=number] { color-scheme: light; }
 
-input[type="number"]::-webkit-inner-spin-button { opacity: .65; }
+/* Pure-CSS unified range sliders across all pages (replaces unstyled native browser sliders). */
+input[type="range"]:not(.hue) {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tint-strong);
+  border: 1px solid var(--line);
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"]:not(.hue)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  border: 2px solid var(--canvas);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-liquid);
+}
+input[type="range"]:not(.hue):hover::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+/* Pure-CSS number inputs without clunky native browser spinners. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  color-scheme: dark;
+}
+[data-theme="light"] input[type="number"] { color-scheme: light; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}

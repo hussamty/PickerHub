@@ -13,8 +13,8 @@
   import DeckView from "../components/DeckView.svelte";
 
   import { tick } from "svelte";
-  import { deltaEOK, getColor } from "colorjs.io/fn";
-  import { oklch } from "../lib/color-tools";
+  import { deltaEOK, oklch } from "../lib/color-tools";
+  import type { NameRow } from "../lib/types";
   const PAGE = 48;
   const VIEWS = ["grid", "list", "deck"] as const;
   const VIEW_LABELS = ["شبكة", "قائمة", "بطاقات"];
@@ -23,8 +23,15 @@
   let searching = $state(Boolean(filters.query));
   let simulated = $state<Record<string, string[]>>({});
   let selected = $state<Set<string>>(new Set());
-  let english = $state<Record<string, { name: string; english: string }>>({});
-  const displayName = (c: Swatch) => (app.language === "en" && english[c.hex]?.name === c.name ? english[c.hex].english : c.name);
+  let english = $state<Record<string, NameRow>>({});
+  const displayName = (c: Swatch) => {
+    if (app.language !== "en") return c.name;
+    const row = english[c.hex];
+    if (!row) return c.name;
+    if (row.name === c.name) return row.english;
+    if (row.prevName === c.name) return row.prevEnglish ?? row.english;
+    return c.name;
+  };
   let inks = $state<Record<string, string>>({});
   let roleFocus = $state("");
   let renaming = $state(""),
@@ -57,7 +64,7 @@
         (!q || c.name.toLowerCase().includes(q) || displayName(c).toLowerCase().includes(q) || c.hex.toLowerCase().includes(q)),
     );
     if (!filters.sort) return matches;
-    const seed = getColor(app.ws!.color);
+    const seed = app.ws!.color;
     return matches
       .map((c) => {
         const rank = filters.sort === 1 ? oklch(c.hex)[2] : deltaEOK(c.hex, seed);
@@ -383,16 +390,36 @@
     flex: 1;
     min-width: 220px;
   }
-  .fav {
-    display: flex;
+  label.fav {
+    display: inline-flex;
     align-items: center;
     gap: 8px;
     cursor: pointer;
   }
-  .fav input {
-    accent-color: var(--color-brand);
+  label.fav input {
+    -webkit-appearance: none;
+    appearance: none;
     width: 18px;
     height: 18px;
+    border-radius: 6px;
+    border: 1.5px solid var(--line);
+    background: var(--tint);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 0.16s, border-color 0.16s;
+  }
+  label.fav input:checked {
+    background: var(--color-brand);
+    border-color: transparent;
+  }
+  label.fav input:checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid var(--color-brand-ink);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-0.5px, -0.5px);
   }
   .count {
     margin-inline-start: auto;
