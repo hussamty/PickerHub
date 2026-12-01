@@ -303,7 +303,11 @@ pub fn oklch(c: Color) -> (f64, f64, f64) {
     let [l, a, b] = c.oklab();
     let chroma = a.hypot(b);
     // Below 1e-7 the chroma is rounding error (pure grays), so the hue is defined as 0 rather than noise.
-    let hue = if chroma < 1e-7 { 0. } else { b.atan2(a).to_degrees().rem_euclid(360.) };
+    let hue = if chroma < 1e-7 {
+        0.
+    } else {
+        b.atan2(a).to_degrees().rem_euclid(360.)
+    };
     (l, chroma, hue)
 }
 /// Below this chroma a color is gray. Faint tints vanish near black and near white, so it rises there.
@@ -317,12 +321,20 @@ pub fn neutral_limit(l: f64) -> f64 {
 /// faint on a light color is plain to see on a dark one, so a dark brown door or an eggplant is named
 /// brown or purple, not a tinted gray. Only colors darker than about 0.36 (warm) or 0.39 are affected.
 pub fn tint_limit(l: f64, h: f64) -> f64 {
-    let (chroma, saturation): (f64, f64) = if (20. ..110.).contains(&h) { (0.032, 0.09) } else { (0.045, 0.115) };
+    let (chroma, saturation): (f64, f64) = if (20. ..110.).contains(&h) {
+        (0.032, 0.09)
+    } else {
+        (0.045, 0.115)
+    };
     chroma.min(saturation * l)
 }
 fn band(h: f64) -> Family {
     let x = if h < 15. { h + 360. } else { h };
-    BANDS.iter().find(|(from, to, _)| (*from..*to).contains(&x)).map(|b| b.2).unwrap_or(Family::Red)
+    BANDS
+        .iter()
+        .find(|(from, to, _)| (*from..*to).contains(&x))
+        .map(|b| b.2)
+        .unwrap_or(Family::Red)
 }
 /// The family of a color, from its lightness, chroma and hue.
 pub fn family(l: f64, c: f64, h: f64) -> Family {
@@ -355,7 +367,15 @@ fn tint_kind(f: Family) -> &'static str {
     }
 }
 fn level(l: f64) -> usize {
-    if l < 0.42 { 0 } else if l < 0.70 { 1 } else if l < 0.90 { 2 } else { 3 }
+    if l < 0.42 {
+        0
+    } else if l < 0.70 {
+        1
+    } else if l < 0.90 {
+        2
+    } else {
+        3
+    }
 }
 struct Reference {
     rgb: u32,
@@ -367,17 +387,29 @@ struct Reference {
 fn references() -> &'static [Reference] {
     static ALL: OnceLock<Vec<Reference>> = OnceLock::new();
     ALL.get_or_init(|| {
-        REFS.iter().map(|&(rgb, arabic, english)| {
-            let c = Color::unpack(rgb);
-            let (l, ch, h) = oklch(c);
-            Reference { rgb, arabic, english, lab: c.oklab(), family: family(l, ch, h) }
-        }).collect()
+        REFS.iter()
+            .map(|&(rgb, arabic, english)| {
+                let c = Color::unpack(rgb);
+                let (l, ch, h) = oklch(c);
+                Reference {
+                    rgb,
+                    arabic,
+                    english,
+                    lab: c.oklab(),
+                    family: family(l, ch, h),
+                }
+            })
+            .collect()
     })
 }
 /// The families whose names a color may take: its own, and a neighbour's when it lies close to the edge between them.
 fn candidates(l: f64, c: f64, h: f64, own: Family) -> Vec<Family> {
     let mut out = vec![own];
-    let mut add = |f: Family| if !out.contains(&f) { out.push(f) };
+    let mut add = |f: Family| {
+        if !out.contains(&f) {
+            out.push(f)
+        }
+    };
     for &(from, _, _) in BANDS {
         let edge = from.rem_euclid(360.);
         if ((h - edge + 540.) % 360. - 180.).abs() < HUE_MARGIN {
@@ -386,14 +418,29 @@ fn candidates(l: f64, c: f64, h: f64, own: Family) -> Vec<Family> {
         }
     }
     let near = |value: f64, edge: f64, by: f64| (value - edge).abs() < by;
-    if matches!(own, Family::Brown | Family::Orange | Family::Red) && (near(l, 0.62, 0.04) || near(c, 0.17, 0.02) || near(l, 0.56, 0.04) || near(c, 0.09, 0.02)) {
-        [Family::Brown, Family::Orange, Family::Red].into_iter().for_each(&mut add);
+    if matches!(own, Family::Brown | Family::Orange | Family::Red)
+        && (near(l, 0.62, 0.04)
+            || near(c, 0.17, 0.02)
+            || near(l, 0.56, 0.04)
+            || near(c, 0.09, 0.02))
+    {
+        [Family::Brown, Family::Orange, Family::Red]
+            .into_iter()
+            .for_each(&mut add);
     }
-    if matches!(own, Family::Pink | Family::Red | Family::Magenta | Family::Purple | Family::Orange) && (near(l, 0.74, 0.04) || near(c, 0.17, 0.02)) {
+    if matches!(
+        own,
+        Family::Pink | Family::Red | Family::Magenta | Family::Purple | Family::Orange
+    ) && (near(l, 0.74, 0.04) || near(c, 0.17, 0.02))
+    {
         add(Family::Pink);
     }
-    if matches!(own, Family::Purple | Family::Magenta) && (near(l, 0.6, 0.04) || near(c, 0.16, 0.02)) {
-        [Family::Purple, Family::Magenta].into_iter().for_each(&mut add);
+    if matches!(own, Family::Purple | Family::Magenta)
+        && (near(l, 0.6, 0.04) || near(c, 0.16, 0.02))
+    {
+        [Family::Purple, Family::Magenta]
+            .into_iter()
+            .for_each(&mut add);
     }
     out
 }
@@ -402,26 +449,56 @@ pub fn name(color: Color) -> Name {
     let (l, c, h) = oklch(color);
     let own = family(l, c, h);
     if own == Family::Neutral {
-        let &(_, rgb, arabic, english) = NEUTRAL.iter().find(|n| l < n.0).unwrap_or(&NEUTRAL[NEUTRAL.len() - 1]);
-        return Name { arabic, english, reference: rgb, family: own, tone: Tone::Neutral };
+        let &(_, rgb, arabic, english) = NEUTRAL
+            .iter()
+            .find(|n| l < n.0)
+            .unwrap_or(&NEUTRAL[NEUTRAL.len() - 1]);
+        return Name {
+            arabic,
+            english,
+            reference: rgb,
+            family: own,
+            tone: Tone::Neutral,
+        };
     }
     if c < tint_limit(l, h) {
         let kind = tint_kind(own);
-        let set = TINTED.iter().find(|t| t.0 == kind).map(|t| t.1).unwrap_or(TINTED[TINTED.len() - 1].1);
+        let set = TINTED
+            .iter()
+            .find(|t| t.0 == kind)
+            .map(|t| t.1)
+            .unwrap_or(TINTED[TINTED.len() - 1].1);
         let (rgb, arabic, english) = set[level(l)];
-        return Name { arabic, english, reference: rgb, family: own, tone: Tone::Tinted };
+        return Name {
+            arabic,
+            english,
+            reference: rgb,
+            family: own,
+            tone: Tone::Tinted,
+        };
     }
     let lab = color.oklab();
     let families = candidates(l, c, h, own);
-    let distance = |r: &Reference| (r.lab[0] - lab[0]).powi(2) + (r.lab[1] - lab[1]).powi(2) + (r.lab[2] - lab[2]).powi(2);
-    let best = references().iter()
-        .filter(|r| families.contains(&r.family) && {
-            let (rl, rc, rh) = oklch(Color::unpack(r.rgb));
-            rc >= tint_limit(rl, rh)
+    let distance = |r: &Reference| {
+        (r.lab[0] - lab[0]).powi(2) + (r.lab[1] - lab[1]).powi(2) + (r.lab[2] - lab[2]).powi(2)
+    };
+    let best = references()
+        .iter()
+        .filter(|r| {
+            families.contains(&r.family) && {
+                let (rl, rc, rh) = oklch(Color::unpack(r.rgb));
+                rc >= tint_limit(rl, rh)
+            }
         })
         .min_by(|a, b| distance(a).total_cmp(&distance(b)))
         .expect("every chromatic family has named references");
-    Name { arabic: best.arabic, english: best.english, reference: best.rgb, family: own, tone: Tone::Chromatic }
+    Name {
+        arabic: best.arabic,
+        english: best.english,
+        reference: best.rgb,
+        family: own,
+        tone: Tone::Chromatic,
+    }
 }
 
 /// The automatic names PickerHub 0.5 to 1.0 gave: the nearest of these 51 references by a weighted RGB
@@ -485,7 +562,11 @@ const PREVIOUS: &[(u32, &str, &str)] = &[
 pub fn previous(c: Color) -> (&'static str, &'static str) {
     let near = PREVIOUS.iter().min_by_key(|e| {
         let n = Color::unpack(e.0);
-        let (dr, dg, db) = (c.0 as i32 - n.0 as i32, c.1 as i32 - n.1 as i32, c.2 as i32 - n.2 as i32);
+        let (dr, dg, db) = (
+            c.0 as i32 - n.0 as i32,
+            c.1 as i32 - n.1 as i32,
+            c.2 as i32 - n.2 as i32,
+        );
         let mean = (c.0 as i32 + n.0 as i32) / 2;
         (512 + mean) * dr * dr + 1024 * dg * dg + (767 - mean) * db * db
     });
@@ -502,7 +583,13 @@ mod tests {
     fn every_reference_is_named_after_itself() {
         for &(rgb, arabic, english) in REFS {
             let n = named(rgb);
-            assert_eq!((n.arabic, n.english), (arabic, english), "{rgb:06X} is named {} ({:?})", n.english, n.family);
+            assert_eq!(
+                (n.arabic, n.english),
+                (arabic, english),
+                "{rgb:06X} is named {} ({:?})",
+                n.english,
+                n.family
+            );
         }
         for &(_, rgb, _, english) in NEUTRAL {
             assert_eq!(named(rgb).english, english);
@@ -510,32 +597,63 @@ mod tests {
     }
     // The sample set: purple, violet, muted purple, dark purple, bluish purple, magenta, gray purple,
     // neutral gray, brown and blue, several of each.
-    const PURPLES: &[u32] = &[0x800080, 0x7B5EA7, 0x6A0DAD, 0x663399, 0x9370DB, 0x8F00FF, 0x7F00FF, 0x8A2BE2, 0x9400D3];
+    const PURPLES: &[u32] = &[
+        0x800080, 0x7B5EA7, 0x6A0DAD, 0x663399, 0x9370DB, 0x8F00FF, 0x7F00FF, 0x8A2BE2, 0x9400D3,
+    ];
     const MUTED_PURPLES: &[u32] = &[0x8E7CC3, 0x9C89B8, 0x866F91, 0x7D5A8C, 0xA08AB0];
     const DARK_PURPLES: &[u32] = &[0x301934, 0x3C1E5A, 0x2E1A47, 0x4B0082, 0x2A1B3D];
     const BLUISH_PURPLES: &[u32] = &[0x6A5ACD, 0x5D3FD3, 0x7B68EE, 0x483D8B, 0x5A4FCF];
     const MAGENTAS: &[u32] = &[0xFF00FF, 0xC0007A, 0xD6006F, 0xCA1F7B, 0xE040FB];
     const GRAY_PURPLES: &[u32] = &[0x8B8197, 0x7D7387, 0x9A8FA3, 0x6E6577, 0xA49BAD];
-    const GRAYS: &[u32] = &[0x808080, 0x8A8A8A, 0x6E6E6E, 0xB5B5B5, 0x7F7F80, 0x404040, 0xD3D3D3, 0x7E8081, 0x787A7D];
-    const BROWNS: &[u32] = &[0x8B4513, 0x6F4E37, 0x964B00, 0x5C4033, 0xA0522D, 0x7B3F00, 0x4E342E];
-    const BLUES: &[u32] = &[0x0000FF, 0x1E3A8A, 0x4682B4, 0x2C5AA0, 0x4169E1, 0x87CEEB, 0x000080, 0x1E90FF];
+    const GRAYS: &[u32] = &[
+        0x808080, 0x8A8A8A, 0x6E6E6E, 0xB5B5B5, 0x7F7F80, 0x404040, 0xD3D3D3, 0x7E8081, 0x787A7D,
+    ];
+    const BROWNS: &[u32] = &[
+        0x8B4513, 0x6F4E37, 0x964B00, 0x5C4033, 0xA0522D, 0x7B3F00, 0x4E342E,
+    ];
+    const BLUES: &[u32] = &[
+        0x0000FF, 0x1E3A8A, 0x4682B4, 0x2C5AA0, 0x4169E1, 0x87CEEB, 0x000080, 0x1E90FF,
+    ];
     fn purple_word(n: &Name) -> bool {
         let english = n.english.to_lowercase();
-        ["purple", "violet", "indigo", "iris", "plum", "orchid", "lavender", "mauve", "lilac"].iter().any(|w| english.contains(w))
+        [
+            "purple", "violet", "indigo", "iris", "plum", "orchid", "lavender", "mauve", "lilac",
+        ]
+        .iter()
+        .any(|w| english.contains(w))
     }
     #[test]
     fn dark_browns_and_eggplants_are_named_by_their_hue() {
         // The same chroma looks far more colorful on a dark color: these read as brown and purple.
         for hex in [0x3B2A20, 0x3C2A21, 0x2B1D14, 0x362419] {
             let n = named(hex);
-            assert!(n.family == Family::Brown && n.tone == Tone::Chromatic, "{hex:06X} should be a brown, not {} ({:?})", n.english, n.tone);
-            assert!(!n.arabic.contains("رمادي") && !n.english.to_lowercase().contains("taupe"), "{hex:06X} is named {} / {}", n.english, n.arabic);
+            assert!(
+                n.family == Family::Brown && n.tone == Tone::Chromatic,
+                "{hex:06X} should be a brown, not {} ({:?})",
+                n.english,
+                n.tone
+            );
+            assert!(
+                !n.arabic.contains("رمادي") && !n.english.to_lowercase().contains("taupe"),
+                "{hex:06X} is named {} / {}",
+                n.english,
+                n.arabic
+            );
         }
         let eggplant = named(0x2E1F2E);
-        assert!(eggplant.family == Family::Purple && eggplant.tone == Tone::Chromatic, "an eggplant is a dark purple, not {}", eggplant.english);
+        assert!(
+            eggplant.family == Family::Purple && eggplant.tone == Tone::Chromatic,
+            "an eggplant is a dark purple, not {}",
+            eggplant.english
+        );
         // Grayish darks keep their tint: taupe, umber, charcoal and a navy gray.
         for hex in [0x483C32, 0x635147, 0x36454F, 0x1F2A36, 0x393143] {
-            assert_eq!(named(hex).tone, Tone::Tinted, "{hex:06X} is a tinted gray, named {}", named(hex).english);
+            assert_eq!(
+                named(hex).tone,
+                Tone::Tinted,
+                "{hex:06X} is a tinted gray, named {}",
+                named(hex).english
+            );
         }
     }
     #[test]
@@ -543,7 +661,12 @@ mod tests {
         for (kind, set) in TINTED {
             for &(rgb, arabic, english) in set {
                 let n = named(rgb);
-                assert!(n.tone == Tone::Tinted && n.english == english && n.arabic == arabic, "{kind} {rgb:06X} {english} is named {} ({:?})", n.english, n.tone);
+                assert!(
+                    n.tone == Tone::Tinted && n.english == english && n.arabic == arabic,
+                    "{kind} {rgb:06X} {english} is named {} ({:?})",
+                    n.english,
+                    n.tone
+                );
             }
         }
     }
@@ -552,15 +675,34 @@ mod tests {
         // These are what saved swatches carry from 0.5 to 1.0, so they must not drift.
         assert_eq!(previous(Color::unpack(0x7B5EA7)), ("رمادي", "Gray"));
         assert_eq!(previous(Color::unpack(0x5C4033)), ("فحمي", "Charcoal"));
-        assert_eq!(previous(Color::unpack(0x87CEEB)), ("أزرق سماوي", "Sky blue"));
+        assert_eq!(
+            previous(Color::unpack(0x87CEEB)),
+            ("أزرق سماوي", "Sky blue")
+        );
         assert_eq!(previous(Color::unpack(0xFF0000)), ("أحمر", "Red"));
     }
     #[test]
     fn purples_are_never_gray() {
-        for &hex in PURPLES.iter().chain(MUTED_PURPLES).chain(DARK_PURPLES).chain(BLUISH_PURPLES) {
+        for &hex in PURPLES
+            .iter()
+            .chain(MUTED_PURPLES)
+            .chain(DARK_PURPLES)
+            .chain(BLUISH_PURPLES)
+        {
             let n = named(hex);
-            assert!(matches!(n.family, Family::Purple | Family::Violet), "{hex:06X} fell into {:?} as {}", n.family, n.english);
-            assert!(n.tone == Tone::Chromatic && purple_word(&n) && !n.english.to_lowercase().contains("gray"), "{hex:06X} is named {}", n.english);
+            assert!(
+                matches!(n.family, Family::Purple | Family::Violet),
+                "{hex:06X} fell into {:?} as {}",
+                n.family,
+                n.english
+            );
+            assert!(
+                n.tone == Tone::Chromatic
+                    && purple_word(&n)
+                    && !n.english.to_lowercase().contains("gray"),
+                "{hex:06X} is named {}",
+                n.english
+            );
         }
         // The purple in the guide's test picture, which used to be called Gray.
         assert_eq!(named(0x7B5EA7).english, "Medium purple");
@@ -569,24 +711,57 @@ mod tests {
     fn gray_purples_keep_their_tint_and_true_grays_stay_gray() {
         for &hex in GRAY_PURPLES {
             let n = named(hex);
-            assert!(n.tone == Tone::Tinted && n.family == Family::Purple, "{hex:06X}: {:?} {:?}", n.tone, n.family);
-            assert!(n.english == "Purple gray" || n.english == "Lavender gray", "{hex:06X} is named {}", n.english);
+            assert!(
+                n.tone == Tone::Tinted && n.family == Family::Purple,
+                "{hex:06X}: {:?} {:?}",
+                n.tone,
+                n.family
+            );
+            assert!(
+                n.english == "Purple gray" || n.english == "Lavender gray",
+                "{hex:06X} is named {}",
+                n.english
+            );
         }
         for &hex in GRAYS {
             let n = named(hex);
-            assert_eq!(n.family, Family::Neutral, "{hex:06X} should be neutral, not {}", n.english);
-            assert!(["Gray", "Dark gray", "Silver", "Light gray"].contains(&n.english), "{hex:06X} is named {}", n.english);
+            assert_eq!(
+                n.family,
+                Family::Neutral,
+                "{hex:06X} should be neutral, not {}",
+                n.english
+            );
+            assert!(
+                ["Gray", "Dark gray", "Silver", "Light gray"].contains(&n.english),
+                "{hex:06X} is named {}",
+                n.english
+            );
         }
     }
     #[test]
     fn magenta_brown_and_blue_keep_their_families() {
         for &hex in MAGENTAS {
             let n = named(hex);
-            assert_eq!(n.family, Family::Magenta, "{hex:06X} is {:?} {}", n.family, n.english);
-            assert!(["Fuchsia", "Magenta", "Medium violet red", "Raspberry"].contains(&n.english), "{hex:06X} is named {}", n.english);
+            assert_eq!(
+                n.family,
+                Family::Magenta,
+                "{hex:06X} is {:?} {}",
+                n.family,
+                n.english
+            );
+            assert!(
+                ["Fuchsia", "Magenta", "Medium violet red", "Raspberry"].contains(&n.english),
+                "{hex:06X} is named {}",
+                n.english
+            );
         }
         for &hex in BROWNS {
-            assert_eq!(named(hex).family, Family::Brown, "{hex:06X} is named {}", named(hex).english);
+            assert_eq!(
+                named(hex).family,
+                Family::Brown,
+                "{hex:06X} is named {}",
+                named(hex).english
+            );
         }
         for &hex in BLUES {
             let n = named(hex);
@@ -602,14 +777,30 @@ mod tests {
             let c = Color::from_oklch(l, 0.07, 305.);
             let n = name(c);
             if l >= 0.26 {
-                assert!(matches!(n.family, Family::Purple | Family::Violet), "L {l:.3} ({}) fell into {:?} as {}", c.hex(), n.family, n.english);
+                assert!(
+                    matches!(n.family, Family::Purple | Family::Violet),
+                    "L {l:.3} ({}) fell into {:?} as {}",
+                    c.hex(),
+                    n.family,
+                    n.english
+                );
             }
         }
     }
     #[test]
     fn names_change_only_at_real_boundaries() {
         // Along a sweep of hue at fixed lightness and chroma, the family changes only between neighbours.
-        let order = [Family::Red, Family::Orange, Family::Yellow, Family::Green, Family::Teal, Family::Blue, Family::Violet, Family::Purple, Family::Magenta];
+        let order = [
+            Family::Red,
+            Family::Orange,
+            Family::Yellow,
+            Family::Green,
+            Family::Teal,
+            Family::Blue,
+            Family::Violet,
+            Family::Purple,
+            Family::Magenta,
+        ];
         let mut last = None;
         for step in 0..360 {
             let f = family(0.55, 0.12, step as f64);

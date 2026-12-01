@@ -44,7 +44,10 @@ unsafe impl Send for Gst {}
 unsafe impl Sync for Gst {}
 
 fn missing() -> CaptureError {
-    CaptureError::new("gstreamer", "ثبّت GStreamer وملحق PipeWire لالتقاط الشاشة دون وميض.")
+    CaptureError::new(
+        "gstreamer",
+        "ثبّت GStreamer وملحق PipeWire لالتقاط الشاشة دون وميض.",
+    )
 }
 
 fn gst() -> Result<&'static Gst, CaptureError> {
@@ -52,7 +55,8 @@ fn gst() -> Result<&'static Gst, CaptureError> {
     GST.get_or_init(|| unsafe {
         let core = libloading::Library::new("libgstreamer-1.0.so.0").ok()?;
         let app = libloading::Library::new("libgstapp-1.0.so.0").ok()?;
-        let init: libloading::Symbol<unsafe extern "C" fn(*mut c_int, *mut P)> = core.get(b"gst_init").ok()?;
+        let init: libloading::Symbol<unsafe extern "C" fn(*mut c_int, *mut P)> =
+            core.get(b"gst_init").ok()?;
         init(std::ptr::null_mut(), std::ptr::null_mut());
         macro_rules! sym {
             ($lib:expr, $name:literal) => {
@@ -96,7 +100,10 @@ impl Frozen {
     /// The square around `(x, y)` in the monitor's logical pixels.
     pub fn sample(&self, x: f64, y: f64) -> Patch {
         let (w, h) = (self.width as i64, self.height as i64);
-        let (sx, sy) = (w as f64 / self.size.0.max(1) as f64, h as f64 / self.size.1.max(1) as f64);
+        let (sx, sy) = (
+            w as f64 / self.size.0.max(1) as f64,
+            h as f64 / self.size.1.max(1) as f64,
+        );
         let (cx, cy) = ((x * sx) as i64, (y * sy) as i64);
         let mut out = vec![0u8; LENS_SIDE * LENS_SIDE * 4];
         for row in 0..LENS_SIDE as i64 {
@@ -126,7 +133,12 @@ pub struct Stream {
 unsafe impl Send for Stream {}
 
 impl Stream {
-    fn open(fd: i32, node: u32, position: (i32, i32), size: (i32, i32)) -> Result<Self, CaptureError> {
+    fn open(
+        fd: i32,
+        node: u32,
+        position: (i32, i32),
+        size: (i32, i32),
+    ) -> Result<Self, CaptureError> {
         let g = gst()?;
         let line = CString::new(format!("pipewiresrc fd={fd} path={node} ! videoconvert ! video/x-raw,format=RGBA ! appsink name=sample max-buffers=1 drop=true sync=false")).unwrap();
         let mut error: P = std::ptr::null_mut();
@@ -134,7 +146,10 @@ impl Stream {
         unsafe {
             let pipeline = (g.parse_launch)(line.as_ptr(), &mut error);
             if !error.is_null() || pipeline.is_null() {
-                return Err(CaptureError::new("pipewire", "تعذّر تشغيل قارئ PipeWire. تحقق من تثبيت gstreamer1.0-pipewire وملحقات الفيديو."));
+                return Err(CaptureError::new(
+                    "pipewire",
+                    "تعذّر تشغيل قارئ PipeWire. تحقق من تثبيت gstreamer1.0-pipewire وملحقات الفيديو.",
+                ));
             }
             let name = CString::new("sample").unwrap();
             let sink = (g.bin_get_by_name)(pipeline, name.as_ptr());
@@ -142,7 +157,14 @@ impl Stream {
                 (g.unref)(pipeline);
                 return Err(CaptureError::new("stream", "تعذّر بدء تدفق الشاشة."));
             }
-            Ok(Self { pipeline, sink, latest: std::ptr::null_mut(), received: false, position, size })
+            Ok(Self {
+                pipeline,
+                sink,
+                latest: std::ptr::null_mut(),
+                received: false,
+                position,
+                size,
+            })
         }
     }
 
@@ -163,7 +185,11 @@ impl Stream {
 
     /// A whole frame. With `fresh`, the held frame is dropped first and a new one awaited (up to
     /// `wait`), so a window that just left the screen is not in it; compositors send a frame on damage.
-    pub fn freeze(&mut self, fresh: bool, wait: std::time::Duration) -> Result<Option<Frozen>, CaptureError> {
+    pub fn freeze(
+        &mut self,
+        fresh: bool,
+        wait: std::time::Duration,
+    ) -> Result<Option<Frozen>, CaptureError> {
         let g = gst()?;
         unsafe {
             let started = std::time::Instant::now();
@@ -180,21 +206,40 @@ impl Stream {
             }
             while self.latest.is_null() && started.elapsed() < wait * 2 {
                 let next = (g.try_pull)(self.sink, 0);
-                if next.is_null() { std::thread::sleep(std::time::Duration::from_millis(10)); } else { self.latest = next; self.received = true; }
+                if next.is_null() {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                } else {
+                    self.latest = next;
+                    self.received = true;
+                }
             }
             if self.latest.is_null() {
                 return Ok(None);
             }
             let caps = (g.caps_structure)((g.sample_caps)(self.latest), 0);
             let (mut w, mut h) = (0, 0);
-            let (wk, hk) = (CString::new("width").unwrap(), CString::new("height").unwrap());
-            if (g.structure_int)(caps, wk.as_ptr(), &mut w) == 0 || (g.structure_int)(caps, hk.as_ptr(), &mut h) == 0 || w <= 0 || h <= 0 || w as i64 * h as i64 > 150_000_000 {
-                return Err(CaptureError::new("stream_size", "أبعاد تدفق الشاشة غير صالحة."));
+            let (wk, hk) = (
+                CString::new("width").unwrap(),
+                CString::new("height").unwrap(),
+            );
+            if (g.structure_int)(caps, wk.as_ptr(), &mut w) == 0
+                || (g.structure_int)(caps, hk.as_ptr(), &mut h) == 0
+                || w <= 0
+                || h <= 0
+                || w as i64 * h as i64 > 150_000_000
+            {
+                return Err(CaptureError::new(
+                    "stream_size",
+                    "أبعاد تدفق الشاشة غير صالحة.",
+                ));
             }
             let buffer = (g.sample_buffer)(self.latest);
             let mut map: MapInfo = std::mem::zeroed();
             if (g.map)(buffer, &mut map, 1) == 0 {
-                return Err(CaptureError::new("stream_read", "تعذّرت قراءة بكسلات الشاشة."));
+                return Err(CaptureError::new(
+                    "stream_read",
+                    "تعذّرت قراءة بكسلات الشاشة.",
+                ));
             }
             let len = w as usize * h as usize * 4;
             if map.size < len {
@@ -203,7 +248,13 @@ impl Stream {
             }
             let rgba = std::slice::from_raw_parts(map.data, len).to_vec();
             (g.unmap)(buffer, &mut map);
-            Ok(Some(Frozen { width: w as u32, height: h as u32, rgba, position: self.position, size: self.size }))
+            Ok(Some(Frozen {
+                width: w as u32,
+                height: h as u32,
+                rgba,
+                position: self.position,
+                size: self.size,
+            }))
         }
     }
 
@@ -221,21 +272,38 @@ impl Stream {
                 self.received = true;
             }
             if self.received && (g.is_eos)(self.sink) != 0 {
-                return Err(CaptureError::new("stream_ended", "توقفت مشاركة الشاشة. أعد فتح القطّارة."));
+                return Err(CaptureError::new(
+                    "stream_ended",
+                    "توقفت مشاركة الشاشة. أعد فتح القطّارة.",
+                ));
             }
             if self.latest.is_null() {
                 return Ok(None);
             }
             let caps = (g.caps_structure)((g.sample_caps)(self.latest), 0);
             let (mut w, mut h) = (0, 0);
-            let (wk, hk) = (CString::new("width").unwrap(), CString::new("height").unwrap());
-            if (g.structure_int)(caps, wk.as_ptr(), &mut w) == 0 || (g.structure_int)(caps, hk.as_ptr(), &mut h) == 0 || w <= 0 || h <= 0 || w as i64 * h as i64 > 150_000_000 {
-                return Err(CaptureError::new("stream_size", "أبعاد تدفق الشاشة غير صالحة."));
+            let (wk, hk) = (
+                CString::new("width").unwrap(),
+                CString::new("height").unwrap(),
+            );
+            if (g.structure_int)(caps, wk.as_ptr(), &mut w) == 0
+                || (g.structure_int)(caps, hk.as_ptr(), &mut h) == 0
+                || w <= 0
+                || h <= 0
+                || w as i64 * h as i64 > 150_000_000
+            {
+                return Err(CaptureError::new(
+                    "stream_size",
+                    "أبعاد تدفق الشاشة غير صالحة.",
+                ));
             }
             let buffer = (g.sample_buffer)(self.latest);
             let mut map: MapInfo = std::mem::zeroed();
             if (g.map)(buffer, &mut map, 1) == 0 {
-                return Err(CaptureError::new("stream_read", "تعذّرت قراءة بكسلات الشاشة."));
+                return Err(CaptureError::new(
+                    "stream_read",
+                    "تعذّرت قراءة بكسلات الشاشة.",
+                ));
             }
             let stride = w as usize * 4;
             if map.size < stride * h as usize {
@@ -244,7 +312,10 @@ impl Stream {
             }
             let data = std::slice::from_raw_parts(map.data, map.size);
             // The frame may be at a different scale from the logical monitor (HiDPI).
-            let (sx, sy) = (w as f64 / self.size.0.max(1) as f64, h as f64 / self.size.1.max(1) as f64);
+            let (sx, sy) = (
+                w as f64 / self.size.0.max(1) as f64,
+                h as f64 / self.size.1.max(1) as f64,
+            );
             let (cx, cy) = ((x * sx) as i64, (y * sy) as i64);
             let mut out = vec![0u8; LENS_SIDE * LENS_SIDE * 4];
             for row in 0..LENS_SIDE as i64 {
@@ -288,41 +359,89 @@ impl Sharing {
     /// Asks the user (through the portal) to share every monitor. `Ok(None)` when they decline.
     pub async fn start() -> Result<Option<Self>, CaptureError> {
         gst()?; // fail before asking the user to share if the frame reader is unavailable
-        let refused = || CaptureError::new("share_refused", "لم يُسمح بمشاركة الشاشة. أعد فتح القطّارة واسمح بمشاركة الشاشات المطلوبة.");
-        let fail = |e: ashpd::Error| CaptureError::new("share_failed", "لم تبدأ المشاركة. يمكنك اختيار منتقي النظام من وضع الالتقاط.").with(e);
+        let refused = || {
+            CaptureError::new(
+                "share_refused",
+                "لم يُسمح بمشاركة الشاشة. أعد فتح القطّارة واسمح بمشاركة الشاشات المطلوبة.",
+            )
+        };
+        let fail = |e: ashpd::Error| {
+            CaptureError::new(
+                "share_failed",
+                "لم تبدأ المشاركة. يمكنك اختيار منتقي النظام من وضع الالتقاط.",
+            )
+            .with(e)
+        };
         let proxy = Screencast::new().await.map_err(fail)?;
-        let session = proxy.create_session(Default::default()).await.map_err(fail)?;
+        let session = proxy
+            .create_session(Default::default())
+            .await
+            .map_err(fail)?;
         let options = SelectSourcesOptions::default()
             .set_sources(SourceType::MONITOR)
             .set_multiple(true)
             .set_cursor_mode(CursorMode::HIDDEN)
             .set_persist_mode(PersistMode::DoNot);
-        match proxy.select_sources(&session, options).await.map_err(fail)?.response() {
+        match proxy
+            .select_sources(&session, options)
+            .await
+            .map_err(fail)?
+            .response()
+        {
             Ok(()) => {}
-            Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => return Ok(None),
+            Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => {
+                return Ok(None);
+            }
             Err(_) => return Err(refused()),
         }
-        let streams = match proxy.start(&session, None, Default::default()).await.map_err(fail)?.response() {
+        let streams = match proxy
+            .start(&session, None, Default::default())
+            .await
+            .map_err(fail)?
+            .response()
+        {
             Ok(s) => s,
-            Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => return Ok(None),
+            Err(ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) => {
+                return Ok(None);
+            }
             Err(_) => return Err(refused()),
         };
         if streams.streams().is_empty() {
-            return Err(CaptureError::new("share_none", "اختر شاشة واحدة على الأقل في نافذة المشاركة."));
+            return Err(CaptureError::new(
+                "share_none",
+                "اختر شاشة واحدة على الأقل في نافذة المشاركة.",
+            ));
         }
-        let fd = proxy.open_pipe_wire_remote(&session, Default::default()).await.map_err(fail)?;
+        let fd = proxy
+            .open_pipe_wire_remote(&session, Default::default())
+            .await
+            .map_err(fail)?;
         let mut opened = Vec::new();
         for s in streams.streams() {
-            opened.push(Stream::open(fd.as_raw_fd(), s.pipe_wire_node_id(), s.position().unwrap_or((0, 0)), s.size().unwrap_or((1, 1)))?);
+            opened.push(Stream::open(
+                fd.as_raw_fd(),
+                s.pipe_wire_node_id(),
+                s.position().unwrap_or((0, 0)),
+                s.size().unwrap_or((1, 1)),
+            )?);
         }
         std::mem::forget(session); // the session lives as long as the fd and the app
-        Ok(Some(Self { streams: opened, _fd: fd, _proxy: proxy }))
+        Ok(Some(Self {
+            streams: opened,
+            _fd: fd,
+            _proxy: proxy,
+        }))
     }
 
     /// The stream that shows a point of the compositor's logical space.
     pub fn at(&mut self, x: f64, y: f64) -> Option<&mut Stream> {
         self.streams.iter_mut().find(|s| {
-            let (px, py, w, h) = (s.position.0 as f64, s.position.1 as f64, s.size.0 as f64, s.size.1 as f64);
+            let (px, py, w, h) = (
+                s.position.0 as f64,
+                s.position.1 as f64,
+                s.size.0 as f64,
+                s.size.1 as f64,
+            );
             x >= px && y >= py && x < px + w && y < py + h
         })
     }

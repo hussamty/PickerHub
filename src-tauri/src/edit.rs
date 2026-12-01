@@ -12,28 +12,87 @@ use std::collections::BTreeMap;
 #[derive(Deserialize, Debug)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
-    SetColor { hex: String },
-    Remember { hex: String },
-    Forget { hex: String },
+    SetColor {
+        hex: String,
+    },
+    Remember {
+        hex: String,
+    },
+    Forget {
+        hex: String,
+    },
     ClearHistory,
-    Setting { key: String, value: Value },
-    AddPalette { name: String, colors: Vec<String> },
-    RenamePalette { id: String, name: String },
-    DeletePalette { id: String },
-    SetCollection { id: String, collection: String },
-    SetRoles { id: String, roles: BTreeMap<String, String> },
-    AddColors { palette: String, hexes: Vec<String> },
-    RenameColor { palette: String, id: String, name: String },
-    DeleteColors { palette: String, ids: Vec<String> },
-    Favorite { palette: String, id: String, value: bool },
-    MoveColor { palette: String, id: String, to: usize },
-    MoveColorsTo { from: String, to: String, ids: Vec<String> },
-    Dedupe { palette: String },
-    Import { palette: Palette, into: Option<String> },
-    SaveGradient { gradient: Gradient },
-    DeleteGradient { id: String },
-    Archive { discovery: Discovery },
-    BrandLock { role: String, hex: Option<String> },
+    Setting {
+        key: String,
+        value: Value,
+    },
+    AddPalette {
+        name: String,
+        colors: Vec<String>,
+    },
+    RenamePalette {
+        id: String,
+        name: String,
+    },
+    DeletePalette {
+        id: String,
+    },
+    SetCollection {
+        id: String,
+        collection: String,
+    },
+    SetRoles {
+        id: String,
+        roles: BTreeMap<String, String>,
+    },
+    AddColors {
+        palette: String,
+        hexes: Vec<String>,
+    },
+    RenameColor {
+        palette: String,
+        id: String,
+        name: String,
+    },
+    DeleteColors {
+        palette: String,
+        ids: Vec<String>,
+    },
+    Favorite {
+        palette: String,
+        id: String,
+        value: bool,
+    },
+    MoveColor {
+        palette: String,
+        id: String,
+        to: usize,
+    },
+    MoveColorsTo {
+        from: String,
+        to: String,
+        ids: Vec<String>,
+    },
+    Dedupe {
+        palette: String,
+    },
+    Import {
+        palette: Palette,
+        into: Option<String>,
+    },
+    SaveGradient {
+        gradient: Gradient,
+    },
+    DeleteGradient {
+        id: String,
+    },
+    Archive {
+        discovery: Discovery,
+    },
+    BrandLock {
+        role: String,
+        hex: Option<String>,
+    },
 }
 
 impl Op {
@@ -50,7 +109,11 @@ fn palette_mut<'a>(w: &'a mut Workspace, id: &str) -> Result<&'a mut Palette, St
     w.palettes.iter_mut().find(|p| p.id == id).ok_or_else(bad)
 }
 fn upper(hex: &str) -> Result<String, StoreError> {
-    if is_hex(hex) { Ok(hex.to_ascii_uppercase()) } else { Err(StoreError::invalid("invalid_hex", "أدخل ست خانات HEX.")) }
+    if is_hex(hex) {
+        Ok(hex.to_ascii_uppercase())
+    } else {
+        Err(StoreError::invalid("invalid_hex", "أدخل ست خانات HEX."))
+    }
 }
 fn full(p: &Palette, adding: usize) -> Result<(), StoreError> {
     if p.colors.len() + adding > MAX_COLORS {
@@ -105,8 +168,8 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
                     w.diagnostics_enabled = serde_json::from_value(value).map_err(|_| bad())?
                 }
                 "limit" => w.limit = serde_json::from_value(value).map_err(|_| bad())?,
-                "fullGlass" | "minimizeToTray" | "systemCursor" | "customCursor" | "neutralCanvas"
-                | "pinnedNavigation" | "comfortableText"
+                "fullGlass" | "minimizeToTray" | "systemCursor" | "customCursor"
+                | "neutralCanvas" | "pinnedNavigation" | "comfortableText"
                     if value.is_boolean() =>
                 {
                     w.extra.insert(key, value);
@@ -117,10 +180,20 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
         }
         Op::AddPalette { name, colors } => {
             if w.palettes.len() >= MAX_PALETTES {
-                return Err(StoreError::invalid("too_many_palettes", "وصلت إلى الحد الأقصى للوحات."));
+                return Err(StoreError::invalid(
+                    "too_many_palettes",
+                    "وصلت إلى الحد الأقصى للوحات.",
+                ));
             }
-            let colors = colors.iter().map(|h| upper(h).map(|h| Swatch::from_hex(&h))).collect::<Result<Vec<_>, _>>()?;
-            w.palettes.push(Palette { name: name.trim().to_string(), colors, ..Palette::default() });
+            let colors = colors
+                .iter()
+                .map(|h| upper(h).map(|h| Swatch::from_hex(&h)))
+                .collect::<Result<Vec<_>, _>>()?;
+            w.palettes.push(Palette {
+                name: name.trim().to_string(),
+                colors,
+                ..Palette::default()
+            });
         }
         Op::RenamePalette { id, name } => palette_mut(w, &id)?.name = name.trim().to_string(),
         Op::DeletePalette { id } => {
@@ -129,12 +202,17 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
             }
             w.palettes.retain(|p| p.id != id);
         }
-        Op::SetCollection { id, collection } => palette_mut(w, &id)?.collection = collection.trim().to_string(),
+        Op::SetCollection { id, collection } => {
+            palette_mut(w, &id)?.collection = collection.trim().to_string()
+        }
         Op::SetRoles { id, roles } => {
             if !roles_valid(&roles) {
                 return Err(bad());
             }
-            palette_mut(w, &id)?.roles = roles.into_iter().map(|(k, v)| (k, v.to_ascii_uppercase())).collect();
+            palette_mut(w, &id)?.roles = roles
+                .into_iter()
+                .map(|(k, v)| (k, v.to_ascii_uppercase()))
+                .collect();
         }
         Op::AddColors { palette, hexes } => {
             let p = palette_mut(w, &palette)?;
@@ -144,11 +222,23 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
             }
         }
         Op::RenameColor { palette, id, name } => {
-            palette_mut(w, &palette)?.colors.iter_mut().find(|c| c.id == id).ok_or_else(bad)?.name = name.trim().to_string()
+            palette_mut(w, &palette)?
+                .colors
+                .iter_mut()
+                .find(|c| c.id == id)
+                .ok_or_else(bad)?
+                .name = name.trim().to_string()
         }
-        Op::DeleteColors { palette, ids } => palette_mut(w, &palette)?.colors.retain(|c| !ids.contains(&c.id)),
+        Op::DeleteColors { palette, ids } => palette_mut(w, &palette)?
+            .colors
+            .retain(|c| !ids.contains(&c.id)),
         Op::Favorite { palette, id, value } => {
-            palette_mut(w, &palette)?.colors.iter_mut().find(|c| c.id == id).ok_or_else(bad)?.favorite = value
+            palette_mut(w, &palette)?
+                .colors
+                .iter_mut()
+                .find(|c| c.id == id)
+                .ok_or_else(bad)?
+                .favorite = value
         }
         Op::MoveColor { palette, id, to } => {
             let p = palette_mut(w, &palette)?;
@@ -160,31 +250,50 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
             if from == to {
                 return Ok(());
             }
-            let moving: Vec<Swatch> = palette_mut(w, &from)?.colors.iter().filter(|c| ids.contains(&c.id)).cloned().collect();
+            let moving: Vec<Swatch> = palette_mut(w, &from)?
+                .colors
+                .iter()
+                .filter(|c| ids.contains(&c.id))
+                .cloned()
+                .collect();
             let target = palette_mut(w, &to)?;
             full(target, moving.len())?;
             target.colors.extend(moving);
-            palette_mut(w, &from)?.colors.retain(|c| !ids.contains(&c.id));
+            palette_mut(w, &from)?
+                .colors
+                .retain(|c| !ids.contains(&c.id));
         }
         Op::Dedupe { palette } => {
             let mut seen = std::collections::HashSet::new();
-            palette_mut(w, &palette)?.colors.retain(|c| seen.insert(c.hex.to_ascii_uppercase()));
+            palette_mut(w, &palette)?
+                .colors
+                .retain(|c| seen.insert(c.hex.to_ascii_uppercase()));
         }
         Op::Import { palette, into } => match into {
             None => {
                 if w.palettes.len() >= MAX_PALETTES {
-                    return Err(StoreError::invalid("too_many_palettes", "وصلت إلى الحد الأقصى للوحات."));
+                    return Err(StoreError::invalid(
+                        "too_many_palettes",
+                        "وصلت إلى الحد الأقصى للوحات.",
+                    ));
                 }
-                w.palettes.push(Palette { id: pickerhub_store::model::new_id(), ..palette });
+                w.palettes.push(Palette {
+                    id: pickerhub_store::model::new_id(),
+                    ..palette
+                });
             }
             Some(id) => {
                 let target = palette_mut(w, &id)?;
                 let unique = pickerhub_store::export::unique_against(&palette, &target.colors);
                 full(target, unique.len())?;
-                target.colors.extend(unique.into_iter().map(|c| Swatch { id: pickerhub_store::model::new_id(), ..c }));
+                target.colors.extend(unique.into_iter().map(|c| Swatch {
+                    id: pickerhub_store::model::new_id(),
+                    ..c
+                }));
             }
         },
-        Op::SaveGradient { gradient } => match w.gradients.iter_mut().find(|g| g.id == gradient.id) {
+        Op::SaveGradient { gradient } => match w.gradients.iter_mut().find(|g| g.id == gradient.id)
+        {
             Some(g) => *g = gradient,
             None => w.gradients.push(gradient),
         },
@@ -214,21 +323,77 @@ mod tests {
     fn operations_keep_the_library_valid() {
         let mut w = Workspace::default();
         let id = w.palettes[0].id.clone();
-        apply(&mut w, Op::AddColors { palette: id.clone(), hexes: vec!["#ff0000".into(), "#FF0000".into(), "#00ff00".into()] }).unwrap();
+        apply(
+            &mut w,
+            Op::AddColors {
+                palette: id.clone(),
+                hexes: vec!["#ff0000".into(), "#FF0000".into(), "#00ff00".into()],
+            },
+        )
+        .unwrap();
         assert_eq!(w.palettes[0].colors[0].hex, "#FF0000");
         assert_eq!(w.palettes[0].colors[0].name, "أحمر");
-        apply(&mut w, Op::Dedupe { palette: id.clone() }).unwrap();
+        apply(
+            &mut w,
+            Op::Dedupe {
+                palette: id.clone(),
+            },
+        )
+        .unwrap();
         assert_eq!(w.palettes[0].colors.len(), 2);
         let second = w.palettes[0].colors[1].id.clone();
-        apply(&mut w, Op::MoveColor { palette: id.clone(), id: second, to: 0 }).unwrap();
+        apply(
+            &mut w,
+            Op::MoveColor {
+                palette: id.clone(),
+                id: second,
+                to: 0,
+            },
+        )
+        .unwrap();
         assert_eq!(w.palettes[0].colors[0].hex, "#00FF00");
-        apply(&mut w, Op::Setting { key: "theme".into(), value: "light".into() }).unwrap();
+        apply(
+            &mut w,
+            Op::Setting {
+                key: "theme".into(),
+                value: "light".into(),
+            },
+        )
+        .unwrap();
         assert_eq!(w.theme, "light");
-        assert!(apply(&mut w, Op::Setting { key: "version".into(), value: 9.into() }).is_err());
+        assert!(
+            apply(
+                &mut w,
+                Op::Setting {
+                    key: "version".into(),
+                    value: 9.into()
+                }
+            )
+            .is_err()
+        );
         assert!(apply(&mut w, Op::DeletePalette { id: id.clone() }).is_err());
-        apply(&mut w, Op::Setting { key: "limit".into(), value: 1.into() }).unwrap();
-        apply(&mut w, Op::Remember { hex: "#123456".into() }).unwrap();
-        apply(&mut w, Op::Remember { hex: "#654321".into() }).unwrap();
+        apply(
+            &mut w,
+            Op::Setting {
+                key: "limit".into(),
+                value: 1.into(),
+            },
+        )
+        .unwrap();
+        apply(
+            &mut w,
+            Op::Remember {
+                hex: "#123456".into(),
+            },
+        )
+        .unwrap();
+        apply(
+            &mut w,
+            Op::Remember {
+                hex: "#654321".into(),
+            },
+        )
+        .unwrap();
         assert_eq!(w.history, ["#654321"]);
         w.validate().unwrap();
     }

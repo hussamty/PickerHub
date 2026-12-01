@@ -15,17 +15,30 @@ fn err(e: impl std::fmt::Display) -> CaptureError {
 
 /// Reads one pixel of the root window, at root coordinates.
 pub fn pixel_at<C: Connection>(conn: &C, root: u32, x: i16, y: i16) -> Result<Rgb, CaptureError> {
-    let image = conn.get_image(ImageFormat::Z_PIXMAP, root, x, y, 1, 1, !0).map_err(err)?.reply().map_err(err)?;
+    let image = conn
+        .get_image(ImageFormat::Z_PIXMAP, root, x, y, 1, 1, !0)
+        .map_err(err)?
+        .reply()
+        .map_err(err)?;
     let setup = conn.setup();
     let depth = image.depth;
-    let format = setup.pixmap_formats.iter().find(|f| f.depth == depth).ok_or_else(|| err("pixmap format"))?;
+    let format = setup
+        .pixmap_formats
+        .iter()
+        .find(|f| f.depth == depth)
+        .ok_or_else(|| err("pixmap format"))?;
     let bytes = (format.bits_per_pixel / 8) as usize;
     if image.data.len() < bytes || bytes < 3 {
         return Err(err("unsupported visual"));
     }
     let mut v = 0u32;
     for (i, b) in image.data[..bytes.min(4)].iter().enumerate() {
-        v |= (*b as u32) << if setup.image_byte_order == x11rb::protocol::xproto::ImageOrder::LSB_FIRST { 8 * i } else { 8 * (bytes - 1 - i) };
+        v |= (*b as u32)
+            << if setup.image_byte_order == x11rb::protocol::xproto::ImageOrder::LSB_FIRST {
+                8 * i
+            } else {
+                8 * (bytes - 1 - i)
+            };
     }
     // TrueColor 24/32-bit: red, green, blue masks 0xff0000, 0xff00, 0xff.
     Ok(Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
@@ -38,30 +51,67 @@ pub fn pick() -> Result<Option<Rgb>, CaptureError> {
     let font = conn.generate_id().map_err(err)?;
     conn.open_font(font, b"cursor").map_err(err)?;
     let cursor = conn.generate_id().map_err(err)?;
-    conn.create_glyph_cursor(cursor, font, font, XC_CROSSHAIR, XC_CROSSHAIR + 1, 0, 0, 0, 0xffff, 0xffff, 0xffff).map_err(err)?;
+    conn.create_glyph_cursor(
+        cursor,
+        font,
+        font,
+        XC_CROSSHAIR,
+        XC_CROSSHAIR + 1,
+        0,
+        0,
+        0,
+        0xffff,
+        0xffff,
+        0xffff,
+    )
+    .map_err(err)?;
 
     let escape = {
         let setup = conn.setup();
         let (min, max) = (setup.min_keycode, setup.max_keycode);
-        let map = conn.get_keyboard_mapping(min, max - min + 1).map_err(err)?.reply().map_err(err)?;
+        let map = conn
+            .get_keyboard_mapping(min, max - min + 1)
+            .map_err(err)?
+            .reply()
+            .map_err(err)?;
         let per = map.keysyms_per_keycode as usize;
-        map.keysyms.chunks(per.max(1)).position(|syms| syms.contains(&ESCAPE)).map(|i| min + i as u8)
+        map.keysyms
+            .chunks(per.max(1))
+            .position(|syms| syms.contains(&ESCAPE))
+            .map(|i| min + i as u8)
     };
 
     let grab = conn
-        .grab_pointer(false, root, EventMask::BUTTON_PRESS, GrabMode::ASYNC, GrabMode::ASYNC, NONE, cursor, CURRENT_TIME)
+        .grab_pointer(
+            false,
+            root,
+            EventMask::BUTTON_PRESS,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+            NONE,
+            cursor,
+            CURRENT_TIME,
+        )
         .map_err(err)?
         .reply()
         .map_err(err)?;
     if grab.status != GrabStatus::SUCCESS {
-        return Err(CaptureError::new("busy", "مؤشر الفأرة محجوز من تطبيق آخر. أعد المحاولة."));
+        return Err(CaptureError::new(
+            "busy",
+            "مؤشر الفأرة محجوز من تطبيق آخر. أعد المحاولة.",
+        ));
     }
-    let _ = conn.grab_keyboard(false, root, CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC).map_err(err)?.reply();
+    let _ = conn
+        .grab_keyboard(false, root, CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)
+        .map_err(err)?
+        .reply();
     conn.flush().map_err(err)?;
 
     let result = loop {
         match conn.wait_for_event().map_err(err)? {
-            Event::ButtonPress(e) if e.detail == 1 => break pixel_at(&conn, root, e.root_x, e.root_y).map(Some),
+            Event::ButtonPress(e) if e.detail == 1 => {
+                break pixel_at(&conn, root, e.root_x, e.root_y).map(Some);
+            }
             Event::ButtonPress(_) => break Ok(None),
             Event::KeyPress(k) if Some(k.detail) == escape => break Ok(None),
             _ => {}
@@ -114,21 +164,65 @@ impl LensSession {
         let font = conn.generate_id().map_err(err)?;
         conn.open_font(font, b"cursor").map_err(err)?;
         let cursor = conn.generate_id().map_err(err)?;
-        conn.create_glyph_cursor(cursor, font, font, XC_CROSSHAIR, XC_CROSSHAIR + 1, 0, 0, 0, 0xffff, 0xffff, 0xffff).map_err(err)?;
+        conn.create_glyph_cursor(
+            cursor,
+            font,
+            font,
+            XC_CROSSHAIR,
+            XC_CROSSHAIR + 1,
+            0,
+            0,
+            0,
+            0xffff,
+            0xffff,
+            0xffff,
+        )
+        .map_err(err)?;
         let (min, max) = (conn.setup().min_keycode, conn.setup().max_keycode);
-        let map = conn.get_keyboard_mapping(min, max - min + 1).map_err(err)?.reply().map_err(err)?;
+        let map = conn
+            .get_keyboard_mapping(min, max - min + 1)
+            .map_err(err)?
+            .reply()
+            .map_err(err)?;
         let per = (map.keysyms_per_keycode as usize).max(1);
-        let find = |sym: u32| map.keysyms.chunks(per).position(|k| k.contains(&sym)).map(|i| min + i as u8);
-        let all = |syms: &[u32]| map.keysyms.chunks(per).enumerate().filter(|(_, k)| syms.iter().any(|s| k.contains(s))).map(|(i, _)| min + i as u8).collect::<Vec<_>>();
+        let find = |sym: u32| {
+            map.keysyms
+                .chunks(per)
+                .position(|k| k.contains(&sym))
+                .map(|i| min + i as u8)
+        };
+        let all = |syms: &[u32]| {
+            map.keysyms
+                .chunks(per)
+                .enumerate()
+                .filter(|(_, k)| syms.iter().any(|s| k.contains(s)))
+                .map(|(i, _)| min + i as u8)
+                .collect::<Vec<_>>()
+        };
         let grab = conn
-            .grab_pointer(false, root, EventMask::BUTTON_PRESS, GrabMode::ASYNC, GrabMode::ASYNC, NONE, cursor, CURRENT_TIME)
+            .grab_pointer(
+                false,
+                root,
+                EventMask::BUTTON_PRESS,
+                GrabMode::ASYNC,
+                GrabMode::ASYNC,
+                NONE,
+                cursor,
+                CURRENT_TIME,
+            )
             .map_err(err)?
             .reply()
             .map_err(err)?;
         if grab.status != GrabStatus::SUCCESS {
-            return Err(CaptureError::new("busy", "مؤشر الفأرة محجوز من تطبيق آخر. أعد المحاولة."));
+            return Err(CaptureError::new(
+                "busy",
+                "مؤشر الفأرة محجوز من تطبيق آخر. أعد المحاولة.",
+            ));
         }
-        let _ = conn.grab_keyboard(false, root, CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC).map_err(err)?.reply();
+        let _ = conn
+            .grab_keyboard(false, root, CURRENT_TIME, GrabMode::ASYNC, GrabMode::ASYNC)
+            .map_err(err)?
+            .reply();
         conn.flush().map_err(err)?;
         Ok(Self {
             escape: find(ESCAPE),
@@ -185,13 +279,20 @@ impl LensSession {
     }
 
     pub fn pointer(&self) -> Result<(i32, i32), CaptureError> {
-        let p = self.conn.query_pointer(self.root).map_err(err)?.reply().map_err(err)?;
+        let p = self
+            .conn
+            .query_pointer(self.root)
+            .map_err(err)?
+            .reply()
+            .map_err(err)?;
         Ok((p.root_x as i32, p.root_y as i32))
     }
 
     /// Moves the pointer by a pixel (the arrow keys).
     pub fn nudge(&self, dx: i32, dy: i32) -> Result<(), CaptureError> {
-        self.conn.warp_pointer(NONE, NONE, 0, 0, 0, 0, dx as i16, dy as i16).map_err(err)?;
+        self.conn
+            .warp_pointer(NONE, NONE, 0, 0, 0, 0, dx as i16, dy as i16)
+            .map_err(err)?;
         self.conn.flush().map_err(err)
     }
 
@@ -203,12 +304,25 @@ impl LensSession {
         let y0 = (y - r).clamp(0, (self.height as i32 - side as i32).max(0));
         let image = self
             .conn
-            .get_image(ImageFormat::Z_PIXMAP, self.root, x0 as i16, y0 as i16, side as u16, side as u16, !0)
+            .get_image(
+                ImageFormat::Z_PIXMAP,
+                self.root,
+                x0 as i16,
+                y0 as i16,
+                side as u16,
+                side as u16,
+                !0,
+            )
             .map_err(err)?
             .reply()
             .map_err(err)?;
         let setup = self.conn.setup();
-        let bpp = setup.pixmap_formats.iter().find(|f| f.depth == image.depth).map(|f| f.bits_per_pixel as usize / 8).unwrap_or(4);
+        let bpp = setup
+            .pixmap_formats
+            .iter()
+            .find(|f| f.depth == image.depth)
+            .map(|f| f.bits_per_pixel as usize / 8)
+            .unwrap_or(4);
         let lsb = setup.image_byte_order == x11rb::protocol::xproto::ImageOrder::LSB_FIRST;
         let stride = image.data.len() / side;
         let mut out = vec![0u8; side * side * 4];
@@ -216,9 +330,14 @@ impl LensSession {
         let (ox, oy) = (x - r - x0, y - r - y0);
         for row in 0..side as i32 {
             for col in 0..side as i32 {
-                let (sx, sy) = ((col + ox).clamp(0, side as i32 - 1) as usize, (row + oy).clamp(0, side as i32 - 1) as usize);
+                let (sx, sy) = (
+                    (col + ox).clamp(0, side as i32 - 1) as usize,
+                    (row + oy).clamp(0, side as i32 - 1) as usize,
+                );
                 let px = &image.data[sy * stride + sx * bpp..][..bpp.min(4)];
-                let v = px.iter().enumerate().fold(0u32, |a, (i, b)| a | (*b as u32) << if lsb { 8 * i } else { 8 * (bpp - 1 - i) });
+                let v = px.iter().enumerate().fold(0u32, |a, (i, b)| {
+                    a | (*b as u32) << if lsb { 8 * i } else { 8 * (bpp - 1 - i) }
+                });
                 let d = (row as usize * side + col as usize) * 4;
                 out[d] = (v >> 16) as u8;
                 out[d + 1] = (v >> 8) as u8;

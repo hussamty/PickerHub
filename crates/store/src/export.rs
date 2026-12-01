@@ -2,7 +2,9 @@
 //! Output matches what 1.x writes (palette formats byte for byte, JSON exports value for value),
 //! so files made by either version are interchangeable.
 use crate::error::StoreError;
-use crate::model::{MAX_COLORS, Palette, ROLES, Swatch, is_hex, refresh_automatic_names, roles_valid};
+use crate::model::{
+    MAX_COLORS, Palette, ROLES, Swatch, is_hex, refresh_automatic_names, roles_valid,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -37,8 +39,13 @@ fn token(c: &Swatch, i: usize) -> String {
 
 /// CSV cells are quoted, and a cell a spreadsheet would run as a formula is defused with a quote mark.
 fn csv(s: &str) -> String {
-    let formula = s.trim_start().starts_with(['=', '+', '@', '-']) || s.starts_with(['\t', '\r', '\n']);
-    let s = if formula { format!("'{s}") } else { s.to_string() };
+    let formula =
+        s.trim_start().starts_with(['=', '+', '@', '-']) || s.starts_with(['\t', '\r', '\n']);
+    let s = if formula {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    };
     format!("\"{}\"", s.replace('"', "\"\""))
 }
 
@@ -48,15 +55,34 @@ fn one_line(s: &str) -> String {
 
 /// A file name for the palette, without characters the file systems refuse.
 pub fn file_name(p: &Palette, ext: &str) -> String {
-    let name: String = p.name.chars().map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '-' } else { c }).collect();
+    let name: String = p
+        .name
+        .chars()
+        .map(|c| {
+            if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
     format!("{name}.{ext}")
 }
 
 pub fn palette(p: &Palette, format: &str) -> Result<String, StoreError> {
     if p.colors.is_empty() {
-        return Err(StoreError::invalid("empty_palette", "أضف لوناً إلى اللوحة أولاً."));
+        return Err(StoreError::invalid(
+            "empty_palette",
+            "أضف لوناً إلى اللوحة أولاً.",
+        ));
     }
-    let lines = |f: &dyn Fn(usize, &Swatch) -> String| p.colors.iter().enumerate().map(|(i, c)| f(i, c)).collect::<Vec<_>>();
+    let lines = |f: &dyn Fn(usize, &Swatch) -> String| {
+        p.colors
+            .iter()
+            .enumerate()
+            .map(|(i, c)| f(i, c))
+            .collect::<Vec<_>>()
+    };
     Ok(match format {
         "css" => format!(":root {{\n{}\n}}\n", lines(&|i, c| format!("  --{}: {};", token(c, i), c.hex)).join("\n")),
         "tailwind.css" => format!("@theme {{\n{}\n}}\n", lines(&|i, c| format!("  --{}: {};", token(c, i), c.hex)).join("\n")),
@@ -303,11 +329,18 @@ pub fn import_file(file: &str, bytes: &[u8]) -> Result<Palette, StoreError> {
 
 /// Reads a palette JSON exported by PickerHub (any version) as a new palette.
 pub fn parse_palette(bytes: &[u8]) -> Result<Palette, StoreError> {
-    let invalid = || StoreError::invalid("invalid_palette", "ملف اللوحة غير صالح. اختر ملف JSON صدّرته من PickerHub.");
+    let invalid = || {
+        StoreError::invalid(
+            "invalid_palette",
+            "ملف اللوحة غير صالح. اختر ملف JSON صدّرته من PickerHub.",
+        )
+    };
     if bytes.len() > 2 << 20 {
         return Err(invalid());
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| invalid())?.trim_start_matches('\u{feff}');
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| invalid())?
+        .trim_start_matches('\u{feff}');
     let root: Value = serde_json::from_str(text).map_err(|_| invalid())?;
     let name_of = |v: &Value| -> Result<String, StoreError> {
         match v.get("name").and_then(Value::as_str) {
@@ -316,14 +349,28 @@ pub fn parse_palette(bytes: &[u8]) -> Result<Palette, StoreError> {
         }
     };
     let name = name_of(&root)?;
-    let colors = root.get("colors").and_then(Value::as_array).ok_or_else(invalid)?;
+    let colors = root
+        .get("colors")
+        .and_then(Value::as_array)
+        .ok_or_else(invalid)?;
     if colors.is_empty() || colors.len() > MAX_COLORS {
         return Err(invalid());
     }
-    let mut p = Palette { name, ..Palette::default() };
+    let mut p = Palette {
+        name,
+        ..Palette::default()
+    };
     for item in colors {
-        let hex = item.get("hex").and_then(Value::as_str).filter(|h| is_hex(h)).ok_or_else(invalid)?;
-        p.colors.push(Swatch { name: name_of(item)?, hex: hex.to_ascii_uppercase(), ..Swatch::default() });
+        let hex = item
+            .get("hex")
+            .and_then(Value::as_str)
+            .filter(|h| is_hex(h))
+            .ok_or_else(invalid)?;
+        p.colors.push(Swatch {
+            name: name_of(item)?,
+            hex: hex.to_ascii_uppercase(),
+            ..Swatch::default()
+        });
     }
     refresh_automatic_names(p.colors.iter_mut());
     Ok(p)
@@ -331,15 +378,30 @@ pub fn parse_palette(bytes: &[u8]) -> Result<Palette, StoreError> {
 
 /// The incoming colors that `existing` does not already hold, compared case-insensitively.
 pub fn unique_against(incoming: &Palette, existing: &[Swatch]) -> Vec<Swatch> {
-    let mut seen: std::collections::HashSet<String> = existing.iter().map(|c| c.hex.to_ascii_uppercase()).collect();
-    incoming.colors.iter().filter(|c| seen.insert(c.hex.to_ascii_uppercase())).cloned().collect()
+    let mut seen: std::collections::HashSet<String> = existing
+        .iter()
+        .map(|c| c.hex.to_ascii_uppercase())
+        .collect();
+    incoming
+        .colors
+        .iter()
+        .filter(|c| seen.insert(c.hex.to_ascii_uppercase()))
+        .cloned()
+        .collect()
 }
 
 pub type Themes = BTreeMap<String, BTreeMap<String, String>>;
 
 fn validate(themes: &Themes) -> Result<(), StoreError> {
-    if themes.is_empty() || themes.iter().any(|(k, v)| !matches!(k.as_str(), "light" | "dark") || !roles_valid(v) || v.is_empty()) {
-        return Err(StoreError::invalid("roles_missing", "Assign valid semantic roles before export."));
+    if themes.is_empty()
+        || themes.iter().any(|(k, v)| {
+            !matches!(k.as_str(), "light" | "dark") || !roles_valid(v) || v.is_empty()
+        })
+    {
+        return Err(StoreError::invalid(
+            "roles_missing",
+            "Assign valid semantic roles before export.",
+        ));
     }
     Ok(())
 }
@@ -365,14 +427,22 @@ pub fn semantic_css(themes: &Themes) -> Result<String, StoreError> {
     let block = |selector: &str, roles: &BTreeMap<String, String>| {
         let body: Vec<String> = ROLES
             .iter()
-            .filter_map(|r| roles.get(*r).map(|hex| format!("  --color-{r}: {};", hex.to_ascii_uppercase())))
+            .filter_map(|r| {
+                roles
+                    .get(*r)
+                    .map(|hex| format!("  --color-{r}: {};", hex.to_ascii_uppercase()))
+            })
             .collect();
         format!("{selector} {{\n{}\n}}\n", body.join("\n"))
     };
-    let mut css = String::from("/* PickerHub: sRGB semantic colors. Check contrast for your intended use. */\n");
+    let mut css = String::from(
+        "/* PickerHub: sRGB semantic colors. Check contrast for your intended use. */\n",
+    );
     // 1.x builds the themes light first, then dark, and writes them in that order.
     for mode in ["light", "dark"] {
-        let Some(roles) = themes.get(mode) else { continue };
+        let Some(roles) = themes.get(mode) else {
+            continue;
+        };
         let selector = if mode == "light" {
             ":root, [data-theme=\"light\"]"
         } else if themes.len() == 1 {
@@ -383,7 +453,10 @@ pub fn semantic_css(themes: &Themes) -> Result<String, StoreError> {
         css += &block(selector, roles);
     }
     if let Some(dark) = themes.get("dark") {
-        css += &format!("@media (prefers-color-scheme: dark) {{\n{}}}\n", block(":root:not([data-theme=\"light\"])", dark));
+        css += &format!(
+            "@media (prefers-color-scheme: dark) {{\n{}}}\n",
+            block(":root:not([data-theme=\"light\"])", dark)
+        );
     }
     Ok(css)
 }
@@ -396,7 +469,10 @@ pub fn semantic_tokens(themes: &Themes) -> Result<String, StoreError> {
         let mut group = serde_json::Map::new();
         for (role, hex) in roles {
             let v = u32::from_str_radix(&hex[1..], 16).unwrap();
-            let comps: Vec<f64> = [v >> 16, (v >> 8) & 255, v & 255].iter().map(|c| *c as f64 / 255.0).collect();
+            let comps: Vec<f64> = [v >> 16, (v >> 8) & 255, v & 255]
+                .iter()
+                .map(|c| *c as f64 / 255.0)
+                .collect();
             group.insert(
                 role.clone(),
                 json!({"$type": "color", "$value": {"colorSpace": "srgb", "components": comps, "alpha": 1, "hex": hex.to_ascii_lowercase()}}),
@@ -404,13 +480,24 @@ pub fn semantic_tokens(themes: &Themes) -> Result<String, StoreError> {
         }
         out.push((mode.clone(), Value::Object(group)));
     }
-    let body: Vec<String> = out.iter().map(|(k, v)| format!("{}: {}", Value::from(k.as_str()), indent_by(&serde_json::to_string_pretty(v).unwrap(), 2))).collect();
+    let body: Vec<String> = out
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "{}: {}",
+                Value::from(k.as_str()),
+                indent_by(&serde_json::to_string_pretty(v).unwrap(), 2)
+            )
+        })
+        .collect();
     Ok(format!("{{\n  {}\n}}", body.join(",\n  ")))
 }
 
 /// Light first, then dark: the order 1.x writes them in.
 fn ordered(themes: &Themes) -> impl Iterator<Item = (&String, &BTreeMap<String, String>)> {
-    ["light", "dark"].into_iter().filter_map(|m| themes.get_key_value(m))
+    ["light", "dark"]
+        .into_iter()
+        .filter_map(|m| themes.get_key_value(m))
 }
 fn indent(text: &str) -> String {
     indent_by(text, 4)
@@ -425,7 +512,10 @@ pub fn contrast_checks(colors: &BTreeMap<String, String>) -> Vec<Value> {
     for fg in ["text", "muted", "primary", "accent"] {
         for bg in ["background", "surface"] {
             if let (Some(f), Some(b)) = (colors.get(fg), colors.get(bg)) {
-                let (Some(f), Some(b)) = (crate::model::parse_hex(f), crate::model::parse_hex(b)) else { continue };
+                let (Some(f), Some(b)) = (crate::model::parse_hex(f), crate::model::parse_hex(b))
+                else {
+                    continue;
+                };
                 let ratio = f.ratio(b);
                 rows.push(
                     json!({"foreground": fg, "background": bg, "ratio": ratio, "aa": ratio >= 4.5, "large": ratio >= 3.0, "aaa": ratio >= 7.0}),
@@ -440,9 +530,18 @@ pub fn contrast_report(themes: &Themes) -> Result<String, StoreError> {
     validate(themes)?;
     // Written by hand to keep light before dark, as 1.x does; serde_json's map would sort the keys.
     let body: Vec<String> = ordered(themes)
-        .map(|(k, v)| format!("{}: {}", Value::from(k.as_str()), indent(&serde_json::to_string_pretty(&contrast_checks(v)).unwrap())))
+        .map(|(k, v)| {
+            format!(
+                "{}: {}",
+                Value::from(k.as_str()),
+                indent(&serde_json::to_string_pretty(&contrast_checks(v)).unwrap())
+            )
+        })
         .collect();
-    Ok(format!("{{\n  \"standard\": \"WCAG 2 contrast (opaque sRGB)\",\n  \"themes\": {{\n    {}\n  }}\n}}", body.join(",\n    ")))
+    Ok(format!(
+        "{{\n  \"standard\": \"WCAG 2 contrast (opaque sRGB)\",\n  \"themes\": {{\n    {}\n  }}\n}}",
+        body.join(",\n    ")
+    ))
 }
 
 #[cfg(test)]
@@ -452,8 +551,16 @@ mod tests {
         Palette {
             name: "Brand".into(),
             colors: vec![
-                Swatch { name: "أزرق سماوي".into(), hex: "#87CEEB".into(), ..Swatch::default() },
-                Swatch { name: "=SUM(A1)".into(), hex: "#111111".into(), ..Swatch::default() },
+                Swatch {
+                    name: "أزرق سماوي".into(),
+                    hex: "#87CEEB".into(),
+                    ..Swatch::default()
+                },
+                Swatch {
+                    name: "=SUM(A1)".into(),
+                    hex: "#111111".into(),
+                    ..Swatch::default()
+                },
             ],
             ..Palette::default()
         }
@@ -461,11 +568,26 @@ mod tests {
     #[test]
     fn formats_match_1x() {
         let p = sample();
-        assert_eq!(palette(&p, "css").unwrap(), ":root {\n  --color-1-أزرق-سماوي: #87CEEB;\n  --color-2-SUM-A1: #111111;\n}\n");
-        assert_eq!(palette(&p, "scss").unwrap(), "$color-1-أزرق-سماوي: #87CEEB;\n$color-2-SUM-A1: #111111;");
-        assert_eq!(palette(&p, "csv").unwrap(), "\u{feff}name,hex\r\n\"أزرق سماوي\",\"#87CEEB\"\r\n\"'=SUM(A1)\",\"#111111\"");
-        assert_eq!(palette(&p, "gpl").unwrap(), "GIMP Palette\nName: Brand\nColumns: 8\n#\n135 206 235\tأزرق سماوي\n17 17 17\t=SUM(A1)");
-        assert_eq!(palette(&p, "txt").unwrap(), "Brand\nأزرق سماوي  #87CEEB\n=SUM(A1)  #111111");
+        assert_eq!(
+            palette(&p, "css").unwrap(),
+            ":root {\n  --color-1-أزرق-سماوي: #87CEEB;\n  --color-2-SUM-A1: #111111;\n}\n"
+        );
+        assert_eq!(
+            palette(&p, "scss").unwrap(),
+            "$color-1-أزرق-سماوي: #87CEEB;\n$color-2-SUM-A1: #111111;"
+        );
+        assert_eq!(
+            palette(&p, "csv").unwrap(),
+            "\u{feff}name,hex\r\n\"أزرق سماوي\",\"#87CEEB\"\r\n\"'=SUM(A1)\",\"#111111\""
+        );
+        assert_eq!(
+            palette(&p, "gpl").unwrap(),
+            "GIMP Palette\nName: Brand\nColumns: 8\n#\n135 206 235\tأزرق سماوي\n17 17 17\t=SUM(A1)"
+        );
+        assert_eq!(
+            palette(&p, "txt").unwrap(),
+            "Brand\nأزرق سماوي  #87CEEB\n=SUM(A1)  #111111"
+        );
     }
     #[test]
     fn json_round_trip_and_dedupe() {
@@ -518,10 +640,21 @@ mod tests {
     #[test]
     fn semantic_exports() {
         let mut themes = Themes::new();
-        themes.insert("dark".into(), [("text".to_string(), "#ffffff".to_string()), ("background".to_string(), "#111111".to_string())].into());
+        themes.insert(
+            "dark".into(),
+            [
+                ("text".to_string(), "#ffffff".to_string()),
+                ("background".to_string(), "#111111".to_string()),
+            ]
+            .into(),
+        );
         let css = semantic_css(&themes).unwrap();
         assert!(css.contains(":root, [data-theme=\"dark\"] {\n  --color-background: #111111;\n  --color-text: #FFFFFF;\n}"));
-        assert!(semantic_tokens(&themes).unwrap().contains("\"hex\": \"#ffffff\""));
+        assert!(
+            semantic_tokens(&themes)
+                .unwrap()
+                .contains("\"hex\": \"#ffffff\"")
+        );
         assert!(contrast_report(&themes).unwrap().contains("\"aaa\": true"));
     }
 }

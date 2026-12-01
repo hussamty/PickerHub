@@ -22,7 +22,10 @@ pub struct Writer {
 
 impl Writer {
     pub fn new(save: impl Fn(&str) -> Result<(), StoreError> + Send + Sync + 'static) -> Self {
-        Self { inner: Arc::default(), save: Arc::new(Box::new(save)) }
+        Self {
+            inner: Arc::default(),
+            save: Arc::new(Box::new(save)),
+        }
     }
 
     pub fn enqueue(&self, snapshot: String) {

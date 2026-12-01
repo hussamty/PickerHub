@@ -65,7 +65,13 @@ impl Color {
     }
     /// OKLab coordinates: equal distances look about equally different, which RGB distances do not.
     pub fn oklab(self) -> [f64; 3] {
-        let [r, g, b] = self.channels().map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+        let [r, g, b] = self.channels().map(|v| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
         let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
         let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
         let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
@@ -88,7 +94,11 @@ impl Color {
         ];
         let [r, g, b] = linear.map(|v| {
             let v = v.clamp(0., 1.);
-            let srgb = if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1. / 2.4) - 0.055 };
+            let srgb = if v <= 0.003_130_8 {
+                12.92 * v
+            } else {
+                1.055 * v.powf(1. / 2.4) - 0.055
+            };
             (srgb * 255.).round().clamp(0., 255.) as u8
         });
         Self(r, g, b)

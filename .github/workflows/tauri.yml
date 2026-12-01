@@ -23,6 +23,7 @@ jobs:
       - run: npm --prefix ui test
       - run: npm --prefix ui run build
       # The core, the store (with its 1.x compatibility fixtures), capture and the app's own tests.
+      - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - if: runner.os == 'Linux'

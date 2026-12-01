@@ -19,7 +19,13 @@ pub struct TrayLabels {
 }
 impl Default for TrayLabels {
     fn default() -> Self {
-        Self { pick: "التقاط لون".into(), show: "إظهار PickerHub".into(), hide: "إخفاء PickerHub".into(), settings: "الإعدادات".into(), quit: "إنهاء PickerHub".into() }
+        Self {
+            pick: "التقاط لون".into(),
+            show: "إظهار PickerHub".into(),
+            hide: "إخفاء PickerHub".into(),
+            settings: "الإعدادات".into(),
+            quit: "إنهاء PickerHub".into(),
+        }
     }
 }
 
@@ -73,8 +79,21 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
         settings: MenuItem::with_id(app, "settings", &labels.settings, true, None::<&str>)?,
         quit: MenuItem::with_id(app, "quit", &labels.quit, true, None::<&str>)?,
     };
-    let (a, b) = (PredefinedMenuItem::separator(app)?, PredefinedMenuItem::separator(app)?);
-    let menu = Menu::with_items(app, &[&items.pick, &a, &items.toggle, &items.settings, &b, &items.quit])?;
+    let (a, b) = (
+        PredefinedMenuItem::separator(app)?,
+        PredefinedMenuItem::separator(app)?,
+    );
+    let menu = Menu::with_items(
+        app,
+        &[
+            &items.pick,
+            &a,
+            &items.toggle,
+            &items.settings,
+            &b,
+            &items.quit,
+        ],
+    )?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("bundled icon"))
         .tooltip("PickerHub")
@@ -83,7 +102,11 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "pick" => run_pick(app, false, true, "picked"),
             "toggle" => {
-                if main_window(app).is_some_and(|w| w.is_visible().unwrap_or(false)) { hide(app) } else { show(app) }
+                if main_window(app).is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                    hide(app)
+                } else {
+                    show(app)
+                }
             }
             "settings" => {
                 show(app);
@@ -93,13 +116,20 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } = event {
+            if let TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } = event
+            {
                 show(tray.app_handle());
             }
         })
         .build(app)?;
     let system = app.state::<System>();
-    system.items.set(items).map_err(|_| std::io::Error::other("tray already initialized"))?;
+    system
+        .items
+        .set(items)
+        .map_err(|_| std::io::Error::other("tray already initialized"))?;
     sync(app);
     Ok(())
 }
@@ -148,7 +178,13 @@ fn save_window(app: &AppHandle) {
 /// bring it back from. Without a tray, closing still quits, so the app can never become unreachable.
 pub fn closes_to_tray(app: &AppHandle) -> bool {
     app.state::<System>().items.get().is_some()
-        && app.try_state::<AppState>().is_some_and(|s| s.workspace().extra.get("minimizeToTray").and_then(|v| v.as_bool()).unwrap_or(false))
+        && app.try_state::<AppState>().is_some_and(|s| {
+            s.workspace()
+                .extra
+                .get("minimizeToTray")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+        })
 }
 
 /// The Show/Hide item names the action that applies now.
@@ -159,7 +195,11 @@ pub fn sync(app: &AppHandle) {
         // set_text waits for the UI thread, whose focus callback can itself call sync.
         let text = {
             let labels = system.labels.lock().unwrap();
-            if visible { labels.hide.clone() } else { labels.show.clone() }
+            if visible {
+                labels.hide.clone()
+            } else {
+                labels.show.clone()
+            }
         };
         let _ = items.toggle.set_text(text);
     }
@@ -191,7 +231,12 @@ fn plugin_accelerator(shortcut: &str) -> String {
 /// Registers (or releases) the global shortcut. Off by default; F8 stays local to the window.
 /// Wayland has no global keys for clients, so there the desktop portal binds it with the user's consent.
 #[tauri::command]
-pub async fn apply_shortcut(app: AppHandle, enabled: bool, shortcut: String, quick: bool) -> Result<(), AppError> {
+pub async fn apply_shortcut(
+    app: AppHandle,
+    enabled: bool,
+    shortcut: String,
+    quick: bool,
+) -> Result<(), AppError> {
     use tauri_plugin_global_shortcut::GlobalShortcutExt;
     if !pickerhub_store::model::SHORTCUTS.contains(&shortcut.as_str()) {
         return Err(AppError::new("invalid", "طلب غير صالح."));
@@ -222,7 +267,13 @@ pub async fn apply_shortcut(app: AppHandle, enabled: bool, shortcut: String, qui
                 run_pick(&handle, quick, true, "picked");
             }
         })
-        .map_err(|e| AppError::new("shortcut_taken", "الاختصار مستخدم أو غير متاح. اختر اختصاراً مختلفاً.").with_detail(e))?;
+        .map_err(|e| {
+            AppError::new(
+                "shortcut_taken",
+                "الاختصار مستخدم أو غير متاح. اختر اختصاراً مختلفاً.",
+            )
+            .with_detail(e)
+        })?;
     *system.shortcut.lock().unwrap() = Some(Registered::Plugin(acc));
     Ok(())
 }
@@ -235,15 +286,37 @@ mod portal {
     use futures_util::StreamExt;
     use tauri::AppHandle;
 
-    pub async fn bind(app: AppHandle, shortcut: String, quick: bool) -> Result<tauri::async_runtime::JoinHandle<()>, AppError> {
-        let fail = |e: ashpd::Error| AppError::new("shortcut_portal", "لم يُسمح بتفعيل الاختصار العام. يمكنك إعادة المحاولة من الإعدادات.").with_detail(e);
+    pub async fn bind(
+        app: AppHandle,
+        shortcut: String,
+        quick: bool,
+    ) -> Result<tauri::async_runtime::JoinHandle<()>, AppError> {
+        let fail = |e: ashpd::Error| {
+            AppError::new(
+                "shortcut_portal",
+                "لم يُسمح بتفعيل الاختصار العام. يمكنك إعادة المحاولة من الإعدادات.",
+            )
+            .with_detail(e)
+        };
         let proxy = GlobalShortcuts::new().await.map_err(fail)?;
-        let session = proxy.create_session(Default::default()).await.map_err(fail)?;
-        let trigger = shortcut.replace("Ctrl", "CTRL").replace("Shift", "SHIFT").replace("Alt", "ALT");
-        let wanted = NewShortcut::new("pick", "PickerHub: التقاط ونسخ اللون").preferred_trigger(Some(trigger.as_str()));
+        let session = proxy
+            .create_session(Default::default())
+            .await
+            .map_err(fail)?;
+        let trigger = shortcut
+            .replace("Ctrl", "CTRL")
+            .replace("Shift", "SHIFT")
+            .replace("Alt", "ALT");
+        let wanted = NewShortcut::new("pick", "PickerHub: التقاط ونسخ اللون")
+            .preferred_trigger(Some(trigger.as_str()));
         // The portal can activate the shortcut as soon as it acknowledges the binding.
         let mut activated = proxy.receive_activated().await.map_err(fail)?;
-        proxy.bind_shortcuts(&session, &[wanted], None, Default::default()).await.map_err(fail)?.response().map_err(fail)?;
+        proxy
+            .bind_shortcuts(&session, &[wanted], None, Default::default())
+            .await
+            .map_err(fail)?
+            .response()
+            .map_err(fail)?;
         Ok(tauri::async_runtime::spawn(async move {
             let _keep = (proxy, session); // the binding lives as long as its session
             while let Some(a) = activated.next().await {

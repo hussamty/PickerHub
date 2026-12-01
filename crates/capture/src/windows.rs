@@ -7,9 +7,11 @@ use windows_sys::Win32::Graphics::Gdi::{CLR_INVALID, GetDC, GetPixel, ReleaseDC}
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetCursorPos, GetMessageW, HC_ACTION, IDC_CROSS, KBDLLHOOKSTRUCT, LoadCursorW, MSG,
-    PostQuitMessage, SPI_SETCURSORS, SetCursor, SetWindowsHookExW, SystemParametersInfoW, TranslateMessage,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN,
+    CallNextHookEx, DispatchMessageW, GetCursorPos, GetMessageW, HC_ACTION, IDC_CROSS,
+    KBDLLHOOKSTRUCT, LoadCursorW, MSG, PostQuitMessage, SPI_SETCURSORS, SetCursor,
+    SetWindowsHookExW, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_RBUTTONDOWN,
 };
 
 thread_local! {
@@ -105,14 +107,17 @@ use crate::{LENS_RADIUS, LENS_SIDE, LensAction, Patch};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use windows_sys::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-    SRCCOPY, SelectObject,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, SRCCOPY, SelectObject,
 };
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_RETURN, VK_RIGHT, VK_RWIN, VK_UP};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_RETURN, VK_RIGHT, VK_RWIN, VK_UP,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, MSLLHOOKSTRUCT, PostThreadMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SetCursorPos, WM_KEYUP,
-    WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONUP, WM_SYSKEYUP,
+    GetSystemMetrics, MSLLHOOKSTRUCT, PostThreadMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SetCursorPos, WM_KEYUP, WM_MOUSEWHEEL, WM_QUIT,
+    WM_RBUTTONUP, WM_SYSKEYUP,
 };
 
 /// What the hooks saw, and which key or button they are still swallowing until it is released
@@ -122,7 +127,11 @@ struct Held {
     key: u32,
     button: bool,
 }
-static HELD: Mutex<Held> = Mutex::new(Held { actions: VecDeque::new(), key: 0, button: false });
+static HELD: Mutex<Held> = Mutex::new(Held {
+    actions: VecDeque::new(),
+    key: 0,
+    button: false,
+});
 
 unsafe extern "system" fn lens_mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
@@ -132,7 +141,11 @@ unsafe extern "system" fn lens_mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT
         let action = match w as u32 {
             WM_LBUTTONDOWN => Some(LensAction::Pick(e.pt.x, e.pt.y)),
             WM_RBUTTONDOWN => Some(LensAction::Cancel),
-            WM_MOUSEWHEEL => Some(LensAction::Zoom(if ((e.mouseData >> 16) as i16) > 0 { 1 } else { -1 })),
+            WM_MOUSEWHEEL => Some(LensAction::Zoom(if ((e.mouseData >> 16) as i16) > 0 {
+                1
+            } else {
+                -1
+            })),
             WM_LBUTTONUP | WM_RBUTTONUP if held.button => {
                 held.button = false;
                 return 1;
@@ -159,7 +172,11 @@ unsafe extern "system" fn lens_keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRES
             held.key = 0;
             return 1;
         }
-        let modified = unsafe { GetAsyncKeyState(VK_CONTROL as i32) as u16 & 0x8000 != 0 || GetAsyncKeyState(VK_LWIN as i32) as u16 & 0x8000 != 0 || GetAsyncKeyState(VK_RWIN as i32) as u16 & 0x8000 != 0 };
+        let modified = unsafe {
+            GetAsyncKeyState(VK_CONTROL as i32) as u16 & 0x8000 != 0
+                || GetAsyncKeyState(VK_LWIN as i32) as u16 & 0x8000 != 0
+                || GetAsyncKeyState(VK_RWIN as i32) as u16 & 0x8000 != 0
+        };
         if w as u32 == WM_KEYDOWN && !modified {
             let action = match key as u16 {
                 k if k == VK_ESCAPE => Some(LensAction::Cancel),
@@ -168,7 +185,7 @@ unsafe extern "system" fn lens_keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRES
                 k if k == VK_RIGHT => Some(LensAction::Nudge(1, 0)),
                 k if k == VK_UP => Some(LensAction::Nudge(0, -1)),
                 k if k == VK_DOWN => Some(LensAction::Nudge(0, 1)),
-                0xBB | 0x6B => Some(LensAction::Zoom(1)),  // = + and keypad +
+                0xBB | 0x6B => Some(LensAction::Zoom(1)), // = + and keypad +
                 0xBD | 0x6D => Some(LensAction::Zoom(-1)), // - and keypad -
                 _ => None,
             };
@@ -201,7 +218,11 @@ impl LensSession {
             let module = GetModuleHandleW(std::ptr::null());
             let m = SetWindowsHookExW(WH_MOUSE_LL, Some(lens_mouse), module, 0);
             let k = SetWindowsHookExW(WH_KEYBOARD_LL, Some(lens_keyboard), module, 0);
-            let _ = tx.send(if m.is_null() || k.is_null() { 0 } else { GetCurrentThreadId() });
+            let _ = tx.send(if m.is_null() || k.is_null() {
+                0
+            } else {
+                GetCurrentThreadId()
+            });
             if !m.is_null() && !k.is_null() {
                 let mut msg: MSG = std::mem::zeroed();
                 while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
@@ -220,9 +241,15 @@ impl LensSession {
         let thread = rx.recv().unwrap_or(0);
         if thread == 0 {
             let _ = join.join();
-            return Err(CaptureError::new("hook", "تعذّر بدء القطّارة. أغلق أداة الالتقاط الأخرى وأعد المحاولة."));
+            return Err(CaptureError::new(
+                "hook",
+                "تعذّر بدء القطّارة. أغلق أداة الالتقاط الأخرى وأعد المحاولة.",
+            ));
         }
-        Ok(Self { thread, join: Some(join) })
+        Ok(Self {
+            thread,
+            join: Some(join),
+        })
     }
 }
 
@@ -250,8 +277,14 @@ impl crate::LensSource for LensSession {
         let fail = || CaptureError::new("gdi", "تعذّرت قراءة البكسل من الشاشة.");
         // SAFETY: GDI objects are created, used and released on this thread within the call.
         unsafe {
-            let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-            let (vw, vh) = (GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+            let (vx, vy) = (
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+            );
+            let (vw, vh) = (
+                GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN),
+            );
             let x0 = (x - LENS_RADIUS).clamp(vx, vx + (vw - side).max(0));
             let y0 = (y - LENS_RADIUS).clamp(vy, vy + (vh - side).max(0));
             let screen = GetDC(std::ptr::null_mut());
@@ -267,14 +300,31 @@ impl crate::LensSource for LensSession {
                 ..std::mem::zeroed()
             };
             let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-            let dib = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            let dib = CreateDIBSection(
+                memory,
+                &info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                std::ptr::null_mut(),
+                0,
+            );
             if dib.is_null() || bits.is_null() {
                 DeleteDC(memory);
                 ReleaseDC(std::ptr::null_mut(), screen);
                 return Err(fail());
             }
             let old = SelectObject(memory, dib);
-            let ok = BitBlt(memory, 0, 0, side, side, screen, x0, y0, SRCCOPY | CAPTUREBLT) != 0;
+            let ok = BitBlt(
+                memory,
+                0,
+                0,
+                side,
+                side,
+                screen,
+                x0,
+                y0,
+                SRCCOPY | CAPTUREBLT,
+            ) != 0;
             let data = std::slice::from_raw_parts(bits as *const u8, (side * side * 4) as usize);
             let (ox, oy) = (x - LENS_RADIUS - x0, y - LENS_RADIUS - y0);
             let mut out = vec![0u8; LENS_SIDE * LENS_SIDE * 4];

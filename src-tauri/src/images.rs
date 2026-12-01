@@ -16,7 +16,10 @@ const MAX_PIXELS: u64 = 40_000_000;
 const PREVIEW: u32 = 768;
 
 fn too_large() -> AppError {
-    AppError::new("image_too_large", "PNG أو JPG أو WEBP بحجم يصل إلى 32 ميغابايت.")
+    AppError::new(
+        "image_too_large",
+        "PNG أو JPG أو WEBP بحجم يصل إلى 32 ميغابايت.",
+    )
 }
 
 fn unreadable() -> AppError {
@@ -270,7 +273,11 @@ mod tests {
     fn a_two_color_picture_gives_both_colors_with_marks() {
         let mut img = image::RgbaImage::new(1600, 900);
         for (x, _, p) in img.enumerate_pixels_mut() {
-            *p = if x < 1200 { image::Rgba([135, 206, 235, 255]) } else { image::Rgba([200, 85, 61, 255]) };
+            *p = if x < 1200 {
+                image::Rgba([135, 206, 235, 255])
+            } else {
+                image::Rgba([200, 85, 61, 255])
+            };
         }
         let mut png = Vec::new();
         image::DynamicImage::ImageRgba8(img)

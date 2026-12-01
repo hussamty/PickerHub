@@ -13,7 +13,15 @@ pub const MAX_PALETTES: usize = 256;
 pub const MAX_COLORS: usize = 2048;
 pub const MAX_GRADIENTS: usize = 512;
 pub const MAX_DISCOVERIES: usize = 90;
-pub const ROLES: [&str; 7] = ["background", "surface", "primary", "accent", "text", "muted", "border"];
+pub const ROLES: [&str; 7] = [
+    "background",
+    "surface",
+    "primary",
+    "accent",
+    "text",
+    "muted",
+    "border",
+];
 pub const SHORTCUTS: [&str; 3] = ["Ctrl+Shift+P", "Ctrl+Alt+P", "Ctrl+Shift+C"];
 
 pub fn new_id() -> String {
@@ -32,15 +40,27 @@ pub struct Swatch {
 }
 impl Default for Swatch {
     fn default() -> Self {
-        Self { id: new_id(), name: String::new(), hex: "#87CEEB".into(), favorite: false, extra: Map::new() }
+        Self {
+            id: new_id(),
+            name: String::new(),
+            hex: "#87CEEB".into(),
+            favorite: false,
+            extra: Map::new(),
+        }
     }
 }
 impl Swatch {
     /// A new swatch named by the perceptual classifier, in Arabic as 1.x does.
     pub fn from_hex(hex: &str) -> Self {
         let hex = hex.to_ascii_uppercase();
-        let name = parse_hex(&hex).map(|c| pickerhub::names::name(c).arabic.to_string()).unwrap_or_default();
-        Self { name, hex, ..Self::default() }
+        let name = parse_hex(&hex)
+            .map(|c| pickerhub::names::name(c).arabic.to_string())
+            .unwrap_or_default();
+        Self {
+            name,
+            hex,
+            ..Self::default()
+        }
     }
 }
 
@@ -78,7 +98,11 @@ pub struct Stop {
 }
 impl Default for Stop {
     fn default() -> Self {
-        Self { hex: "#FFFFFF".into(), pos: 0, extra: Map::new() }
+        Self {
+            hex: "#FFFFFF".into(),
+            pos: 0,
+            extra: Map::new(),
+        }
     }
 }
 
@@ -102,8 +126,16 @@ impl Default for Gradient {
             kind: "linear".into(),
             angle: 90,
             stops: vec![
-                Stop { hex: "#2856B4".into(), pos: 0, extra: Map::new() },
-                Stop { hex: "#87CEEB".into(), pos: 100, extra: Map::new() },
+                Stop {
+                    hex: "#2856B4".into(),
+                    pos: 0,
+                    extra: Map::new(),
+                },
+                Stop {
+                    hex: "#87CEEB".into(),
+                    pos: 100,
+                    extra: Map::new(),
+                },
             ],
             extra: Map::new(),
         }
@@ -199,11 +231,16 @@ fn is_name(s: &str) -> bool {
 fn ids_valid<'a>(ids: impl Iterator<Item = &'a str>) -> bool {
     let mut seen = HashSet::new();
     ids.into_iter().all(|id| {
-        (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && seen.insert(id)
+        (1..=64).contains(&id.len())
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && seen.insert(id)
     })
 }
 pub fn roles_valid(map: &BTreeMap<String, String>) -> bool {
-    map.len() <= ROLES.len() && map.iter().all(|(k, v)| ROLES.contains(&k.as_str()) && is_hex(v))
+    map.len() <= ROLES.len()
+        && map
+            .iter()
+            .all(|(k, v)| ROLES.contains(&k.as_str()) && is_hex(v))
 }
 /// `DateTimeOffset.TryParse` accepts far more than this, but every value PickerHub writes is ISO 8601.
 fn is_timestamp(s: &str) -> bool {
@@ -220,15 +257,28 @@ fn is_timestamp(s: &str) -> bool {
 impl Workspace {
     /// Reads and validates a workspace file, upgrading schema 1 and pre-1.1 automatic names.
     pub fn parse(text: &str) -> Result<Self, StoreError> {
-        let root: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| StoreError::invalid_backup())?;
+        let root: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+            .map_err(|_| StoreError::invalid_backup())?;
         let obj = root.as_object().ok_or_else(StoreError::invalid_backup)?;
-        for key in ["version", "color", "limit", "theme", "palettes", "gradients", "history"] {
+        for key in [
+            "version",
+            "color",
+            "limit",
+            "theme",
+            "palettes",
+            "gradients",
+            "history",
+        ] {
             if !obj.contains_key(key) {
                 return Err(StoreError::invalid_backup());
             }
         }
-        let old_names = obj.get("nameScheme").and_then(Value::as_i64).is_none_or(|n| n < 1);
-        let mut w: Workspace = serde_json::from_value(root).map_err(|_| StoreError::invalid_library())?;
+        let old_names = obj
+            .get("nameScheme")
+            .and_then(Value::as_i64)
+            .is_none_or(|n| n < 1);
+        let mut w: Workspace =
+            serde_json::from_value(root).map_err(|_| StoreError::invalid_library())?;
         if w.version == 1 {
             w.version = SCHEMA;
         }
@@ -272,7 +322,13 @@ impl Workspace {
                     && roles_valid(&d.light)
                     && roles_valid(&d.dark)
             })
-            && self.discoveries.iter().map(|d| d.id.as_str()).collect::<HashSet<_>>().len() == self.discoveries.len()
+            && self
+                .discoveries
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<HashSet<_>>()
+                .len()
+                == self.discoveries.len()
             && self.history.len() as i64 <= self.limit
             && self.history.iter().all(|h| is_hex(h))
             && (1..=MAX_PALETTES).contains(&self.palettes.len())
@@ -302,10 +358,16 @@ impl Workspace {
                     })
                     && (0..=360).contains(&g.angle)
                     && (2..=32).contains(&g.stops.len())
-                    && g.stops.iter().all(|s| is_hex(&s.hex) && (0..=100).contains(&s.pos))
+                    && g.stops
+                        .iter()
+                        .all(|s| is_hex(&s.hex) && (0..=100).contains(&s.pos))
             })
             && ids_valid(self.gradients.iter().map(|g| g.id.as_str()));
-        if ok { Ok(()) } else { Err(StoreError::invalid_library()) }
+        if ok {
+            Ok(())
+        } else {
+            Err(StoreError::invalid_library())
+        }
     }
 
     /// The JSON written to disk: indented with two spaces, as 1.x writes it.
@@ -327,7 +389,9 @@ impl Workspace {
 /// perceptual name, in the same language. Names people typed stay.
 pub fn refresh_automatic_names<'a>(swatches: impl Iterator<Item = &'a mut Swatch>) {
     for swatch in swatches {
-        let Some(c) = parse_hex(&swatch.hex) else { continue };
+        let Some(c) = parse_hex(&swatch.hex) else {
+            continue;
+        };
         let (old_ar, old_en) = pickerhub::names::previous(c);
         let now = pickerhub::names::name(c);
         if swatch.name == old_ar {

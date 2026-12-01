@@ -5,7 +5,10 @@ use std::fmt;
 /// the English catalog (`Localization.en.json`), so the interface translates it like any other label.
 #[derive(Debug)]
 pub enum StoreError {
-    Invalid { code: &'static str, message: &'static str },
+    Invalid {
+        code: &'static str,
+        message: &'static str,
+    },
     NewerVersion,
     Locked,
     Io(std::io::Error),
@@ -13,10 +16,16 @@ pub enum StoreError {
 
 impl StoreError {
     pub fn invalid_backup() -> Self {
-        Self::Invalid { code: "invalid_backup", message: "اختر نسخة PickerHub احتياطية صالحة." }
+        Self::Invalid {
+            code: "invalid_backup",
+            message: "اختر نسخة PickerHub احتياطية صالحة.",
+        }
     }
     pub fn invalid_library() -> Self {
-        Self::Invalid { code: "invalid_library", message: "بيانات المكتبة غير صالحة." }
+        Self::Invalid {
+            code: "invalid_library",
+            message: "بيانات المكتبة غير صالحة.",
+        }
     }
     pub fn invalid(code: &'static str, message: &'static str) -> Self {
         Self::Invalid { code, message }
@@ -60,6 +69,9 @@ pub struct ErrorBody {
 }
 impl From<&StoreError> for ErrorBody {
     fn from(e: &StoreError) -> Self {
-        Self { code: e.code().into(), message: e.message() }
+        Self {
+            code: e.code().into(),
+            message: e.message(),
+        }
     }
 }

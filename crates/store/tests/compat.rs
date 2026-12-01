@@ -4,7 +4,11 @@ use serde_json::Value;
 use std::fs;
 
 fn fixture(name: &str) -> String {
-    fs::read_to_string(format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
+    fs::read_to_string(format!(
+        "{}/tests/fixtures/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
 }
 fn json(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
@@ -60,10 +64,16 @@ fn pre_1_1_automatic_names_are_renamed_once() {
 fn invalid_and_newer_files_are_refused() {
     let mut v = json(&fixture("v12-escaped.json"));
     v["history"][0] = "red".into();
-    assert!(matches!(Workspace::parse(&v.to_string()), Err(StoreError::Invalid { .. })));
+    assert!(matches!(
+        Workspace::parse(&v.to_string()),
+        Err(StoreError::Invalid { .. })
+    ));
     let mut v = json(&fixture("v12-escaped.json"));
     v["version"] = 3.into();
-    assert!(matches!(Workspace::parse(&v.to_string()), Err(StoreError::NewerVersion)));
+    assert!(matches!(
+        Workspace::parse(&v.to_string()),
+        Err(StoreError::NewerVersion)
+    ));
     let mut v = json(&fixture("v12-escaped.json"));
     v.as_object_mut().unwrap().remove("gradients");
     assert!(Workspace::parse(&v.to_string()).is_err());
@@ -82,7 +92,12 @@ fn a_damaged_file_is_recovered_from_the_last_good_copy() {
     let recovered = store.load().unwrap();
     assert_eq!(recovered.color, "#2E8BC0");
     assert!(store.recovery_notice.is_some());
-    assert!(fs::read_dir(&folder).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("workspace.json.damaged-")));
+    assert!(fs::read_dir(&folder).unwrap().any(|e| {
+        e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("workspace.json.damaged-")
+    }));
 }
 
 #[test]
@@ -96,7 +111,10 @@ fn a_newer_library_is_never_replaced_by_an_older_backup() {
     v["version"] = 3.into();
     fs::write(folder.join("workspace.json"), v.to_string()).unwrap();
     assert!(matches!(store.load(), Err(StoreError::NewerVersion)));
-    assert_eq!(json(&fs::read_to_string(folder.join("workspace.json")).unwrap())["version"], 3);
+    assert_eq!(
+        json(&fs::read_to_string(folder.join("workspace.json")).unwrap())["version"],
+        3
+    );
 }
 
 #[test]
@@ -104,7 +122,10 @@ fn the_lock_keeps_a_second_instance_out() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("PickerHub");
     let first = Store::open(folder.clone()).unwrap();
-    assert!(matches!(Store::open(folder.clone()), Err(StoreError::Locked)));
+    assert!(matches!(
+        Store::open(folder.clone()),
+        Err(StoreError::Locked)
+    ));
     drop(first);
     assert!(Store::open(folder).is_ok());
 }
@@ -123,11 +144,19 @@ fn backups_restore_both_files_and_an_interrupted_restore_rolls_back() {
     fs::remove_file(store.daily_path()).unwrap();
     store.restore(&Backup::parse(&bundle).unwrap()).unwrap();
     assert_eq!(store.load().unwrap().palettes[0].name, "هوية TrineHub");
-    assert!(fs::read_to_string(store.daily_path()).unwrap().contains("schema_version"));
+    assert!(
+        fs::read_to_string(store.daily_path())
+            .unwrap()
+            .contains("schema_version")
+    );
 
     // A journal left by a crash puts the files back as they were before the restore began.
     let before = fs::read_to_string(store.workspace_path()).unwrap();
-    fs::write(folder.join("restore-journal.json"), serde_json::json!({"workspace": before, "daily": null}).to_string()).unwrap();
+    fs::write(
+        folder.join("restore-journal.json"),
+        serde_json::json!({"workspace": before, "daily": null}).to_string(),
+    )
+    .unwrap();
     store.save(&Workspace::default()).unwrap();
     assert!(store.recover_interrupted().unwrap());
     assert_eq!(fs::read_to_string(store.workspace_path()).unwrap(), before);

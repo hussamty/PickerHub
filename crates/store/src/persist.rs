@@ -50,7 +50,12 @@ impl Store {
     /// a share-none handle on Windows) as 1.x, so the two versions never edit the library together.
     pub fn open(folder: PathBuf) -> Result<Self, StoreError> {
         fs::create_dir_all(&folder)?;
-        let lock = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(folder.join("desktop.lock"))?;
+        let lock = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(folder.join("desktop.lock"))?;
         match lock.try_lock() {
             Ok(()) => {}
             Err(fs::TryLockError::WouldBlock) => return Err(StoreError::Locked),
@@ -117,15 +122,24 @@ impl Store {
             Err(StoreError::NewerVersion) => Err(StoreError::NewerVersion),
             Err(StoreError::Invalid { .. }) => {
                 if let Ok(v) = serde_json::from_str::<Value>(&text)
-                    && v["version"].as_i64().is_some_and(|n| n > crate::model::SCHEMA)
+                    && v["version"]
+                        .as_i64()
+                        .is_some_and(|n| n > crate::model::SCHEMA)
                 {
                     return Err(StoreError::NewerVersion);
                 }
                 let recovered = Workspace::parse(&fs::read_to_string(self.backup_path())?)?;
-                let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
-                fs::copy(&path, self.folder.join(format!("workspace.json.damaged-{stamp}")))?;
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis();
+                fs::copy(
+                    &path,
+                    self.folder.join(format!("workspace.json.damaged-{stamp}")),
+                )?;
                 atomic_write(&path, recovered.to_json().as_bytes())?;
-                self.recovery_notice = Some("استُعيدت آخر نسخة سليمة. حُفظ الملف التالف للمراجعة ولم تُحذف بياناته.");
+                self.recovery_notice =
+                    Some("استُعيدت آخر نسخة سليمة. حُفظ الملف التالف للمراجعة ولم تُحذف بياناته.");
                 Ok(recovered)
             }
             Err(e) => Err(e),
@@ -176,7 +190,10 @@ impl Store {
         let daily = fs::read_to_string(self.daily_path()).ok();
         validate_daily(daily.as_deref())?;
         let workspace: Value = serde_json::to_value(w).expect("a workspace always serializes");
-        Ok(serde_json::to_string_pretty(&json!({"backupVersion": 1, "workspace": workspace, "dailyState": daily})).unwrap())
+        Ok(serde_json::to_string_pretty(
+            &json!({"backupVersion": 1, "workspace": workspace, "dailyState": daily}),
+        )
+        .unwrap())
     }
 
     /// Restores a backup. A journal of both files is written first, so a crash halfway through
@@ -204,8 +221,11 @@ impl Store {
     }
 
     pub fn recover_interrupted(&self) -> Result<bool, StoreError> {
-        let Ok(text) = fs::read_to_string(self.journal_path()) else { return Ok(false) };
-        let before: Value = serde_json::from_str(&text).map_err(|_| StoreError::invalid_backup())?;
+        let Ok(text) = fs::read_to_string(self.journal_path()) else {
+            return Ok(false);
+        };
+        let before: Value =
+            serde_json::from_str(&text).map_err(|_| StoreError::invalid_backup())?;
         set(&self.workspace_path(), before["workspace"].as_str())?;
         set(&self.daily_path(), before["daily"].as_str())?;
         fs::remove_file(self.journal_path())?;
@@ -226,11 +246,17 @@ fn set(path: &Path, data: Option<&str>) -> std::io::Result<()> {
 fn validate_daily(daily: Option<&str>) -> Result<(), StoreError> {
     let Some(text) = daily else { return Ok(()) };
     if text.len() > 1024 * 1024 {
-        return Err(StoreError::invalid("daily_too_large", "حالة الباقة اليومية أكبر من الحد المسموح."));
+        return Err(StoreError::invalid(
+            "daily_too_large",
+            "حالة الباقة اليومية أكبر من الحد المسموح.",
+        ));
     }
     let v: Value = serde_json::from_str(text).map_err(|_| StoreError::invalid_backup())?;
     if v.get("schema_version").and_then(Value::as_i64) != Some(1) {
-        return Err(StoreError::invalid("daily_unsupported", "نسخة حالة الباقة اليومية غير مدعومة. حدّث PickerHub قبل الاستعادة."));
+        return Err(StoreError::invalid(
+            "daily_unsupported",
+            "نسخة حالة الباقة اليومية غير مدعومة. حدّث PickerHub قبل الاستعادة.",
+        ));
     }
     Ok(())
 }
@@ -246,14 +272,25 @@ impl Backup {
         let text = text.trim_start_matches('\u{feff}');
         let root: Value = serde_json::from_str(text).map_err(|_| StoreError::invalid_backup())?;
         let Some(version) = root.get("backupVersion") else {
-            return Ok(Self { workspace: Workspace::parse(text)?, daily: None, includes_daily: false });
+            return Ok(Self {
+                workspace: Workspace::parse(text)?,
+                daily: None,
+                includes_daily: false,
+            });
         };
         if version.as_i64() != Some(1) {
-            return Err(StoreError::invalid("backup_newer", "صيغة النسخة الاحتياطية أحدث من التطبيق."));
+            return Err(StoreError::invalid(
+                "backup_newer",
+                "صيغة النسخة الاحتياطية أحدث من التطبيق.",
+            ));
         }
         let workspace = Workspace::parse(&root["workspace"].to_string())?;
         let daily = root["dailyState"].as_str().map(str::to_string);
         validate_daily(daily.as_deref())?;
-        Ok(Self { workspace, daily, includes_daily: true })
+        Ok(Self {
+            workspace,
+            daily,
+            includes_daily: true,
+        })
     }
 }

@@ -19,11 +19,17 @@ async fn sample(app: &AppHandle, multiple: bool) -> Result<Vec<Rgb>, CaptureErro
     match pickerhub_capture::backend() {
         #[cfg(target_os = "linux")]
         Backend::Portal => {
-            let sharing = app.state::<AppState>().workspace().use_wayland_screen_sharing;
+            let sharing = app
+                .state::<AppState>()
+                .workspace()
+                .use_wayland_screen_sharing;
             if sharing {
                 crate::lens::shared(app, multiple).await
             } else if multiple {
-                Err(CaptureError::new("multi_unavailable", "يتطلب الالتقاط المتعدد العدسة الحية ومشاركة الشاشة."))
+                Err(CaptureError::new(
+                    "multi_unavailable",
+                    "يتطلب الالتقاط المتعدد العدسة الحية ومشاركة الشاشة.",
+                ))
             } else {
                 pickerhub_capture::wayland::pick().await.map(one)
             }
@@ -37,8 +43,12 @@ async fn sample(app: &AppHandle, multiple: bool) -> Result<Vec<Rgb>, CaptureErro
             let mut all = Vec::new();
             loop {
                 let (tx, rx) = std::sync::mpsc::channel();
-                app.run_on_main_thread(move || pickerhub_capture::macos::pick(move |r| { let _ = tx.send(r); }))
-                    .map_err(|e| CaptureError::new("thread", "تعذّر بدء القطّارة.").with(e))?;
+                app.run_on_main_thread(move || {
+                    pickerhub_capture::macos::pick(move |r| {
+                        let _ = tx.send(r);
+                    })
+                })
+                .map_err(|e| CaptureError::new("thread", "تعذّر بدء القطّارة.").with(e))?;
                 let r = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(Ok(None)))
                     .await
                     .map_err(|e| CaptureError::new("thread", "تعذّر بدء القطّارة.").with(e))??;
@@ -54,7 +64,10 @@ async fn sample(app: &AppHandle, multiple: bool) -> Result<Vec<Rgb>, CaptureErro
         }
         _ => {
             let _ = (app, one, multiple);
-            Err(CaptureError::new("unsupported", "القطّارة غير متاحة على هذا النظام."))
+            Err(CaptureError::new(
+                "unsupported",
+                "القطّارة غير متاحة على هذا النظام.",
+            ))
         }
     }
 }
@@ -69,9 +82,17 @@ pub struct Picked {
 
 /// One pick. `stay_hidden` keeps the window away afterwards (the quick pick of the tray and
 /// shortcut); `copy` false leaves the clipboard as it was (the tray's "pick and edit").
-pub async fn pick_once(app: &AppHandle, stay_hidden: bool, copy: bool) -> Result<Option<Picked>, AppError> {
+pub async fn pick_once(
+    app: &AppHandle,
+    stay_hidden: bool,
+    copy: bool,
+) -> Result<Option<Picked>, AppError> {
     let window = app.get_webview_window("main");
-    let portal = pickerhub_capture::backend() == Backend::Portal && !app.state::<AppState>().workspace().use_wayland_screen_sharing;
+    let portal = pickerhub_capture::backend() == Backend::Portal
+        && !app
+            .state::<AppState>()
+            .workspace()
+            .use_wayland_screen_sharing;
     // The window leaves the screen so the click lands on what is beneath it. The system picker
     // draws its own lens over everything, so with it the window may stay.
     if let Some(w) = &window
@@ -102,13 +123,21 @@ pub async fn pick_once(app: &AppHandle, stay_hidden: bool, copy: bool) -> Result
     let copied = if copy && snapshot.workspace.auto_copy {
         let value = crate::commands::copy_value(&snapshot.workspace, &hex);
         let copying = crate::support::start();
-        let done = app.clipboard().write_text(value.clone()).ok().map(|_| value);
+        let done = app
+            .clipboard()
+            .write_text(value.clone())
+            .ok()
+            .map(|_| value);
         crate::support::measured("pick-to-clipboard", copying);
         done
     } else {
         None
     };
-    Ok(Some(Picked { hex, copied, snapshot }))
+    Ok(Some(Picked {
+        hex,
+        copied,
+        snapshot,
+    }))
 }
 
 #[tauri::command]
@@ -118,7 +147,11 @@ pub async fn pick(app: AppHandle) -> Result<Option<Picked>, AppError> {
 
 /// Picks until the user cancels, adding every color to a palette.
 #[tauri::command]
-pub async fn pick_many(app: AppHandle, state: State<'_, AppState>, palette: String) -> Result<Snapshot, AppError> {
+pub async fn pick_many(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    palette: String,
+) -> Result<Snapshot, AppError> {
     let window = app.get_webview_window("main");
     if let Some(w) = &window {
         let _ = w.hide();
@@ -144,6 +177,16 @@ pub async fn pick_many(app: AppHandle, state: State<'_, AppState>, palette: Stri
     })
 }
 
-fn pickerhub_edit_add(w: &mut pickerhub_store::Workspace, palette: &str, hexes: &[String]) -> Result<(), pickerhub_store::StoreError> {
-    crate::edit::apply(w, crate::edit::Op::AddColors { palette: palette.to_string(), hexes: hexes.to_vec() })
+fn pickerhub_edit_add(
+    w: &mut pickerhub_store::Workspace,
+    palette: &str,
+    hexes: &[String],
+) -> Result<(), pickerhub_store::StoreError> {
+    crate::edit::apply(
+        w,
+        crate::edit::Op::AddColors {
+            palette: palette.to_string(),
+            hexes: hexes.to_vec(),
+        },
+    )
 }

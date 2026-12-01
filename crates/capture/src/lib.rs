@@ -8,16 +8,16 @@
 //! | macOS         | `NSColorSampler`, converted to sRGB                                     |
 //!
 //! Every backend returns `Ok(None)` when the user cancels (Escape, or the system dialog's cancel).
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(target_os = "linux")]
 pub mod screencast;
 #[cfg(target_os = "linux")]
 pub mod wayland;
-#[cfg(target_os = "linux")]
-pub mod x11;
 #[cfg(windows)]
 pub mod windows;
-#[cfg(target_os = "macos")]
-pub mod macos;
+#[cfg(target_os = "linux")]
+pub mod x11;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -31,7 +31,10 @@ impl Rgb {
             if v.is_finite() && (0.0..=1.0).contains(&v) {
                 Ok((v * 255.0).round() as u8)
             } else {
-                Err(CaptureError::new("invalid_color", "قيمة قناة اللون غير صالحة."))
+                Err(CaptureError::new(
+                    "invalid_color",
+                    "قيمة قناة اللون غير صالحة.",
+                ))
             }
         };
         Ok(Self(c(r)?, c(g)?, c(b)?))
@@ -47,7 +50,11 @@ pub struct CaptureError {
 }
 impl CaptureError {
     pub fn new(code: &'static str, message: &'static str) -> Self {
-        Self { code, message, detail: None }
+        Self {
+            code,
+            message,
+            detail: None,
+        }
     }
     pub fn with(mut self, detail: impl std::fmt::Display) -> Self {
         self.detail = Some(detail.to_string());
@@ -123,7 +130,11 @@ pub fn backend() -> Backend {
     } else if cfg!(target_os = "linux") {
         let session = std::env::var("XDG_SESSION_TYPE").ok();
         let display = std::env::var("WAYLAND_DISPLAY").ok();
-        if wayland_session(session.as_deref(), display.as_deref()) { Backend::Portal } else { Backend::X11 }
+        if wayland_session(session.as_deref(), display.as_deref()) {
+            Backend::Portal
+        } else {
+            Backend::X11
+        }
     } else {
         Backend::Unsupported
     }

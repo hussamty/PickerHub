@@ -14,7 +14,9 @@ fn push(list: &mut Vec<String>, value: String) {
         return;
     }
     list.push(value);
-    while list.len() > MAX_ENTRIES || (list.len() > 1 && list.iter().map(String::len).sum::<usize>() > MAX_BYTES) {
+    while list.len() > MAX_ENTRIES
+        || (list.len() > 1 && list.iter().map(String::len).sum::<usize>() > MAX_BYTES)
+    {
         list.remove(0);
     }
 }
@@ -41,7 +43,11 @@ impl EditHistory {
     }
     /// Steps back (or forward). Returns the snapshot to apply, if there is one.
     pub fn travel(&mut self, current: String, forward: bool) -> Option<String> {
-        let (source, target) = if forward { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let (source, target) = if forward {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
         let next = source.pop()?;
         push(target, current);
         Some(next)

@@ -42,7 +42,18 @@ const fn theme(
     hue: f64,
     tint: f64,
 ) -> Theme {
-    Theme { id, name, english, story, story_english, moods, primary, accent, hue, tint }
+    Theme {
+        id,
+        name,
+        english,
+        story,
+        story_english,
+        moods,
+        primary,
+        accent,
+        hue,
+        tint,
+    }
 }
 #[rustfmt::skip]
 pub const THEMES: &[Theme] = &[
@@ -139,8 +150,22 @@ pub fn variant(t: &Theme, dark: bool, light: i64, vivid: i64) -> Variant {
         Variant {
             background,
             surface: n(0.8, 0.145),
-            primary: fit(ph, sat(ps), (pl.max(0.56) + shift).clamp(0.3, 0.9), background, 4.5, true),
-            accent: fit(ah, sat(asat), (al.max(0.6) + shift).clamp(0.3, 0.9), background, 3., true),
+            primary: fit(
+                ph,
+                sat(ps),
+                (pl.max(0.56) + shift).clamp(0.3, 0.9),
+                background,
+                4.5,
+                true,
+            ),
+            accent: fit(
+                ah,
+                sat(asat),
+                (al.max(0.6) + shift).clamp(0.3, 0.9),
+                background,
+                3.,
+                true,
+            ),
             text: n(0.5, 0.94),
             muted: fit(t.hue, t.tint * 0.5, 0.68, n(0.8, 0.145), 4.5, true),
             border: n(0.7, 0.27),
@@ -150,8 +175,22 @@ pub fn variant(t: &Theme, dark: bool, light: i64, vivid: i64) -> Variant {
         Variant {
             background,
             surface: n(0.6, 0.995),
-            primary: fit(ph, sat(ps), (pl.min(0.42) + shift).clamp(0.1, 0.7), background, 4.5, false),
-            accent: fit(ah, sat(asat), (al.min(0.5) + shift).clamp(0.1, 0.7), background, 3., false),
+            primary: fit(
+                ph,
+                sat(ps),
+                (pl.min(0.42) + shift).clamp(0.1, 0.7),
+                background,
+                4.5,
+                false,
+            ),
+            accent: fit(
+                ah,
+                sat(asat),
+                (al.min(0.5) + shift).clamp(0.1, 0.7),
+                background,
+                3.,
+                false,
+            ),
             text: n(1.6, 0.13),
             muted: fit(t.hue, t.tint, 0.4, background, 4.5, false),
             border: n(1.0, 0.86),
@@ -204,15 +243,34 @@ fn civil(days: i64) -> (i64, u32, u32) {
 pub fn iso(t: u64) -> String {
     let (y, m, d) = civil((t / 86_400) as i64);
     let s = t % 86_400;
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        s / 60 % 60,
+        s % 60
+    )
 }
 pub fn parse_iso(text: &str) -> Option<u64> {
     let b = text.as_bytes();
-    if b.len() != 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'Z' {
+    if b.len() != 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+        || b[19] != b'Z'
+    {
         return None;
     }
     let n = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
-    let (y, m, d, h, mi, s) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    let (y, m, d, h, mi, s) = (
+        n(0, 4)?,
+        n(5, 7)?,
+        n(8, 10)?,
+        n(11, 13)?,
+        n(14, 16)?,
+        n(17, 19)?,
+    );
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || mi > 59 || s > 59 {
         return None;
     }
@@ -229,7 +287,10 @@ struct Clock {
 }
 static CLOCK: OnceLock<Clock> = OnceLock::new();
 fn wall() -> Option<u64> {
-    SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
 }
 /// The current time, and whether the wall clock can be trusted.
 ///
@@ -237,8 +298,13 @@ fn wall() -> Option<u64> {
 /// system clock back cannot make time appear to stand still or go backwards, and is reported.
 /// The wall clock may run ahead of the floor (a suspended laptop does this honestly).
 pub fn now() -> (u64, bool) {
-    let Some(current) = wall() else { return (0, false) };
-    let clock = CLOCK.get_or_init(|| Clock { started: Instant::now(), wall: current });
+    let Some(current) = wall() else {
+        return (0, false);
+    };
+    let clock = CLOCK.get_or_init(|| Clock {
+        started: Instant::now(),
+        wall: current,
+    });
     let floor = clock.wall + clock.started.elapsed().as_secs();
     (current.max(floor), current + TOLERANCE >= floor)
 }
@@ -246,14 +312,27 @@ pub fn now() -> (u64, bool) {
 // ---- State ----------------------------------------------------------------------------------
 
 fn fnv(seed: u64, bytes: &[u8]) -> u64 {
-    bytes.iter().fold(seed ^ 0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3))
+    bytes.iter().fold(seed ^ 0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 /// A stable random identifier for this installation, made without a randomness dependency.
 fn new_id() -> String {
     use std::hash::{BuildHasher, Hasher};
-    let part = || std::collections::hash_map::RandomState::new().build_hasher().finish();
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
-    format!("{:016x}{:016x}", part() ^ t, part() ^ u64::from(std::process::id()))
+    let part = || {
+        std::collections::hash_map::RandomState::new()
+            .build_hasher()
+            .finish()
+    };
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    format!(
+        "{:016x}{:016x}",
+        part() ^ t,
+        part() ^ u64::from(std::process::id())
+    )
 }
 /// A keyed checksum over the state. It catches casual edits of the file; it cannot stop
 /// someone who reads this source or controls the machine, and does not claim to.
@@ -296,7 +375,13 @@ pub fn migrate(mut state: Value) -> Result<Value, &'static str> {
             map.insert(key.clone(), value.clone());
         }
     }
-    for key in ["last_used_at_utc", "last_seen_at_utc", "next_available_at_utc", "current_palette_id", "current_palette_created_at_utc"] {
+    for key in [
+        "last_used_at_utc",
+        "last_seen_at_utc",
+        "next_available_at_utc",
+        "current_palette_id",
+        "current_palette_created_at_utc",
+    ] {
         map.entry(key).or_insert(Value::Null);
     }
     map.insert("schema_version".into(), json!(SCHEMA));
@@ -314,13 +399,21 @@ pub enum Loaded {
 }
 impl Store {
     pub fn new(dir: &Path) -> Self {
-        Self { path: dir.join(FILE) }
+        Self {
+            path: dir.join(FILE),
+        }
     }
     pub fn load(&self) -> Loaded {
         let Ok(text) = std::fs::read_to_string(&self.path) else {
-            return if self.path.exists() { Loaded::Altered } else { Loaded::Missing };
+            return if self.path.exists() {
+                Loaded::Altered
+            } else {
+                Loaded::Missing
+            };
         };
-        let Ok(state) = serde_json::from_str::<Value>(&text) else { return Loaded::Altered };
+        let Ok(state) = serde_json::from_str::<Value>(&text) else {
+            return Loaded::Altered;
+        };
         if state["signature"].as_str() != Some(signature(&state).as_str()) {
             return Loaded::Altered;
         }
@@ -339,7 +432,9 @@ impl Store {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let temporary = self.path.with_extension(format!("json.{}.tmp", std::process::id()));
+        let temporary = self
+            .path
+            .with_extension(format!("json.{}.tmp", std::process::id()));
         let result = (|| {
             let mut file = std::fs::File::create(&temporary)?;
             file.write_all(serde_json::to_string_pretty(state)?.as_bytes())?;
@@ -359,7 +454,10 @@ fn time(state: &Value, key: &str) -> Option<u64> {
     state[key].as_str().and_then(parse_iso)
 }
 fn mood_score(state: &Value, tag: &str) -> f64 {
-    state["preferences"]["moods"][tag].as_f64().unwrap_or(0.).clamp(-6., 6.)
+    state["preferences"]["moods"][tag]
+        .as_f64()
+        .unwrap_or(0.)
+        .clamp(-6., 6.)
 }
 /// Choose the theme for the next reveal. The result depends only on the installation, the
 /// number of reveals so far, the recent history and the mood scores.
@@ -370,14 +468,21 @@ fn mood_score(state: &Value, tag: &str) -> f64 {
 pub fn select(state: &Value) -> &'static Theme {
     let id = state["installation_id"].as_str().unwrap_or("");
     let index = state["usage_index"].as_u64().unwrap_or(0) + 1;
-    let history: Vec<&str> = state["history"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let history: Vec<&str> = state["history"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
     let recent = &history[history.len().saturating_sub(RECENT.min(THEMES.len() - 1))..];
     let seed = fnv(fnv(0, id.as_bytes()), &index.to_le_bytes());
     let explore = seed.is_multiple_of(5);
     let mut best: Option<(f64, &Theme)> = None;
     for theme in THEMES.iter().filter(|t| !recent.contains(&t.id)) {
         let jitter = (fnv(seed, theme.id.as_bytes()) >> 11) as f64 / (1u64 << 53) as f64;
-        let liking = if explore { 0. } else { theme.moods.iter().map(|m| mood_score(state, m)).sum() };
+        let liking = if explore {
+            0.
+        } else {
+            theme.moods.iter().map(|m| mood_score(state, m)).sum()
+        };
         let score = liking + 3. * jitter;
         if best.is_none_or(|(top, _)| score > top) {
             best = Some((score, theme));
@@ -389,10 +494,21 @@ pub fn select(state: &Value) -> &'static Theme {
 // ---- Requests -------------------------------------------------------------------------------
 
 fn palette(state: &Value) -> Value {
-    let Some(theme) = state["current_palette_id"].as_str().and_then(find) else { return Value::Null };
-    let light = state["current_adjust"]["light"].as_i64().unwrap_or(0).clamp(-3, 3);
-    let vivid = state["current_adjust"]["vivid"].as_i64().unwrap_or(0).clamp(-3, 3);
-    let (dark, pale) = (variant(theme, true, light, vivid), variant(theme, false, light, vivid));
+    let Some(theme) = state["current_palette_id"].as_str().and_then(find) else {
+        return Value::Null;
+    };
+    let light = state["current_adjust"]["light"]
+        .as_i64()
+        .unwrap_or(0)
+        .clamp(-3, 3);
+    let vivid = state["current_adjust"]["vivid"]
+        .as_i64()
+        .unwrap_or(0)
+        .clamp(-3, 3);
+    let (dark, pale) = (
+        variant(theme, true, light, vivid),
+        variant(theme, false, light, vivid),
+    );
     json!({
         "id": theme.id, "name": theme.name, "english": theme.english, "story": theme.story, "storyEnglish": theme.story_english,
         "serial": state["usage_index"], "createdAt": state["current_palette_created_at_utc"],
@@ -464,7 +580,8 @@ pub fn handle(store: &Store, action: &str, value: &str, now: u64, trusted: bool)
             if !behind && due {
                 let theme = select(&state);
                 let index = state["usage_index"].as_u64().unwrap_or(0) + 1;
-                let half = |key: &str| state["preferences"][key].as_i64().unwrap_or(0).clamp(-3, 3) / 2;
+                let half =
+                    |key: &str| state["preferences"][key].as_i64().unwrap_or(0).clamp(-3, 3) / 2;
                 let adjust = json!({"light": half("light"), "vivid": half("vivid")});
                 state["usage_index"] = json!(index);
                 state["last_used_at_utc"] = json!(iso(now));
@@ -473,7 +590,8 @@ pub fn handle(store: &Store, action: &str, value: &str, now: u64, trusted: bool)
                 state["current_palette_id"] = json!(theme.id);
                 state["current_palette_created_at_utc"] = json!(iso(now));
                 state["current_adjust"] = adjust;
-                state["current_flags"] = json!({"saved": false, "applied": false, "dismissed": false});
+                state["current_flags"] =
+                    json!({"saved": false, "applied": false, "dismissed": false});
                 if let Some(history) = state["history"].as_array_mut() {
                     history.push(json!(theme.id));
                     let extra = history.len().saturating_sub(THEMES.len());
@@ -528,14 +646,27 @@ pub fn handle(store: &Store, action: &str, value: &str, now: u64, trusted: bool)
 }
 /// Entry point for the C boundary: a JSON request `{dir, action, value}`.
 pub fn request(text: &str) -> Value {
-    let Ok(Value::Object(request)) = serde_json::from_str::<Value>(text) else { return json!({"error": "طلب غير صالح."}) };
-    let field = |map: &Map<String, Value>, key: &str| map.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    let Ok(Value::Object(request)) = serde_json::from_str::<Value>(text) else {
+        return json!({"error": "طلب غير صالح."});
+    };
+    let field = |map: &Map<String, Value>, key: &str| {
+        map.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
     let dir = field(&request, "dir");
     if dir.is_empty() {
         return json!({"error": "مجلد البيانات غير محدد."});
     }
     let (now, trusted) = now();
-    handle(&Store::new(Path::new(&dir)), &field(&request, "action"), &field(&request, "value"), now, trusted)
+    handle(
+        &Store::new(Path::new(&dir)),
+        &field(&request, "action"),
+        &field(&request, "value"),
+        now,
+        trusted,
+    )
 }
 
 #[cfg(test)]
@@ -545,7 +676,8 @@ mod tests {
     struct Folder(PathBuf);
     impl Folder {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("pickerhub-daily-{name}-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("pickerhub-daily-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -583,7 +715,11 @@ mod tests {
             for light in -3..=3 {
                 for vivid in -3..=3 {
                     for dark in [true, false] {
-                        assert!(variant(theme, dark, light, vivid).accessible(), "{} dark={dark} light={light} vivid={vivid}", theme.id);
+                        assert!(
+                            variant(theme, dark, light, vivid).accessible(),
+                            "{} dark={dark} light={light} vivid={vivid}",
+                            theme.id
+                        );
                     }
                 }
             }
@@ -595,8 +731,16 @@ mod tests {
             let (dark, light) = (variant(theme, true, 0, 0), variant(theme, false, 0, 0));
             let hue = |c: Color| c.hs().0;
             let apart = |a: f64, b: f64| ((a - b + 540.) % 360. - 180.).abs();
-            assert!(apart(hue(dark.primary), hue(light.primary)) < 8., "{}", theme.id);
-            assert!(apart(hue(dark.accent), hue(light.accent)) < 8., "{}", theme.id);
+            assert!(
+                apart(hue(dark.primary), hue(light.primary)) < 8.,
+                "{}",
+                theme.id
+            );
+            assert!(
+                apart(hue(dark.accent), hue(light.accent)) < 8.,
+                "{}",
+                theme.id
+            );
             // A real pair of variants, not an inversion: the dark ground is dark and the light one light.
             assert!(dark.background.luminance() < 0.05 && light.background.luminance() > 0.8);
         }
@@ -640,7 +784,10 @@ mod tests {
             assert_eq!(again["remaining"], COOLDOWN - later);
             assert_eq!(f.raw()["usage_index"], 1);
         }
-        assert_eq!(handle(&f.store(), "status", "", T0 + COOLDOWN, true)["state"], "sealed");
+        assert_eq!(
+            handle(&f.store(), "status", "", T0 + COOLDOWN, true)["state"],
+            "sealed"
+        );
         let second = handle(&f.store(), "reveal", "", T0 + COOLDOWN, true);
         assert_eq!(second["fresh"], true);
         assert_ne!(id(&second), first);
@@ -656,7 +803,10 @@ mod tests {
         assert_eq!(id(&due), first);
         // Saving it does not spend the new day's reveal.
         handle(&f.store(), "save", "", T0 + COOLDOWN + 6, true);
-        assert_eq!(handle(&f.store(), "status", "", T0 + COOLDOWN + 7, true)["state"], "sealed");
+        assert_eq!(
+            handle(&f.store(), "status", "", T0 + COOLDOWN + 7, true)["state"],
+            "sealed"
+        );
         assert_eq!(f.raw()["usage_index"], 1);
     }
     #[test]
@@ -669,9 +819,16 @@ mod tests {
         assert_eq!(back["fresh"], false);
         assert_eq!(id(&back), first);
         assert_eq!(back["retryAt"], iso(T0 + COOLDOWN));
-        assert_eq!(f.raw()["last_seen_at_utc"], iso(T0 + 7200), "a clock set back must not lower the high-water mark");
+        assert_eq!(
+            f.raw()["last_seen_at_utc"],
+            iso(T0 + 7200),
+            "a clock set back must not lower the high-water mark"
+        );
         // The running process saw the wall clock fall behind its own monotonic count.
-        assert_eq!(handle(&f.store(), "reveal", "", T0 + COOLDOWN + 1, false)["state"], "clock");
+        assert_eq!(
+            handle(&f.store(), "reveal", "", T0 + COOLDOWN + 1, false)["state"],
+            "clock"
+        );
         assert_eq!(f.raw()["usage_index"], 1);
     }
     #[test]
@@ -699,17 +856,34 @@ mod tests {
             let (a, b) = (select(&state), select(&state.clone()));
             assert_eq!(a.id, b.id);
             let recent = &seen[seen.len().saturating_sub(RECENT)..];
-            assert!(!recent.contains(&a.id), "{} repeated within {RECENT} reveals", a.id);
+            assert!(
+                !recent.contains(&a.id),
+                "{} repeated within {RECENT} reveals",
+                a.id
+            );
             seen.push(a.id);
             state["history"].as_array_mut().unwrap().push(json!(a.id));
         }
         let mut other = fresh_state();
         other["installation_id"] = json!("another-installation");
-        let first: Vec<_> = (0..8).map(|i| { other["usage_index"] = json!(i); select(&other).id }).collect();
+        let first: Vec<_> = (0..8)
+            .map(|i| {
+                other["usage_index"] = json!(i);
+                select(&other).id
+            })
+            .collect();
         let mut base = fresh_state();
         base["installation_id"] = json!("fixed-installation");
-        let second: Vec<_> = (0..8).map(|i| { base["usage_index"] = json!(i); select(&base).id }).collect();
-        assert_ne!(first, second, "installations should not all see the same order");
+        let second: Vec<_> = (0..8)
+            .map(|i| {
+                base["usage_index"] = json!(i);
+                select(&base).id
+            })
+            .collect();
+        assert_ne!(
+            first, second,
+            "installations should not all see the same order"
+        );
     }
     #[test]
     fn preferences_steer_without_ending_variety() {
@@ -724,8 +898,12 @@ mod tests {
             vivid += usize::from(theme.moods.contains(&"vivid"));
             ids.insert(theme.id);
         }
-        let share = THEMES.iter().filter(|t| t.moods.contains(&"calm")).count() as f64 / THEMES.len() as f64;
-        assert!(calm as f64 / 200. > share * 2., "liked moods should come up more often: {calm}");
+        let share = THEMES.iter().filter(|t| t.moods.contains(&"calm")).count() as f64
+            / THEMES.len() as f64;
+        assert!(
+            calm as f64 / 200. > share * 2.,
+            "liked moods should come up more often: {calm}"
+        );
         assert!(vivid > 0, "disliked moods must still appear sometimes");
         assert!(ids.len() >= 12, "variety collapsed to {} themes", ids.len());
     }
@@ -733,7 +911,12 @@ mod tests {
     fn feedback_scores_once_per_palette() {
         let f = Folder::new("feedback");
         let opened = handle(&f.store(), "reveal", "", T0, true);
-        let moods: Vec<String> = opened["palette"]["moods"].as_array().unwrap().iter().map(|m| m["tag"].as_str().unwrap().to_owned()).collect();
+        let moods: Vec<String> = opened["palette"]["moods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["tag"].as_str().unwrap().to_owned())
+            .collect();
         handle(&f.store(), "save", "", T0 + 1, true);
         handle(&f.store(), "save", "", T0 + 2, true);
         let applied = handle(&f.store(), "apply", "", T0 + 3, true);
@@ -741,13 +924,19 @@ mod tests {
         assert_eq!(applied["flags"]["applied"], true);
         let raw = f.raw();
         for mood in &moods {
-            assert_eq!(raw["preferences"]["moods"][mood], 5.0, "save 2 + apply 3, each once");
+            assert_eq!(
+                raw["preferences"]["moods"][mood], 5.0,
+                "save 2 + apply 3, each once"
+            );
         }
         assert_eq!(raw["saved_palette_ids"], json!([opened["palette"]["id"]]));
         handle(&f.store(), "dismiss", "", T0 + 4, true);
         assert_eq!(f.raw()["preferences"]["moods"][&moods[0]], 3.0);
         // Feedback never consumes or replaces the palette.
-        assert_eq!(id(&handle(&f.store(), "status", "", T0 + 5, true)), id(&opened));
+        assert_eq!(
+            id(&handle(&f.store(), "status", "", T0 + 5, true)),
+            id(&opened)
+        );
     }
     #[test]
     fn adjustments_reshape_the_palette_and_are_remembered() {
@@ -755,7 +944,10 @@ mod tests {
         let opened = handle(&f.store(), "reveal", "", T0, true);
         let lighter = handle(&f.store(), "adjust", "lighter", T0 + 1, true);
         assert_eq!(id(&lighter), id(&opened));
-        assert_ne!(lighter["palette"]["dark"][2]["hex"], opened["palette"]["dark"][2]["hex"]);
+        assert_ne!(
+            lighter["palette"]["dark"][2]["hex"],
+            opened["palette"]["dark"][2]["hex"]
+        );
         for _ in 0..6 {
             handle(&f.store(), "adjust", "lighter", T0 + 2, true);
         }
@@ -771,7 +963,9 @@ mod tests {
         let f = Folder::new("edited");
         handle(&f.store(), "reveal", "", T0, true);
         let path = f.0.join(FILE);
-        let edited = std::fs::read_to_string(&path).unwrap().replace(&iso(T0 + COOLDOWN), &iso(T0));
+        let edited = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace(&iso(T0 + COOLDOWN), &iso(T0));
         std::fs::write(&path, edited).unwrap();
         let after = handle(&f.store(), "reveal", "", T0 + 10, true);
         assert_eq!(after["altered"], true);
@@ -779,7 +973,10 @@ mod tests {
         assert!(after["palette"].is_null());
         assert_eq!(after["remaining"], COOLDOWN);
         std::fs::write(&path, "{ not json").unwrap();
-        assert_eq!(handle(&f.store(), "reveal", "", T0 + 20, true)["altered"], true);
+        assert_eq!(
+            handle(&f.store(), "reveal", "", T0 + 20, true)["altered"],
+            true
+        );
     }
     #[test]
     fn saves_are_atomic() {
@@ -792,8 +989,12 @@ mod tests {
         assert_eq!(again["state"], "revealed");
         assert_eq!(std::fs::read_to_string(f.0.join(FILE)).unwrap(), good);
         handle(&f.store(), "save", "", T0 + 90, true);
-        let leftovers: Vec<_> = std::fs::read_dir(&f.0).unwrap().filter_map(Result::ok).map(|e| e.file_name().into_string().unwrap())
-            .filter(|n| n.ends_with(".tmp") && !n.contains(".999.")).collect();
+        let leftovers: Vec<_> = std::fs::read_dir(&f.0)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().into_string().unwrap())
+            .filter(|n| n.ends_with(".tmp") && !n.contains(".999."))
+            .collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
         assert!(matches!(f.store().load(), Loaded::Good(_)));
     }
@@ -814,7 +1015,11 @@ mod tests {
         future["schema_version"] = json!(SCHEMA + 1);
         f.store().save(&mut future).unwrap();
         assert!(handle(&f.store(), "reveal", "", T0, true)["error"].is_string());
-        assert_eq!(f.raw()["schema_version"], SCHEMA + 1, "a newer file must not be overwritten");
+        assert_eq!(
+            f.raw()["schema_version"],
+            SCHEMA + 1,
+            "a newer file must not be overwritten"
+        );
     }
     #[test]
     fn running_clock_never_goes_backwards() {

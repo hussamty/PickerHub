@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
@@ -21,7 +21,13 @@ const KEEP: usize = 64;
 const LIMIT: u64 = 256 * 1024;
 
 /// Operations the interface may report. Anything else is ignored, so no free text reaches the log.
-pub const UI_OPERATIONS: &[&str] = &["launch-to-workbench", "palette-search-to-frame", "page-to-frame", "image-to-colors", "action"];
+pub const UI_OPERATIONS: &[&str] = &[
+    "launch-to-workbench",
+    "palette-search-to-frame",
+    "page-to-frame",
+    "image-to-colors",
+    "action",
+];
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -93,7 +99,11 @@ pub fn record(operation: &str, error: Option<&str>, milliseconds: Option<f64>) {
 
 /// This session's entries, for the support report; empty while the log is off.
 pub fn recent() -> Vec<Entry> {
-    if enabled() { RECENT.lock().unwrap().iter().cloned().collect() } else { Vec::new() }
+    if enabled() {
+        RECENT.lock().unwrap().iter().cloned().collect()
+    } else {
+        Vec::new()
+    }
 }
 
 fn writer() -> &'static SyncSender<Entry> {
@@ -117,16 +127,24 @@ fn writer() -> &'static SyncSender<Entry> {
 
 fn append(folder: &Path, entry: &Entry) -> std::io::Result<()> {
     let path = folder.join("diagnostics.jsonl");
-    if std::fs::metadata(&path).map(|m| m.len() > LIMIT).unwrap_or(false) {
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > LIMIT)
+        .unwrap_or(false)
+    {
         std::fs::rename(&path, folder.join("diagnostics.jsonl.previous"))?;
     }
-    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?;
     writeln!(file, "{}", serde_json::to_string(entry).unwrap_or_default())
 }
 
 /// UTC time as RFC 3339, to the millisecond, without a date library.
 fn now() -> String {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     let (secs, ms) = (d.as_secs() as i64, d.subsec_millis());
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
@@ -139,14 +157,29 @@ fn now() -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{ms:03}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{ms:03}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 /// The interface reports a timing it measured itself, or (with no duration) one since launch.
 #[tauri::command]
 pub fn log_timing(operation: String, milliseconds: Option<f64>) {
-    let Some(op) = UI_OPERATIONS.iter().find(|o| **o == operation) else { return };
-    let ms = milliseconds.filter(|m| m.is_finite() && *m >= 0.0 && *m < 600_000.0).or_else(|| if *op == "launch-to-workbench" { since_launch() } else { None });
+    let Some(op) = UI_OPERATIONS.iter().find(|o| **o == operation) else {
+        return;
+    };
+    let ms = milliseconds
+        .filter(|m| m.is_finite() && *m >= 0.0 && *m < 600_000.0)
+        .or_else(|| {
+            if *op == "launch-to-workbench" {
+                since_launch()
+            } else {
+                None
+            }
+        });
     if let Some(ms) = ms {
         record(op, None, Some(ms));
     }

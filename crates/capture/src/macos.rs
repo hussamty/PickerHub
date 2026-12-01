@@ -22,8 +22,12 @@ pub fn pick(done: impl FnOnce(Result<Option<Rgb>, CaptureError>) + 'static) {
             // SAFETY: AppKit passes a valid NSColor for the duration of the call.
             let color = unsafe { &*color };
             match color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()) {
-                Some(c) => Rgb::from_unit(c.redComponent(), c.greenComponent(), c.blueComponent()).map(Some),
-                None => Err(CaptureError::new("invalid_color", "أعادت قطّارة النظام لوناً غير صالح.")),
+                Some(c) => Rgb::from_unit(c.redComponent(), c.greenComponent(), c.blueComponent())
+                    .map(Some),
+                None => Err(CaptureError::new(
+                    "invalid_color",
+                    "أعادت قطّارة النظام لوناً غير صالح.",
+                )),
             }
         };
         if let Some(f) = done.borrow_mut().take() {
