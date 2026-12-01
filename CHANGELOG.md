@@ -1,3 +1,9 @@
+# 2.0.0-beta.11 — an aligned side menu and a quicker hand
+
+- Line each side menu label up with its icon when the menu opens; every label sat one row below its icon, so the current tool's yellow pill looked misplaced.
+- Make the open side menu nearly opaque, so page text no longer shows through it.
+- Move the custom hand cursor in the same frame as the mouse instead of one frame behind, switch its poses at once without showing two hands, and settle its size changes in 110 ms without a bounce. It is smaller and less tilted at rest, with a thinner outline, and it updates its pose when a click or key changes what is under a still pointer.
+
 # 2.0.0-beta.10 — a calmer workbench
 
 - Center every tool icon on its marker in the side menu; the current tool's yellow pill sat about 10 pixels below its icon.
