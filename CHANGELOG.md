@@ -1,3 +1,18 @@
+# 2.0.0-beta.10 — a calmer workbench
+
+- Center every tool icon on its marker in the side menu; the current tool's yellow pill sat about 10 pixels below its icon.
+- Draw the theme switch in the theme's own colors, a knob in a recessed track, instead of a black well. It keeps following the theme after you toggle it with the keyboard.
+- Open actions as a real menu that grows out of the control you pressed: one column, arrow keys, Home and End, a first letter to jump, Escape to close, and focus back where it was. Export formats are named for what each file is for, with the extension beside it.
+- Fit the palettes toolbar on one row. Rename, project, roles, contrast matrix, import, project search, remove duplicates and delete live in the palette tools menu; grid, list and cards are one segmented switch.
+- Browse a dropdown with the arrow keys without changing the value until you press Enter.
+- Find tools, palettes and colors in the command launcher as a list, with the highlighted row announced to screen readers. Ctrl+1 to Ctrl+7 open the tools in menu order and Ctrl+, opens Settings (⌘ on macOS); these and Ctrl+K, Z and Y now work under Arabic and other keyboard layouts.
+- Group Settings into sections beside the controls. The light and dark choice rests while the system appearance is followed.
+- Give image analysis a drop target to aim at, and lay out the gradient editor as preview, stops, the selected stop, shape and blending, then its code and actions. Radial shapes and positions are translated.
+- Show one focus ring everywhere; on swatches it is the eyedropper's yellow loupe, visible on any color. Arabic captions and labels are larger, headings lighter, and every movement shares one easing curve and five durations. A new tool's page rises into place.
+- Dim the room's pools of light so colors read truer. Announce failures at once to screen readers, and other news once. Larger text now enlarges the Arabic interface too. Show a deck card's family only when it differs from its name.
+- Reply to settings changes with the changed fields instead of the whole library, send the tray labels once at startup, and save the session once it settles instead of on every slider step. Remove four commands nothing called, and keep the test hooks out of release builds.
+- Format the Rust workspace with rustfmt and check it in CI.
+
 # 2.0.0-beta.9 — pure CSS design and UI performance
 
 - Replaced `colorjs.io` with zero-dependency TypeScript colorimetry, removing external runtime dependencies and reducing bundle overhead.
