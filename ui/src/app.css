@@ -135,7 +135,7 @@
   --glass-rim: rgb(255 255 255 / 0.26);
   --glass-shade: rgb(0 0 0 / 0.42);
   --card-tint: rgb(255 255 255 / 0.1);
-  --dense-tint: rgb(26 26 24 / 0.86);
+  --dense-tint: rgb(26 26 24 / 0.95);
   --sheet-tint: rgb(25 25 23 / 0.9);
   --scrim: rgb(0 0 0 / 0.55);
   --pool-yellow: rgb(255 240 0 / 0.16);
@@ -162,7 +162,7 @@
   --glass-rim: rgb(255 255 255 / 1);
   --glass-shade: rgb(17 17 17 / 0.1);
   --card-tint: rgb(255 255 255 / 0.6);
-  --dense-tint: rgb(255 255 255 / 0.92);
+  --dense-tint: rgb(255 255 255 / 0.96);
   --sheet-tint: rgb(255 255 255 / 0.94);
   --scrim: rgb(17 17 17 / 0.36);
   --pool-yellow: rgb(255 240 0 / 0.24);

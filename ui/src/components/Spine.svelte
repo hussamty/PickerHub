@@ -156,11 +156,15 @@
       color var(--dur-hover) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
   }
+  /* Both cells sit in row 1. The icon comes first in the markup and takes column 2, so without an
+     explicit row the label (column 1) would be auto-placed in the next row, one row below its icon. */
   .row .ico {
+    grid-row: 1;
     grid-column: 2;
     pointer-events: auto;
   }
   .row .label {
+    grid-row: 1;
     grid-column: 1;
     text-align: start;
     padding-inline: 14px 4px;

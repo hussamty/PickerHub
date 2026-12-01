@@ -40,9 +40,20 @@
       return "idle";
     };
     const pose = () => (current = mode(wanted, pressed));
+    // The position is written in the pointer event itself rather than on the next animation frame,
+    // so the hand is drawn in the same frame as the move instead of one frame behind the mouse.
     const paint = () => {
-      frame = 0;
       hand.style.transform = `translate3d(${x - HOTSPOT.x - MARGIN}px, ${y - HOTSPOT.y - MARGIN}px, 0)`;
+    };
+    // What is under a pointer that has not moved can change (a menu closes, a page changes).
+    const reread = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!visible) return;
+        wanted = read(document.elementFromPoint(x, y));
+        pose();
+      });
     };
     const hide = () => (visible = false);
     const use = (on: boolean) => {
@@ -66,12 +77,8 @@
         pose();
       }
       if (!root.classList.contains("hand-cursor")) use(true);
-      if (!visible) {
-        paint(); // appear under the pointer rather than glide in from where it left
-        visible = true;
-      } else if (!frame) {
-        frame = requestAnimationFrame(paint);
-      }
+      paint();
+      visible = true;
     };
     const over = (e: PointerEvent) => {
       if (!mouse(e)) return;
@@ -91,13 +98,14 @@
           { opacity: 0.9, transform: `translate3d(${e.clientX}px, ${e.clientY}px, 0) scale(0.3)` },
           { opacity: 0, transform: `translate3d(${e.clientX}px, ${e.clientY}px, 0) scale(1.5)` },
         ],
-        { duration: 420, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+        { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
       );
     };
     const up = (e: PointerEvent) => {
       pressed = false;
       wanted = read(e.target);
       pose();
+      reread();
     };
     const out = (e: MouseEvent) => {
       if (!e.relatedTarget) hide(); // left the window
@@ -117,6 +125,7 @@
     window.addEventListener("mouseout", out, options);
     window.addEventListener("dragover", hide, options); // the system draws the drag
     window.addEventListener("blur", blur);
+    window.addEventListener("keyup", reread, options);
     const media = () => !fine.matches || forced.matches ? use(false) : undefined;
     fine.addEventListener("change", media);
     forced.addEventListener("change", media);
@@ -132,6 +141,7 @@
       window.removeEventListener("mouseout", out, options);
       window.removeEventListener("dragover", hide, options);
       window.removeEventListener("blur", blur);
+      window.removeEventListener("keyup", reread, options);
       fine.removeEventListener("change", media);
       forced.removeEventListener("change", media);
       use(false);
@@ -225,7 +235,6 @@
     will-change: transform;
     contain: layout style size;
     opacity: 0;
-    transition: opacity 0.12s;
   }
   .hand[data-visible="true"] {
     opacity: 1;
@@ -240,7 +249,7 @@
   .outline {
     fill: none;
     stroke: #fff;
-    stroke-width: 2.4;
+    stroke-width: 2;
     stroke-linejoin: round;
   }
   .rim {
@@ -249,7 +258,6 @@
     stroke-width: 0.9;
     stroke-linejoin: round;
     opacity: 0;
-    transition: opacity 0.18s;
   }
   .body {
     fill: #111111;
@@ -265,28 +273,27 @@
   }
   .tip {
     fill: var(--color-brand);
-    transition: opacity 0.18s;
   }
+  /* Poses switch at once: a cross-fade would show two hands at the same moment. */
   .pose {
     opacity: 0;
-    transition: opacity 0.12s;
   }
   .reticle {
     fill: none;
     opacity: 0;
-    transition: opacity 0.15s;
   }
   /* Every pose turns and scales about the fingertip, so the point never moves. With a view-box
      reference, the origin is in drawing units: (0, 0) is the drawing's corner, not the margin's. */
   .figure {
     transform-box: view-box;
     transform-origin: 9.5px 1.5px;
-    transition: transform 0.22s var(--ease-spring);
+    transform: scale(0.92);
+    transition: transform 110ms var(--ease-out);
   }
 
   /* Idle: the pointing hand at rest, leaning back, with a thin yellow rim. */
   [data-mode="idle"] .figure {
-    transform: rotate(-14deg);
+    transform: rotate(-10deg) scale(0.92);
   }
   [data-mode="idle"] .rim {
     opacity: 0.85;
@@ -301,14 +308,14 @@
   }
   /* Something to click: upright, a little larger, the fingertip lit. */
   [data-mode="pointer"] .figure {
-    transform: scale(1.08);
+    transform: scale(0.98);
   }
   [data-mode="press"] .press {
     opacity: 1;
   }
   [data-mode="press"] .figure {
-    transform: scale(0.9);
-    transition-duration: 0.08s;
+    transform: scale(0.86);
+    transition-duration: 60ms;
   }
   [data-mode="grab"] .grab {
     opacity: 1;
@@ -317,11 +324,11 @@
     opacity: 1;
   }
   [data-mode="grabbing"] .figure {
-    transform: scale(0.94);
+    transform: scale(0.88);
   }
   /* Picking a pixel: the hand steps aside and a ring marks the point. */
   [data-mode="precision"] .figure {
-    transform: translate(5px, 6px) scale(0.62);
+    transform: translate(6px, 7px) scale(0.56);
   }
   [data-mode="precision"] .reticle {
     opacity: 1;
