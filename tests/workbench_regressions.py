@@ -72,8 +72,8 @@ SCRIPT = r"""
     await until(() => document.querySelector(".editor input.field")?.value==="Draft from test");
     check("Ctrl+Z and Ctrl+Y travel the active draft", true);
     document.querySelector("button[aria-label='New gradient']").click();
-    await until(() => document.querySelector(".sheet .option"));
-    [...document.querySelectorAll(".sheet .option")].find(b=>b.textContent.trim()==="Discard edit").click();
+    await until(() => document.querySelector("[role=menu] [role=menuitem]"));
+    [...document.querySelectorAll("[role=menu] [role=menuitem]")].find(b=>b.textContent.trim()==="Discard edit").click();
     await until(() => document.querySelector(".editor input.field")?.value!=="Draft from test");
     check("New gradient resets the stop inspector",stops().length===2 && stops()[0].getAttribute("aria-pressed")==="true");
 
@@ -91,12 +91,12 @@ SCRIPT = r"""
     const launcher=document.querySelector(".sheet input");
     launcher.value="settings";
     launcher.dispatchEvent(new Event("input",{bubbles:true}));
-    await until(()=>document.querySelector("#command-0")?.textContent.trim()==="Settings");
+    await until(()=>document.querySelector("#command-0 .label")?.textContent.trim()==="Settings");
     document.querySelector("#command-0").click();
     await until(()=>app.settingsOpen);
     app.settingsOpen=false;
     window.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true}));
-    await until(()=>document.querySelector("#command-0")?.textContent.trim()==="Settings");
+    await until(()=>document.querySelector("#command-0 .label")?.textContent.trim()==="Settings");
     check("Launcher restores recent action and shows shortcut reference",document.querySelector(".sheet summary")?.textContent.trim()==="Keyboard shortcuts");
     check("No content policy refusals", __pickerhub.violations().length===0);
     await report(JSON.stringify({results}));

@@ -10,10 +10,13 @@ export interface Toast {
   tone?: "error" | "info";
   args?: (string | number)[];
 }
+/** A menu row: Arabic source text, or a row with a muted hint (a file extension), a destructive
+ *  tone, or a label shown as it is (`raw`, for names people typed). */
+export type MenuItem = string | { label: string; hint?: string; danger?: boolean; raw?: boolean };
 export type Dialog =
   | { kind: "confirm"; title: string; body?: string; danger?: boolean; resolve: (v: boolean) => void }
   | { kind: "prompt"; title: string; value: string; placeholder?: string; resolve: (v: string | null) => void }
-  | { kind: "choose"; title: string; options: string[]; anchor?: DOMRect; resolve: (v: number | null) => void };
+  | { kind: "choose"; title: string; options: MenuItem[]; anchor?: DOMRect; resolve: (v: number | null) => void };
 
 let toastId = 0;
 
@@ -200,9 +203,10 @@ class App {
       const reply = await ipc.editChanges(ops, this.revision);
       if ("workspace" in reply) this.set(reply);
       else if (reply.base === this.revision && this.ws) {
-        const { color, history, favorite } = reply.changes;
+        const { color, history, favorite, settings } = reply.changes;
+        if (settings) Object.assign(this.ws, settings);
         if (color) this.ws.color = color;
-        if (history) this.ws.history = history;
+        if (history && history.join() !== this.ws.history.join()) this.ws.history = history;
         if (favorite) {
           const c = this.ws.palettes.find((p) => p.id === favorite.palette)?.colors.find((c) => c.id === favorite.id);
           if (c) c.favorite = favorite.value;
@@ -294,7 +298,7 @@ class App {
   prompt(title: string, value = "", placeholder?: string) {
     return new Promise<string | null>((resolve) => (this.dialog = { kind: "prompt", title, value, placeholder, resolve }));
   }
-  choose(title: string, options: string[], anchor?: DOMRect) {
+  choose(title: string, options: MenuItem[], anchor?: DOMRect) {
     return new Promise<number | null>((resolve) => (this.dialog = { kind: "choose", title, options, anchor, resolve }));
   }
 }

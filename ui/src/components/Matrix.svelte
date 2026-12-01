@@ -67,7 +67,7 @@
     text-align: center;
     border-radius: 8px;
     font-size: var(--text-label);
-    font-weight: 700;
+    font-weight: 600;
   }
   .chip {
     display: inline-block;

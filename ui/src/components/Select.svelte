@@ -1,63 +1,89 @@
 <script lang="ts">
   // A select button whose list drops in the window's own layer, as glass, following the theme.
+  // Closed, the arrow keys open it. Open, they move a highlight without choosing; Enter or a click
+  // chooses, Escape closes and keeps the current value. Focus stays on the button throughout and the
+  // highlighted option is announced through aria-activedescendant.
   import { t } from "../lib/i18n";
   import Icon from "./Icon.svelte";
 
   let { options, value, onchange, raw = false, label = "", width = 0 }: {
     options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; width?: number;
   } = $props();
+  const id = `select-${Math.random().toString(36).slice(2, 8)}`;
   let open = $state(false);
   let above = $state(false);
   let available = $state(300);
-  function toggle() {
+  let active = $state(0);
+  let root: HTMLElement;
+  let list = $state<HTMLElement>();
+  const text = (o: string) => (raw ? o : t(o));
+
+  function show() {
     const bounds = root.getBoundingClientRect();
     above = innerHeight - bounds.bottom < Math.min(300, options.length * 40 + 16) && bounds.top > innerHeight - bounds.bottom;
     available = Math.max(60, (above ? bounds.top : innerHeight - bounds.bottom) - 12);
-    open = !open;
+    active = Math.max(0, value);
+    open = true;
+    requestAnimationFrame(() => list?.querySelector(`#${id}-${active}`)?.scrollIntoView({ block: "nearest" }));
   }
-  let root: HTMLElement;
-  const text = (o: string) => (raw ? o : t(o));
-
+  function choose(i: number) {
+    open = false;
+    if (i !== value) onchange(i);
+  }
   function outside(e: PointerEvent) {
     if (open && !root.contains(e.target as Node)) open = false;
   }
+  function move(to: number) {
+    active = (to + options.length) % options.length;
+    list?.querySelector(`#${id}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }
   function key(e: KeyboardEvent) {
-    // Closed, the arrow keys open the list; open, they move the choice.
     if (!open) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        toggle();
+        show();
       }
       return;
     }
     if (e.key === "Escape") {
-      open = false;
-      e.stopPropagation();
-    }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const next = (value + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length;
-      onchange(next);
-    }
-    if (e.key === "Enter") open = false;
+      e.stopPropagation();
+      open = false;
+    } else if (e.key === "Tab") open = false;
+    else if (e.key === "ArrowDown") move(active + 1);
+    else if (e.key === "ArrowUp") move(active - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(options.length - 1);
+    else if (e.key === "Enter" || e.key === " ") choose(active);
+    else return;
+    if (e.key !== "Tab") e.preventDefault();
   }
 </script>
 
 <svelte:window onpointerdown={outside} />
 
 <div class="select" bind:this={root} style:min-width={width ? width + "px" : undefined}>
-  <button class="pill trigger" aria-haspopup="listbox" aria-expanded={open} aria-label={label ? t(label) : undefined} onclick={toggle} onkeydown={key}>
+  <button
+    class="pill trigger"
+    role="combobox"
+    aria-haspopup="listbox"
+    aria-expanded={open}
+    aria-controls={open ? id : undefined}
+    aria-activedescendant={open ? `${id}-${active}` : undefined}
+    aria-label={label ? `${t(label)}: ${text(options[value] ?? "")}` : text(options[value] ?? "")}
+    onclick={() => (open ? (open = false) : show())}
+    onkeydown={key}
+  >
     <span class="value">{text(options[value] ?? "")}</span>
-    <Icon name="chevron-left" size={14} class="chev {open ? 'up' : ''}" />
+    <Icon name="chevron-down" size={14} class="chev {open ? 'up' : ''}" />
   </button>
   {#if open}
-    <ul class="menu glass" class:above style:max-height="{available}px" role="listbox">
+    <ul class="menu glass glass-dense" class:above {id} bind:this={list} style:max-height="{available}px" role="listbox" aria-label={label ? t(label) : undefined}>
       {#each options as option, i}
-        <li>
-          <button role="option" aria-selected={i === value} class:on={i === value} onclick={() => { onchange(i); open = false; }}>
-            {text(option)}
-            {#if i === value}<Icon name="check" size={14} />{/if}
-          </button>
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <li id="{id}-{i}" role="option" aria-selected={i === value} class:on={i === value} class:active={i === active} onclick={() => choose(i)} onpointermove={() => (active = i)}>
+          <span>{text(option)}</span>
+          {#if i === value}<Icon name="check" size={14} />{/if}
         </li>
       {/each}
     </ul>
@@ -73,12 +99,15 @@
     width: 100%;
     justify-content: space-between;
   }
+  .value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .trigger :global(.chev) {
-    rotate: -90deg;
-    transition: rotate 0.2s var(--ease-liquid);
+    transition: rotate var(--dur-hover) var(--ease-out);
   }
   .trigger :global(.chev.up) {
-    rotate: 90deg;
+    rotate: 180deg;
   }
   .menu {
     position: absolute;
@@ -86,39 +115,47 @@
     top: calc(100% + 6px);
     inset-inline-start: 0;
     min-width: 100%;
+    box-sizing: border-box;
     margin: 0;
     padding: 6px;
     list-style: none;
     border-radius: 16px;
-    background: var(--dense-tint);
+    overflow: auto;
+    scrollbar-width: thin;
     transform-origin: top;
-    animation: menu-in 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: menu-in var(--dur-menu) var(--ease-out);
+  }
+  .menu.above {
+    top: auto;
+    bottom: calc(100% + 6px);
+    transform-origin: bottom;
   }
   @keyframes menu-in {
-    from { opacity: 0; transform: scale(0.96); }
+    from {
+      opacity: 0;
+      transform: translate3d(0, -4px, 0) scale(0.98);
+    }
   }
-  .menu.above { top:auto; bottom:calc(100% + 6px); }
-  .menu { overflow:auto; }
-  .menu button {
-    all: unset;
+  li {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    width: 100%;
+    min-height: 36px;
     box-sizing: border-box;
-    padding: 8px 12px;
+    padding: 6px 12px;
     border-radius: 10px;
     font-size: var(--text-control);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
+    --hand: pointer;
   }
-  .menu button:hover,
-  .menu button:focus-visible {
+  li.active {
     background: var(--tint-strong);
   }
-  .menu button.on {
+  li.on {
     color: var(--accent-text);
+    font-weight: 600;
   }
 </style>

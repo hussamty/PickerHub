@@ -9,7 +9,10 @@ pub fn schedule(app: tauri::AppHandle) {
     if shot.is_none() && script.is_none() {
         return;
     }
-    let wait = std::env::var("PICKERHUB_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(1200u64);
+    let wait = std::env::var("PICKERHUB_WAIT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1200u64);
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(2500));
         let window = app.get_webview_window("main").expect("main window");
@@ -21,17 +24,34 @@ pub fn schedule(app: tauri::AppHandle) {
         let handle = app.clone();
         window
             .with_webview(move |webview| {
-                webview.inner().snapshot(SnapshotRegion::Visible, SnapshotOptions::INCLUDE_SELECTION_HIGHLIGHTING, None::<&gio::Cancellable>, move |result| {
-                    let image = cairo::ImageSurface::try_from(result.expect("snapshot")).expect("image surface");
-                    image.write_to_png(&mut std::fs::File::create(&path).unwrap()).unwrap();
-                    handle.exit(0);
-                });
+                webview.inner().snapshot(
+                    SnapshotRegion::Visible,
+                    SnapshotOptions::INCLUDE_SELECTION_HIGHLIGHTING,
+                    None::<&gio::Cancellable>,
+                    move |result| {
+                        let image = cairo::ImageSurface::try_from(result.expect("snapshot"))
+                            .expect("image surface");
+                        image
+                            .write_to_png(&mut std::fs::File::create(&path).unwrap())
+                            .unwrap();
+                        handle.exit(0);
+                    },
+                );
             })
             .unwrap();
     });
 }
 #[cfg(not(all(feature = "qa", target_os = "linux")))]
 pub fn schedule(_app: tauri::AppHandle) {}
+
+/// QA builds tell the interface to load its test hooks (ui/src/qa.ts) before any page script runs.
+/// Release builds never register it, so their interface neither loads nor exposes the hooks.
+#[cfg(feature = "qa")]
+pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("pickerhub-qa")
+        .js_init_script(String::from("window.__PICKERHUB_QA__ = true;"))
+        .build()
+}
 
 /// QA builds print what a scripted page measured and quit; other builds refuse.
 #[tauri::command]

@@ -1,13 +1,20 @@
 <script lang="ts">
-  // A segmented choice: every option visible, the chosen one in brand yellow.
+  // A segmented choice: every option visible, the chosen one filled in brand yellow.
+  // A radio group is one tab stop; the arrow keys move the choice in reading order.
   import { t } from "../lib/i18n";
-  let { options, value, onchange, raw = false }: { options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean } = $props();
+  let {
+    options,
+    value,
+    onchange,
+    raw = false,
+    label = "",
+    disabled = false,
+  }: { options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; disabled?: boolean } = $props();
   let group: HTMLElement;
-  // A radio group is one tab stop; the arrow keys move the choice, in reading order.
   function key(e: KeyboardEvent) {
     const rtl = getComputedStyle(group).direction === "rtl";
     const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key];
-    let next = step === undefined ? (e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : -1) : (value + step + options.length) % options.length;
+    const next = step === undefined ? (e.key === "Home" ? 0 : e.key === "End" ? options.length - 1 : -1) : (value + step + options.length) % options.length;
     if (next < 0) return;
     e.preventDefault();
     onchange(next);
@@ -15,40 +22,52 @@
   }
 </script>
 
-<div class="choice" role="radiogroup" bind:this={group}>
+<div class="choice" class:disabled role="radiogroup" aria-label={label ? t(label) : undefined} aria-disabled={disabled || undefined} bind:this={group}>
   {#each options as option, i}
-    <button role="radio" aria-checked={i === value} tabindex={i === value ? 0 : -1} class:on={i === value} onclick={() => onchange(i)} onkeydown={key}>{raw ? option : t(option)}</button>
+    <button role="radio" aria-checked={i === value} tabindex={i === (value >= 0 && value < options.length ? value : 0) ? 0 : -1} class:on={i === value} {disabled} onclick={() => onchange(i)} onkeydown={key}>{raw ? option : t(option)}</button>
   {/each}
 </div>
 
 <style>
   .choice {
-    display: inline-flex; flex-wrap: wrap;
+    display: inline-flex;
+    flex-wrap: wrap;
     padding: 3px;
     gap: 2px;
     border-radius: 999px;
     background: var(--tint);
     border: 1px solid var(--line);
   }
+  .choice.disabled {
+    opacity: 0.5;
+  }
   button {
     all: unset;
-    padding: 6px 14px;
+    min-height: 32px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
     border-radius: 999px;
     font-size: var(--text-control);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
-    transition: background 0.18s, color 0.18s;
+    --focus-offset: 1px;
+    transition:
+      background-color var(--dur-hover) var(--ease-out),
+      color var(--dur-hover) var(--ease-out);
   }
-  button:hover {
-    background: var(--tint-strong);
+  button:hover:not(:disabled) {
+    background-color: var(--tint-strong);
   }
-  button.on {
-    background: var(--color-brand);
-    color: #111;
+  button.on,
+  button.on:hover {
+    background-color: var(--color-brand);
+    color: var(--color-brand-ink);
+    font-weight: 600;
   }
-  button:focus-visible {
-    outline: 2px solid var(--color-brand);
-    outline-offset: 1px;
+  button:disabled {
+    cursor: default;
   }
 </style>

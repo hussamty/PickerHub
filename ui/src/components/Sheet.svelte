@@ -9,11 +9,9 @@
     title,
     onclose,
     width = 460,
-    anchor,
     children,
-  }: { title: string; onclose: () => void; width?: number; anchor?: DOMRect; children: Snippet } = $props();
+  }: { title: string; onclose: () => void; width?: number; children: Snippet } = $props();
   let panel: HTMLElement;
-  let height = $state(0);
   const id = `sheet-${Math.random().toString(36).slice(2, 8)}`;
   // The first control takes focus; on close, focus goes back to what opened the sheet.
   $effect(() => {
@@ -42,10 +40,6 @@
   aria-labelledby={id}
   tabindex="-1"
   bind:this={panel}
-  bind:clientHeight={height}
-  class:anchored={!!anchor}
-  style:left={anchor ? Math.max(8, Math.min(innerWidth - Math.min(width, innerWidth - 48) - 8, anchor.left))+"px" : undefined}
-  style:top={anchor ? Math.max(8, anchor.bottom + height + 8 < innerHeight ? anchor.bottom + 4 : anchor.top - height - 4)+"px" : undefined}
   style:width="min({width}px, calc(100vw - 48px))"
   onkeydown={keys}
 >
@@ -62,7 +56,7 @@
     inset: 0;
     z-index: var(--z-scrim);
     background: var(--scrim);
-    animation: scrim-in 0.14s ease-out;
+    animation: scrim-in var(--dur-menu) var(--ease-out);
   }
   .sheet {
     position: fixed;
@@ -75,15 +69,14 @@
     flex-direction: column;
     background: var(--glass-sheen), var(--canvas);
     outline: none;
-    animation: sheet-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: sheet-in var(--dur-enter) var(--ease-out);
   }
   @keyframes scrim-in {
     from { opacity: 0; }
   }
   @keyframes sheet-in {
-    from { opacity: 0; transform: scale(0.96); }
+    from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.98); }
   }
-  .sheet.anchored { margin:0; right:auto; bottom:auto; }
   .head {
     display: flex;
     align-items: center;
@@ -94,7 +87,7 @@
   h2 {
     margin: 0;
     font-size: var(--text-heading);
-    font-weight: 700;
+    font-weight: 600;
   }
   .body {
     padding: 8px 20px 20px;

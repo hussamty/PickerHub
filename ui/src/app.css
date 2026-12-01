@@ -27,7 +27,9 @@
 
 @custom-variant light (&:where([data-theme=light], [data-theme=light] *));
 
-/* ---------- Brand and type scale ---------- */
+/* ---------- Primitives ----------
+   The brand (TrineHub black, yellow, white) and the scales everything else is built from. Nothing
+   below the semantic layer names a hex value directly. */
 @theme {
   --font-sans: "Plus Jakarta Sans", "Noto Kufi Arabic", system-ui, sans-serif;
   --font-arabic: "Noto Kufi Arabic", "Plus Jakarta Sans", sans-serif;
@@ -36,8 +38,9 @@
   --color-brand: #fff000;
   --color-brand-ink: #111111;
 
-  --text-caption: 11px;
-  --text-label: 12.5px;
+  /* One scale for both scripts; Arabic steps the small sizes up below, since Kufi reads smaller. */
+  --text-caption: 12px;
+  --text-label: 13px;
   --text-control: 13px;
   --text-body: 14px;
   --text-lead: 15px;
@@ -50,8 +53,45 @@
   --radius-card: 16px;
   --radius-control: 12px;
 
-  --ease-liquid: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* One curve for everything that responds, and a few durations. The spring is kept for the two
+     brand gestures that settle into place: the navigation marker and a released liquid button. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-liquid: var(--ease-out);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+:root {
+  --dur-press: 120ms;
+  --dur-hover: 160ms;
+  --dur-menu: 180ms;
+  --dur-enter: 260ms;
+  --dur-sheet: 320ms;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --control-height: 40px;
+  --control-height-small: 32px;
+  --row-height: 44px;
+}
+:root:lang(ar),
+[lang="ar"] {
+  --text-caption: 13px;
+  --text-label: 13.5px;
+  --text-control: 14px;
+  --text-body: 15px;
+}
+/* Larger text (Settings) wins over both scripts' scales: same specificity as the Arabic rule, later. */
+:root.comfortable {
+  --text-caption: 13.5px;
+  --text-label: 15px;
+  --text-control: 15px;
+  --text-body: 16px;
 }
 
 /* ---------- Glass system ----------
@@ -64,7 +104,7 @@
   --glass-sheen: linear-gradient(160deg, rgb(255 255 255 / var(--sheen)) 0%, transparent 42%);
   --glass-blur: blur(18px) saturate(150%);
   --glass-shadow: 0 10px 30px var(--glass-shade);
-  --glass-shadow-small: 0 6px 18px var(--glass-shade);
+  --glass-shadow-small: 0 4px 14px var(--glass-shade);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.12);
   --z-spine: 20;
   --z-menu: 30;
@@ -74,53 +114,60 @@
   --z-cursor: 99999;
 }
 
-/* Dark is the default room; light overrides every role. */
+/* ---------- Semantic colors ----------
+   Dark is the home room; light inverts black and white and keeps yellow, which never appears as
+   text or a thin mark on a light ground (accent-text and focus turn black there). */
 :root {
   --canvas: #111111;
   --raised: #1c1c1a;
   --ink: #ffffff;
-  --muted: #adada5;
-  --line: rgb(255 255 255 / 0.14);
-  --tint: rgb(255 255 255 / 0.08);
-  --tint-strong: rgb(255 255 255 / 0.15);
+  --muted: #b1b1a9;
+  --line: rgb(255 255 255 / 0.13);
+  --tint: rgb(255 255 255 / 0.07);
+  --tint-strong: rgb(255 255 255 / 0.14);
   --accent-hover: #fff566;
   --accent-text: #fff000;
+  --accent-stroke: #fff000;
+  --focus: #fff000;
   --danger: #ff9e94;
-  --keycap: rgb(17 17 17 / 0.14);
-  --glass-tint: rgb(255 255 255 / 0.07);
-  --glass-rim: rgb(255 255 255 / 0.34);
-  --glass-shade: rgb(0 0 0 / 0.45);
-  --card-tint: rgb(255 255 255 / 0.11);
-  --dense-tint: rgb(26 26 24 / 0.82);
-  --sheet-tint: rgb(25 25 23 / 0.78);
+  --keycap: rgb(255 255 255 / 0.1);
+  --glass-tint: rgb(255 255 255 / 0.06);
+  --glass-rim: rgb(255 255 255 / 0.26);
+  --glass-shade: rgb(0 0 0 / 0.42);
+  --card-tint: rgb(255 255 255 / 0.1);
+  --dense-tint: rgb(26 26 24 / 0.86);
+  --sheet-tint: rgb(25 25 23 / 0.9);
   --scrim: rgb(0 0 0 / 0.55);
-  --pool-yellow: rgb(255 240 0 / 0.24);
-  --pool-neutral: rgb(255 255 255 / 0.12);
-  --pool-core: rgb(255 240 0 / 0.09);
-  --sheen: 0.07;
+  --pool-yellow: rgb(255 240 0 / 0.16);
+  --pool-neutral: rgb(255 255 255 / 0.09);
+  --pool-core: rgb(255 240 0 / 0.06);
+  --sheen: 0.06;
   color-scheme: dark;
 }
 [data-theme="light"] {
   --canvas: #f4f3ee;
   --raised: #ffffff;
   --ink: #111111;
-  --muted: #5a5a54;
-  --line: rgb(17 17 17 / 0.13);
-  --tint: rgb(17 17 17 / 0.06);
-  --tint-strong: rgb(17 17 17 / 0.12);
+  --muted: #55554f;
+  --line: rgb(17 17 17 / 0.12);
+  --tint: rgb(17 17 17 / 0.05);
+  --tint-strong: rgb(17 17 17 / 0.1);
   --accent-hover: #f5e600;
   --accent-text: #111111;
+  --accent-stroke: #111111;
+  --focus: #111111;
   --danger: #a42635;
-  --glass-tint: rgb(255 255 255 / 0.58);
+  --keycap: rgb(17 17 17 / 0.08);
+  --glass-tint: rgb(255 255 255 / 0.62);
   --glass-rim: rgb(255 255 255 / 1);
-  --glass-shade: rgb(17 17 17 / 0.14);
-  --card-tint: rgb(255 255 255 / 0.55);
-  --dense-tint: rgb(255 255 255 / 0.9);
-  --sheet-tint: rgb(255 255 255 / 0.88);
-  --scrim: rgb(17 17 17 / 0.42);
-  --pool-yellow: rgb(255 240 0 / 0.42);
-  --pool-neutral: rgb(17 17 17 / 0.1);
-  --pool-core: rgb(255 240 0 / 0.22);
+  --glass-shade: rgb(17 17 17 / 0.1);
+  --card-tint: rgb(255 255 255 / 0.6);
+  --dense-tint: rgb(255 255 255 / 0.92);
+  --sheet-tint: rgb(255 255 255 / 0.94);
+  --scrim: rgb(17 17 17 / 0.36);
+  --pool-yellow: rgb(255 240 0 / 0.24);
+  --pool-neutral: rgb(17 17 17 / 0.07);
+  --pool-core: rgb(255 240 0 / 0.1);
   --sheen: 0.5;
   color-scheme: light;
 }
@@ -128,52 +175,69 @@
 /* ---------- Base ----------
    In the base layer, so the utilities below (pill-accent and the rest) always win over it. */
 @layer base {
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
+  html,
+  body,
+  #app {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.5;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  :lang(ar) body,
+  [lang="ar"] {
+    font-family: var(--font-arabic);
+    line-height: 1.7;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+    user-select: text;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand) 55%, transparent);
+  }
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: var(--keycap);
+    border: 1px solid var(--line);
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
 }
-body {
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  line-height: 1.5;
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
-}
-:lang(ar) body,
-[lang="ar"] {
-  font-family: var(--font-arabic);
-  line-height: 1.7;
-}
-button {
-  font: inherit;
-  color: inherit;
-}
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-  user-select: text;
-}
+
+/* ---------- Focus ----------
+   One ring for every keyboard target, drawn outside the control. Components reset with `all: unset`,
+   which would erase it, so the ring is important; a component moves it with --focus-offset.
+   On a color (swatches, harmony strips, the deck) the ring is the eyedropper's loupe: yellow, with a
+   band of the room inside it, so it reads on any color including yellow. */
 :focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
+  outline: 2px solid var(--focus) !important;
+  outline-offset: var(--focus-offset, 2px) !important;
 }
-[data-theme="light"] :focus-visible {
-  outline-color: #111111;
-}
-::selection {
-  background: color-mix(in srgb, var(--color-brand) 55%, transparent);
+.on-swatch:focus-visible {
+  --focus-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--canvas);
 }
 
-}
-
-/* The room behind the glass: pure GPU-accelerated CSS radial ambient lighting pools in oklab. */
+/* The room behind the glass: soft pools of light, kept dim enough that colors on top read true. */
 .room {
   isolation: isolate;
   background:
@@ -200,8 +264,8 @@ select {
 
 /* ---------- Glass ----------
    Panes are frosted: tint, sheen and a lit rim. A live blur is kept for surfaces that open over
-   moving content (the spine and sheets); on large panes it costs a GPU pass per frame for a change
-   the soft room behind them barely shows (measured, docs/tauri-migration-plan.md 6.2). */
+   moving content (the spine and sheets); on large panes it costs a filter pass per frame for a change
+   the soft room behind them barely shows (docs/tauri-migration-plan.md 6.2). */
 @utility glass {
   position: relative;
   background: var(--glass-sheen), var(--glass-tint);
@@ -214,7 +278,7 @@ select {
   -webkit-backdrop-filter: var(--glass-blur);
 }
 @utility glass-dense {
-  background: var(--dense-tint);
+  background: var(--glass-sheen), var(--dense-tint);
 }
 /* Full glass: a live blur behind the large panes only. Small glass (labels, toasts, the title bar's
    dense strip) gains nothing visible from it and would add a filter pass each. */
@@ -229,27 +293,28 @@ select {
   -webkit-backdrop-filter: none;
 }
 
-/* ---------- Controls ---------- */
+/* ---------- Controls ----------
+   Interactive controls are pills (40 px, the touch-safe size), panes 22 px, inputs 14 px. */
 @utility pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: var(--control-height);
   padding-inline: 16px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--tint);
   font-size: var(--text-control);
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background 0.18s var(--ease-liquid),
-    transform 0.18s var(--ease-liquid),
-    border-color 0.18s;
+    background-color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
   &:hover {
-    background: var(--tint-strong);
+    background-color: var(--tint-strong);
   }
   &:active {
     transform: scale(0.97);
@@ -264,26 +329,34 @@ select {
   background: var(--color-brand);
   color: var(--color-brand-ink);
   border-color: transparent;
+  font-weight: 600;
   box-shadow: var(--glass-shadow-small); /* the yellow fill is the emphasis; no colored glow */
   &:hover {
-    background: var(--accent-hover);
+    background-color: var(--accent-hover);
+  }
+}
+@utility pill-quiet {
+  background: transparent;
+  border-color: transparent;
+  &:hover {
+    background-color: var(--tint);
   }
 }
 @utility round {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--control-height);
+  height: var(--control-height);
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--tint);
   cursor: pointer;
   transition:
-    background 0.18s,
-    transform 0.18s var(--ease-liquid);
+    background-color var(--dur-hover) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
   &:hover {
-    background: var(--tint-strong);
+    background-color: var(--tint-strong);
   }
   &:active {
     transform: scale(0.94);
@@ -291,6 +364,7 @@ select {
   &:disabled {
     opacity: 0.4;
     cursor: default;
+    transform: none;
   }
 }
 @utility field {
@@ -302,14 +376,17 @@ select {
   background: var(--tint);
   outline: none;
   transition:
-    border-color 0.18s,
-    background 0.18s;
+    border-color var(--dur-hover) var(--ease-out),
+    background-color var(--dur-hover) var(--ease-out);
   &:hover {
     border-color: var(--glass-rim);
   }
   &:focus {
-    border-color: var(--color-brand);
-    background: transparent;
+    border-color: var(--accent-stroke);
+    background-color: transparent;
+  }
+  &:focus-visible {
+    --focus-offset: 1px;
   }
   &::placeholder {
     color: var(--muted);
@@ -320,14 +397,35 @@ select {
   direction: ltr;
   unicode-bidi: isolate;
   letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
 }
 @utility muted {
+  color: var(--muted);
+}
+/* A group label inside a pane: the name of the controls beneath it. */
+@utility eyebrow {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: 500;
   color: var(--muted);
 }
 
 /* An empty dir="auto" field resolves to left-to-right; keep a right-to-left placeholder in place. */
 input[dir="auto"]:placeholder-shown {
   direction: inherit;
+}
+
+/* A page arrives with a short rise when the tool changes: the content, not the chrome, moves. */
+/* No fill mode: once it ends the animation no longer applies a transform, so the page never stays a
+   containing block for the fixed-position sheets rendered inside it. */
+.page-enter {
+  animation: page-in var(--dur-enter) var(--ease-out);
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
 }
 
 /* ---------- Hand cursor (components/HandCursor.svelte) ----------
@@ -367,7 +465,8 @@ html.hand-cursor :where(textarea, [contenteditable]:not([contenteditable="false"
   }
 }
 
-/* Reduced motion: transitions become instant, and components check the setting before animating. */
+/* Reduced motion, from Settings or the system: travel becomes instant, the state changes remain.
+   Components also read app.motion before running scripted animation. */
 .reduce-motion *,
 .reduce-motion *::before,
 .reduce-motion *::after {
@@ -400,12 +499,8 @@ html.surface body::after {
   display: none;
 }
 
-:root { --accent-stroke: #fff000; }
-[data-theme="light"] { --accent-stroke: #111111; }
-html :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--accent-stroke) !important; outline-offset: -2px; }
-html.comfortable { --text-body: 16px; --text-caption: 13px; --text-label: 15px; --text-control: 15px; }
-
-/* Pure-CSS unified range sliders across all pages (replaces unstyled native browser sliders). */
+/* ---------- Range sliders ----------
+   One look for every slider but the picker's hue rail, which paints its own spectrum. */
 input[type="range"]:not(.hue) {
   -webkit-appearance: none;
   appearance: none;
@@ -426,19 +521,20 @@ input[type="range"]:not(.hue)::-webkit-slider-thumb {
   border: 2px solid var(--canvas);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
   cursor: pointer;
-  transition: transform 0.14s var(--ease-liquid);
+  transition: transform var(--dur-press) var(--ease-out);
 }
 input[type="range"]:not(.hue):hover::-webkit-slider-thumb {
   transform: scale(1.1);
 }
+input[type="range"]:focus-visible {
+  --focus-offset: 4px;
+}
 
-/* Pure-CSS number inputs without clunky native browser spinners. */
+/* Number fields without the browser's spinners; the arrow keys still step them. */
 input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
-  color-scheme: dark;
 }
-[data-theme="light"] input[type="number"] { color-scheme: light; }
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
   -webkit-appearance: none;

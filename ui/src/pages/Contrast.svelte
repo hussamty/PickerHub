@@ -147,7 +147,7 @@
     border-radius: 24px;
     padding: 32px 28px;
     border: 1px solid var(--line);
-    transition: background 0.25s, color 0.25s;
+    transition: background-color var(--dur-enter) var(--ease-out), color var(--dur-enter) var(--ease-out);
   }
   .preview h2 {
     margin: 0 0 10px;
@@ -209,7 +209,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--accent-text);
     align-self: flex-start;
   }

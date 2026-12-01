@@ -19,7 +19,11 @@ pub struct AppError {
 }
 impl AppError {
     pub fn new(code: &str, message: &str) -> Self {
-        Self { code: code.into(), message: message.into(), detail: None }
+        Self {
+            code: code.into(),
+            message: message.into(),
+            detail: None,
+        }
     }
     pub fn with_detail(mut self, e: impl std::fmt::Display) -> Self {
         self.detail = Some(e.to_string());
@@ -229,6 +233,38 @@ impl AppState {
             fields.unwrap_or_else(|| serde_json::json!({"color":w.color,"history":w.history}));
         Ok(self.edit_reply(&w, base, before_revision, Some(changes)))
     }
+    /// Settings change one field each (and the history, when the limit trims it). A client at
+    /// `base` gets back only those fields, so a theme switch never ships every palette back; a
+    /// stale client gets the full snapshot as for any other edit.
+    pub fn edit_settings(&self, ops: Vec<crate::edit::Op>, base: u64) -> Result<Value, AppError> {
+        use crate::edit::{Op, apply};
+        let keys: Vec<String> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Setting { key, .. } => Some(key.clone()),
+                _ => None,
+            })
+            .collect();
+        if keys.len() != ops.len() {
+            return Err(StoreError::invalid_library().into());
+        }
+        self.change(
+            false,
+            |w| ops.into_iter().try_for_each(|op| apply(w, op)),
+            |w, before| {
+                let fields = serde_json::to_value(w).unwrap_or_default();
+                let settings: serde_json::Map<String, Value> = keys
+                    .into_iter()
+                    .map(|key| {
+                        let value = fields.get(&key).cloned().unwrap_or(Value::Null);
+                        (key, value)
+                    })
+                    .collect();
+                let changes = serde_json::json!({ "settings": settings, "history": w.history });
+                self.edit_reply(w, base, before, Some(changes))
+            },
+        )
+    }
     pub fn edit_reply(
         &self,
         w: &Workspace,
@@ -372,6 +408,47 @@ mod persistence_tests {
             state.travel(false).unwrap().workspace.color,
             initial.workspace.color
         );
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn settings_reply_with_only_the_changed_fields() {
+        use crate::edit::Op;
+        let dir = std::env::temp_dir().join(pickerhub_store::model::new_id());
+        let state = AppState::open(dir.clone(), false).unwrap();
+        let base = state.snapshot().revision;
+        let setting = |key: &str, value: Value| Op::Setting {
+            key: key.into(),
+            value,
+        };
+        let reply = state
+            .edit_settings(
+                vec![
+                    setting("theme", "light".into()),
+                    setting("fullGlass", true.into()),
+                ],
+                base,
+            )
+            .unwrap();
+        assert_eq!(reply["base"], base);
+        assert_eq!(reply["changes"]["settings"]["theme"], "light");
+        assert_eq!(reply["changes"]["settings"]["fullGlass"], true);
+        assert!(reply.get("workspace").is_none());
+        assert!(!reply["canUndo"].as_bool().unwrap());
+        // A client that missed an edit gets the whole library instead.
+        let stale = state
+            .edit_settings(vec![setting("theme", "dark".into())], base)
+            .unwrap();
+        assert_eq!(stale["workspace"]["theme"], "dark");
+        // Anything but settings, or an unknown setting, is refused without a change.
+        assert!(state.edit_settings(vec![Op::ClearHistory], base).is_err());
+        assert!(
+            state
+                .edit_settings(vec![setting("version", 9.into())], base)
+                .is_err()
+        );
+        assert_eq!(state.snapshot().workspace.theme, "dark");
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

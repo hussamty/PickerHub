@@ -305,7 +305,7 @@
     box-shadow: var(--glass-shadow-small);
     cursor: pointer;
     will-change: transform, opacity;
-    transition: box-shadow 0.2s, border-color 0.2s;
+    transition: box-shadow var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
   }
   .label.hot {
     border-color: var(--color-brand);

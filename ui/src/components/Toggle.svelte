@@ -42,7 +42,7 @@
     border-radius: 999px;
     background: var(--tint-strong);
     border: 1px solid var(--line);
-    transition: background 0.2s;
+    transition: background-color var(--dur-hover) var(--ease-out);
   }
   .thumb {
     position: absolute;
@@ -52,20 +52,20 @@
     height: 18px;
     border-radius: 999px;
     background: var(--ink);
-    transition: transform 0.2s var(--ease-spring), background 0.2s;
+    transition: transform var(--dur-menu) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
   }
   input:checked + .track {
     background: var(--color-brand);
   }
   input:checked + .track .thumb {
     transform: translateX(18px);
-    background: #111;
+    background: var(--color-brand-ink);
   }
   :global([dir="rtl"]) input:checked + .track .thumb {
     transform: translateX(-18px);
   }
   input:focus-visible + .track {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 </style>

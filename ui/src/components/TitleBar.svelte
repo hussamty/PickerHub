@@ -39,7 +39,7 @@
       <span>{t(modeLabel)}</span>
     </button>
   {/if}
-  {#if app.ws}<span class="save-state muted" aria-live="polite" title={t("حالة المكتبة")}>
+  {#if app.ws}<span class="save-state" class:failed={app.saveFailure} aria-live="polite" title={t("حالة المكتبة")}>
     {app.saveFailure ? t("تعذّر حفظ المكتبة") : app.saving ? t("جارٍ الحفظ…") : t("محفوظ محلياً")}
   </span>{/if}
   <div class="grow" data-tauri-drag-region></div>
@@ -96,14 +96,26 @@
   .mode.sharing :global(svg) {
     color: var(--accent-text);
   }
-  kbd {
-    font-size: 11px;
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: rgb(17 17 17 / 0.14);
+  /* On the yellow button the keycap is a shade of its ink, not the theme's keycap. */
+  .pick kbd {
+    background: rgb(17 17 17 / 0.12);
+    border-color: rgb(17 17 17 / 0.16);
+    color: var(--color-brand-ink);
   }
-  .save-state {font-size:var(--text-caption);}
-  @media(max-width:760px){.save-state{display:none}}
+  .save-state {
+    font-size: var(--text-caption);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .save-state.failed {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  @media (max-width: 760px) {
+    .save-state {
+      display: none;
+    }
+  }
   .grow {
     flex: 1;
     align-self: stretch;
@@ -118,14 +130,15 @@
     all: unset;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
     cursor: pointer;
     color: var(--ink);
+    transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
   }
   .win:hover {
-    background: var(--tint-strong);
+    background-color: var(--tint-strong);
   }
   .win.close:hover {
     background: #c42b1c;

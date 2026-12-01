@@ -228,21 +228,46 @@
   ondragleave={() => (over = false)}
   ondrop={drop}
 >
-  <p class="muted">{t("اسحب صورة هنا أو الصقها باستخدام ")}<span class="code">Ctrl+V</span> · PNG / JPG / WEBP · 32 MB</p>
-  <div class="row">
-    <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t(result ? "تغيير الصورة" : "اختيار صورة")}</button>
-    <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
-    {#if !result}<button class="pill" onclick={example}>{t("تجربة صورة نموذجية")}</button>{/if}
-    <label class="pill compare-btn"><Icon name="palette" size={16} />{t("مقارنة صور")} <input class="compare-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange={e=>compare(e.currentTarget.files)}/></label>
-    <label class="count-ctrl">{t("عدد الألوان")} <input type="range" min="3" max="16" bind:value={images.count} onchange={recluster}/> <span class="code">{images.count}</span></label>
-    {#if images.busy}<button class="pill" onclick={() => { images.generation++; images.busy = false; ipc.cancelImage().catch(e=>app.fail(e)); }}>{t("إلغاء")}</button><span class="muted">{t("جارٍ تحليل الصورة…")}</span>{/if}
+  {#if !result}
+    <div class="target">
+      <span class="well" aria-hidden="true"><Icon name="photo" size={26} /></span>
+      <h2>{t("أفلت صورة لاستخراج ألوانها")}</h2>
+      <p class="muted">{t("اسحب صورة هنا أو الصقها باستخدام ")}<kbd>Ctrl+V</kbd></p>
+      <div class="row center">
+        <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t("اختيار صورة")}</button>
+        <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
+        <button class="pill pill-quiet" disabled={images.busy} onclick={example}>{t("تجربة صورة نموذجية")}</button>
+      </div>
+      <p class="muted small"><span class="code">PNG · JPG · WEBP · 32 MB</span> · {t("الصورة تبقى على جهازك. تُستخرج الألوان محلياً.")}</p>
+    </div>
+  {:else}
+    <div class="row">
+      <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t("تغيير الصورة")}</button>
+      <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
+    </div>
+  {/if}
+  <div class="row options">
+    <label class="pill pill-quiet compare-btn"><Icon name="palette" size={16} />{t("مقارنة صور")} <input class="compare-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange={(e) => compare(e.currentTarget.files)} /></label>
+    <label class="count-ctrl"><span class="muted">{t("عدد الألوان")}</span> <input type="range" min="3" max="16" bind:value={images.count} onchange={recluster} /> <span class="code">{images.count}</span></label>
+    {#if images.busy}
+      <span class="busy" role="status">{t("جارٍ تحليل الصورة…")}</span>
+      <button class="pill" onclick={() => { images.generation++; images.busy = false; ipc.cancelImage().catch((e) => app.fail(e)); }}>{t("إلغاء")}</button>
+    {/if}
   </div>
-  <p class="muted small">{t("الصورة تبقى على جهازك. تُستخرج الألوان محلياً.")}</p>
 </section>
 
-{#each images.comparisons as comparison}
-<div class="row"><strong>{comparison.name}</strong>{#each comparison.colors as hex}<button class="chip" style:background={hex} title={hex} aria-label={hex} onclick={()=>app.copy(hex)}></button>{/each}</div>
-{/each}
+{#if images.comparisons.length}
+  <section class="glass comparisons" aria-label={t("مقارنة صور")}>
+    {#each images.comparisons as comparison}
+      <div class="compare-row">
+        <strong dir="auto">{comparison.name}</strong>
+        <div class="chips" dir="ltr">
+          {#each comparison.colors as hex}<button class="chip swatch-button" style:background={hex} title={hex} aria-label="{t('نسخ اللون')} {hex}" onclick={() => app.copy(hex)}></button>{/each}
+        </div>
+      </div>
+    {/each}
+  </section>
+{/if}
 {#if result}
   <section class="glass result">
     <header class="head">
@@ -291,18 +316,91 @@
   .compare-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   .compare-btn:has(input:focus-visible) { outline: 2px solid var(--accent-stroke); outline-offset: -2px; }
   .count-ctrl { display: inline-flex; align-items: center; gap: 8px; }
+  .target {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 36px 16px 24px;
+    border: 1.5px dashed var(--line);
+    border-radius: 18px;
+    transition: border-color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
+  }
+  .over .target {
+    border-color: var(--accent-stroke);
+    background: var(--tint);
+  }
+  .well {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 18px;
+    background: var(--tint-strong);
+    margin-bottom: 4px;
+  }
+  .target h2 {
+    margin: 0;
+    font-size: var(--text-title);
+    font-weight: 600;
+  }
+  .center {
+    justify-content: center;
+    margin-top: 8px;
+  }
+  .options {
+    gap: 12px 16px;
+  }
+  .busy {
+    color: var(--muted);
+    font-size: var(--text-label);
+  }
+  .comparisons {
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .compare-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .compare-row strong {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chips {
+    display: flex;
+    gap: 4px;
+  }
+  .swatch-button {
+    all: unset;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--line);
+    cursor: pointer;
+  }
   .drop {
     padding: 20px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    transition: border-color 0.2s, background 0.2s;
+    transition: border-color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
   }
-  .drop.compact { padding: 8px 14px; }
-  .drop.compact > p { display: none; }
-  .drop.over {
-    border-color: var(--color-brand);
-    border-style: dashed;
+  .drop.compact {
+    padding: 12px 16px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drop.compact.over {
+    border-color: var(--accent-stroke);
   }
   .drop p {
     margin: 0;

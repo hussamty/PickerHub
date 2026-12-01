@@ -224,8 +224,8 @@
           <button class="round" disabled={d.flags.dismissed} onclick={dismiss} title={t(d.flags.dismissed ? "استُبعدت" : "لا تعجبني هذه الباقة")} aria-label={t(d.flags.dismissed ? "استُبعدت" : "لا تعجبني هذه الباقة")}><Icon name="x" size={16} /></button>
         </div>
         <div class="row">
-          <Select options={["داكن", "فاتح"]} value={dark ? 0 : 1} onchange={(i) => (dark = i === 0)} width={104} />
-          <Select options={FORMATS} raw value={format} onchange={(i) => (format = i)} width={104} />
+          <Select options={["داكن", "فاتح"]} value={dark ? 0 : 1} onchange={(i) => (dark = i === 0)} label="المظهر" width={104} />
+          <Select options={FORMATS} raw value={format} onchange={(i) => (format = i)} label="صيغة الرمز" width={104} />
           <button class="pill" onclick={() => load("adjust", "lighter")}>{t("أفتح")}</button>
           <button class="pill" onclick={() => load("adjust", "darker")}>{t("أغمق")}</button>
           <button class="pill" onclick={() => load("adjust", "muted")}>{t("أهدأ")}</button>
@@ -274,7 +274,7 @@
       <div class="lock">
         <span class="dot" style:background={locked ?? "transparent"}></span>
         <span class="label">{t(ROLE_LABELS[role])}</span>
-        <span class="code muted">{locked ?? "—"}</span>
+        {#if locked}<span class="code muted">{locked}</span>{:else}<span class="muted">{t("غير مثبّت")}</span>{/if}
         <button class="pill" onclick={() => app.edit([{ op: "brandLock", role, hex: app.ws!.color }])}>{t("تثبيت اللون المحدد")}</button>
         {#if locked}<button class="pill" onclick={() => app.edit([{ op: "brandLock", role, hex: null }])}>{t("إلغاء التثبيت")}</button>{/if}
       </div>
@@ -308,7 +308,7 @@
     grid-template-columns: 1fr 1.25fr;
     gap: 24px;
     padding: 22px;
-    animation: arrive 0.45s var(--ease-spring);
+    animation: arrive var(--dur-sheet) var(--ease-out);
   }
   @keyframes arrive {
     from {

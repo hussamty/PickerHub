@@ -65,22 +65,26 @@ pub fn describe(state: State<'_, AppState>, hex: String) -> Result<Value, AppErr
 /// Many colors at once, for swatch grids: hex, name in both languages and ink.
 #[tauri::command]
 pub fn names(state: State<'_, AppState>, hexes: Vec<String>) -> Result<Vec<Value>, AppError> {
-    hexes.iter().take(4096).map(|h| {
-        let c = color(h)?;
-        let v = state.describe_cached(c, || info(c));
-        let (prev_name, prev_english) = pickerhub::names::previous(c);
-        Ok(json!({
-            "hex": v["hex"],
-            "name": v["name"],
-            "english": v["english"],
-            "prevName": prev_name,
-            "prevEnglish": prev_english,
-            "ink": v["ink"],
-            "base": v["base"],
-            "family": v["family"],
-            "shade": v["shade"]
-        }))
-    }).collect()
+    hexes
+        .iter()
+        .take(4096)
+        .map(|h| {
+            let c = color(h)?;
+            let v = state.describe_cached(c, || info(c));
+            let (prev_name, prev_english) = pickerhub::names::previous(c);
+            Ok(json!({
+                "hex": v["hex"],
+                "name": v["name"],
+                "english": v["english"],
+                "prevName": prev_name,
+                "prevEnglish": prev_english,
+                "ink": v["ink"],
+                "base": v["base"],
+                "family": v["family"],
+                "shade": v["shade"]
+            }))
+        })
+        .collect()
 }
 
 /// Everything one frame of the picker needs, in a single round trip.
@@ -100,28 +104,6 @@ pub fn frame(state: State<'_, AppState>, hex: String, kind: u32) -> Result<Value
     v["hsl"] = json!([h, s, l]);
     v["hsv"] = json!([h, sv, val]);
     Ok(v)
-}
-
-/// A color from the picker's spectrum: hue in degrees, saturation and value from 0 to 1.
-#[tauri::command]
-pub fn from_hsv(h: f64, s: f64, v: f64) -> String {
-    let (s, v) = (s.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
-    let l = v * (1.0 - s / 2.0);
-    let sl = if l == 0.0 || l == 1.0 {
-        0.0
-    } else {
-        (v - l) / l.min(1.0 - l)
-    };
-    Color::from_hsl(h.rem_euclid(360.0), sl, l).hex()
-}
-
-#[tauri::command]
-pub fn contrast(fg: String, bg: String) -> Result<Value, AppError> {
-    let (f, b) = (color(&fg)?, color(&bg)?);
-    let ratio = f.ratio(b);
-    Ok(
-        json!({"ratio": ratio, "aa": ratio >= 4.5, "large": ratio >= 3.0, "aaa": ratio >= 7.0, "aaaLarge": ratio >= 4.5, "suggestion": f.suggestion(b).hex()}),
-    )
 }
 
 #[tauri::command]
@@ -145,12 +127,11 @@ pub fn visions(hexes: Vec<String>) -> Result<Vec<Vec<String>>, AppError> {
     if hexes.len() > 48 {
         return Err(AppError::new("invalid", "طلب غير صالح."));
     }
-    hexes.into_iter().map(vision).collect()
+    hexes.iter().map(|hex| vision(hex)).collect()
 }
 
-#[tauri::command]
-pub fn vision(hex: String) -> Result<Vec<String>, AppError> {
-    Ok(pickerhub::vision::simulate(color(&hex)?)
+fn vision(hex: &str) -> Result<Vec<String>, AppError> {
+    Ok(pickerhub::vision::simulate(color(hex)?)
         .iter()
         .map(|c| c.hex())
         .collect())
@@ -190,17 +171,6 @@ pub fn copy_value(w: &Workspace, hex: &str) -> String {
 // ---------- Library ----------
 
 #[tauri::command]
-pub async fn edit(state: State<'_, AppState>, ops: Vec<Op>) -> Result<Snapshot, AppError> {
-    let record = ops.iter().any(Op::recorded);
-    state.edit(record, |w| {
-        for op in ops {
-            edit::apply(w, op)?;
-        }
-        Ok(())
-    })
-}
-
-#[tauri::command]
 pub async fn edit_changes(
     state: State<'_, AppState>,
     ops: Vec<Op>,
@@ -217,6 +187,11 @@ pub async fn edit_changes(
         )
     {
         return state.edit_small(ops.into_iter().next().unwrap(), base);
+    }
+    if !ops.is_empty() && ops.iter().all(|op| matches!(op, Op::Setting { .. })) {
+        let reply = state.edit_settings(ops, base)?;
+        crate::support::follow(state.workspace().diagnostics_enabled, state.folder());
+        return Ok(reply);
     }
     let record = ops.iter().any(Op::recorded);
     state.change(

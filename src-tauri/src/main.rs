@@ -5,10 +5,10 @@ mod commands;
 mod edit;
 mod images;
 mod lens;
-mod state;
-mod system;
 mod shot;
+mod state;
 mod support;
+mod system;
 mod update;
 
 use state::AppState;
@@ -16,7 +16,9 @@ use tauri::{Manager, WindowEvent};
 
 /// What the workbench remembers between sessions: its place, size and maximized state, but not
 /// whether it was showing, so a session that ended in the tray still opens to a window.
-pub const WINDOW_STATE: tauri_plugin_window_state::StateFlags = tauri_plugin_window_state::StateFlags::all().difference(tauri_plugin_window_state::StateFlags::VISIBLE);
+pub const WINDOW_STATE: tauri_plugin_window_state::StateFlags =
+    tauri_plugin_window_state::StateFlags::all()
+        .difference(tauri_plugin_window_state::StateFlags::VISIBLE);
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 fn main() {
@@ -35,6 +37,9 @@ fn main() {
     }
 
     let builder = tauri::Builder::default();
+    // QA builds load the interface's test hooks (src-tauri/src/shot.rs).
+    #[cfg(feature = "qa")]
+    let builder = builder.plugin(shot::plugin());
     // The updater exists only in builds made with a release key (src-tauri/src/update.rs).
     #[cfg(feature = "updater")]
     let builder = match update::plugin() {
@@ -44,32 +49,48 @@ fn main() {
     builder
         // A second launch only brings the first window forward; it never opens a second library.
         // It also brings back a window that was put away in the tray.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| system::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            system::show(app)
+        }))
         // Only the workbench remembers its place; the lens windows follow the pointer.
-        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE).with_denylist(&["lens", "overlay-0", "overlay-1", "overlay-2", "overlay-3", "overlay-4", "overlay-5"]).build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(WINDOW_STATE)
+                .with_denylist(&[
+                    "lens",
+                    "overlay-0",
+                    "overlay-1",
+                    "overlay-2",
+                    "overlay-3",
+                    "overlay-4",
+                    "overlay-5",
+                ])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(system::System::default())
-        // With "Minimize to tray on close", closing the workbench puts it in the tray instead of quitting.
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && window.label() == "main"
-                && let Err(error) = window.state::<AppState>().ensure_saved()
-            {
-                use tauri::Emitter;
-                api.prevent_close();
-                let _ = window.emit("save-failed", error);
+            if window.label() != "main" {
                 return;
             }
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && window.label() == "main"
-                && system::closes_to_tray(window.app_handle())
-            {
-                api.prevent_close();
-                system::hide(window.app_handle());
-            } else if matches!(event, WindowEvent::Focused(true)) && window.label() == "main" {
-                system::sync(window.app_handle());
+            match event {
+                // Unwritten edits keep the window open, and the interface offers to retry or save
+                // a backup. With "Minimize to tray on close", closing puts the workbench in the tray
+                // instead of quitting.
+                WindowEvent::CloseRequested { api, .. } => {
+                    if let Err(error) = window.state::<AppState>().ensure_saved() {
+                        use tauri::Emitter;
+                        api.prevent_close();
+                        let _ = window.emit("save-failed", error);
+                    } else if system::closes_to_tray(window.app_handle()) {
+                        api.prevent_close();
+                        system::hide(window.app_handle());
+                    }
+                }
+                WindowEvent::Focused(true) => system::sync(window.app_handle()),
+                _ => {}
             }
         })
         .manage(lens::Lens::default())
@@ -78,12 +99,8 @@ fn main() {
             commands::describe,
             commands::names,
             commands::frame,
-            commands::from_hsv,
-            commands::contrast,
             commands::matrix,
-            commands::vision,
             commands::visions,
-            commands::edit,
             commands::edit_changes,
             commands::recover_save,
             commands::undo,
@@ -139,7 +156,11 @@ fn main() {
                 }
                 Err(e) => {
                     // 1.x holds the lock, or the library is from a newer version: say so and stop.
-                    app.dialog().message(e.message()).title("PickerHub").kind(MessageDialogKind::Error).blocking_show();
+                    app.dialog()
+                        .message(e.message())
+                        .title("PickerHub")
+                        .kind(MessageDialogKind::Error)
+                        .blocking_show();
                     std::process::exit(1);
                 }
             }

@@ -71,21 +71,15 @@
     listen("open-settings", () => (app.settingsOpen = true));
     // Show the window once the first frame is laid out, so there is no white flash. WebKitGTK runs no
     // animation frames for a window that is not shown yet, so a short timeout shows it regardless.
+    // The tray is labelled once the window is visible: Rust picks Show or Hide from the window's
+    // visibility when the labels arrive. Later language changes relabel it from the effect below.
     let shown = false;
     const show = () => {
       if (!shown) {
         shown = true;
-        getCurrentWindow()
+        void getCurrentWindow()
           .show()
-          .then(() =>
-            ipc.trayLabels({
-              pick: t("التقاط لون"),
-              show: t("إظهار PickerHub"),
-              hide: t("إخفاء PickerHub"),
-              settings: t("الإعدادات"),
-              quit: t("إنهاء PickerHub"),
-            }),
-          );
+          .then(() => (windowShown = true));
       }
     };
     requestAnimationFrame(show);
@@ -106,9 +100,10 @@
   });
 
   // The tray speaks the interface's language.
+  let windowShown = $state(false);
   $effect(() => {
     const language = app.language;
-    if (!ready || !language) return;
+    if (!ready || !windowShown || !language) return;
     ipc.trayLabels({ pick: t("التقاط لون"), show: t("إظهار PickerHub"), hide: t("إخفاء PickerHub"), settings: t("الإعدادات"), quit: t("إنهاء PickerHub") }).catch(() => {});
   });
   // The global shortcut follows its settings; a refused binding is reported, not fatal.
@@ -122,8 +117,12 @@
     ipc.applyShortcut(enabled === "true", shortcut, quick === "true").catch((e) => app.fail(e));
   });
 
+  // The session (tool, filters, drafts) is written a moment after it settles, not on every slider step.
   $effect(() => {
-    if (ready) app.saveSession();
+    if (!ready) return;
+    void JSON.stringify([app.page, app.paletteId, app.libraryFilters, app.tools, app.contrastFg, app.contrastBg, app.recentCommands]);
+    const timer = setTimeout(() => app.saveSession(), 300);
+    return () => clearTimeout(timer);
   });
   let scroller = $state<HTMLElement>();
   $effect(() => {
@@ -131,11 +130,31 @@
     if (ready && scroller) scroller.scrollTop = app.scrollPositions[page] ?? 0;
   });
 
+  // Shortcuts match the physical key (e.code) as well as the character, so they work under Arabic
+  // and other layouts where the digit row or K, Z and Y type different characters.
+  const pressed = (e: KeyboardEvent, key: string, code: string) => e.key.toLowerCase() === key || e.code === code;
   function keys(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    const command = e.ctrlKey || e.metaKey;
+    if (command && pressed(e, "k", "KeyK")) {
       e.preventDefault();
       commandsOpen = !commandsOpen;
       return;
+    }
+    // Ctrl+1 … Ctrl+7 open the tools in the order of the navigation; Ctrl+, opens Settings.
+    const modal = !!app.dialog || app.settingsOpen || commandsOpen || !!app.captureMenu;
+    if (command && !e.altKey && !modal) {
+      const digit = /^Digit([1-9])$/.exec(e.code)?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : "");
+      const tool = Number(digit) - 1;
+      if (digit && tool < TOOLS.length) {
+        e.preventDefault();
+        app.page = tool;
+        return;
+      }
+      if (!e.shiftKey && pressed(e, ",", "Comma")) {
+        e.preventDefault();
+        app.settingsOpen = true;
+        return;
+      }
     }
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     if (e.key === "F8") {
@@ -143,19 +162,20 @@
       pick();
       return;
     }
-    if (e.ctrlKey && e.key.toLowerCase() === "y" && !typing) {
+    if (e.ctrlKey && pressed(e, "y", "KeyY") && !typing) {
       e.preventDefault();
       app.redo();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
+    if (command && pressed(e, "z", "KeyZ") && !typing) {
       e.preventDefault();
       e.shiftKey ? app.redo() : app.undo();
     }
   }
 </script>
 
-<svelte:window onpagehide={() => app.saveSession()} onkeydown={keys} />
+<svelte:window onpagehide={() => app.saveSession()} onbeforeunload={() => app.saveSession()} onkeydown={keys} />
+<svelte:document onvisibilitychange={() => document.hidden && app.saveSession()} />
 
 <div class="room shell" class:neutral={app.ws?.neutralCanvas} class:pinned={app.ws?.pinnedNavigation}>
   <TitleBar onpick={pick} />
@@ -168,7 +188,7 @@
           <p class="muted">{t(TOOLS[app.page].about)}</p>
         </header>
         {#key app.page}
-          <Page />
+          <div class="body page-enter"><Page /></div>
         {/key}
       </div>
     </main>
@@ -176,10 +196,11 @@
   {/if}
 </div>
 {#if app.saveFailure}
-  <div class="recovery glass" role="alert"><strong>{t("تعذّر حفظ المكتبة")}</strong>
-    <button class="pill" onclick={()=>app.recoverSave()}>{t("إعادة المحاولة")}</button>
-    <button class="pill" onclick={()=>ipc.backupExport().catch(e=>app.fail(e))}>{t("تنزيل نسخة احتياطية")}</button>
-    <button class="pill" onclick={async()=>{if(await app.confirm("تجاهل التعديل غير المحفوظ؟"))await app.recoverSave(true);}}>{t("تجاهل التعديل")}</button>
+  <div class="recovery glass glass-dense" role="alert">
+    <strong>{t("تعذّر حفظ المكتبة")}</strong>
+    <button class="pill pill-accent" onclick={() => app.recoverSave()}>{t("إعادة المحاولة")}</button>
+    <button class="pill" onclick={() => ipc.backupExport().catch((e) => app.fail(e))}>{t("تنزيل نسخة احتياطية")}</button>
+    <button class="pill pill-quiet" onclick={async () => { if (await app.confirm("تجاهل التعديل غير المحفوظ؟")) await app.recoverSave(true); }}>{t("تجاهل التعديل")}</button>
   </div>
 {/if}
 <Toasts />
@@ -191,9 +212,26 @@
 {#if app.ws?.customCursor}<HandCursor />{/if}
 
 <style>
-  .recovery {position:fixed;bottom:16px;inset-inline-start:16px;padding:12px;display:flex;align-items:center;gap:8px;z-index:var(--z-sheet);background:var(--canvas);}
-  .shell.neutral { background:var(--canvas); }
-  .pinned .page { padding-right:252px; }
+  .recovery {
+    position: fixed;
+    bottom: 16px;
+    inset-inline-start: 16px;
+    z-index: var(--z-sheet);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 12px 16px;
+    border-color: var(--danger);
+  }
+  .recovery strong {
+    color: var(--danger);
+    font-weight: 600;
+    margin-inline-end: 4px;
+  }
+  .shell.neutral {
+    background: var(--canvas);
+  }
   .shell {
     position: relative;
     height: 100%;
@@ -210,22 +248,33 @@
     max-width: 1180px;
     margin: 0 auto;
     /* The spine always sits on the window's right edge, in both languages, as in 1.x. */
-    padding: 18px 66px 40px 28px;
+    padding: 20px 68px 40px 28px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 20px;
+  }
+  .pinned .page {
+    padding-right: 252px;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
   }
   .title {
     display: flex;
     align-items: baseline;
-    gap: 14px;
+    gap: 4px 16px;
     flex-wrap: wrap;
   }
   h1 {
     margin: 0;
     font-size: var(--text-display);
-    font-weight: 700;
-    line-height: 1.4;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  :global(:lang(en)) h1 {
+    letter-spacing: -0.012em;
   }
   .title p {
     margin: 0;

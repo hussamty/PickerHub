@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Edge navigation: pure GPU-composited rail anchored to the right edge with stationary concave
-  // shoulders. Opening and closing animate strictly via transform & opacity without layout reflow.
+  // Edge navigation: a rail of tool icons on the window's right edge that opens over the page into
+  // labelled rows. Opening and closing move only transform and opacity, so nothing is laid out again.
   import { onMount } from "svelte";
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
@@ -120,7 +120,7 @@
     background: var(--glass-sheen), var(--dense-tint);
     box-shadow: var(--glass-shadow), var(--glass-highlight);
     transform: translate3d(var(--shift), 0, 0);
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 280ms var(--ease-out);
   }
   .spine.open .body {
     transform: translate3d(0, 0, 0);
@@ -152,7 +152,9 @@
     color: var(--muted);
     cursor: pointer;
     white-space: nowrap;
-    transition: color 0.18s, transform 0.18s;
+    transition:
+      color var(--dur-hover) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
   }
   .row .ico {
     grid-column: 2;
@@ -162,6 +164,7 @@
     grid-column: 1;
     text-align: start;
     padding-inline: 14px 4px;
+    line-height: var(--row);
   }
   .layers.rtl .row .label {
     text-align: start;
@@ -199,22 +202,37 @@
   .row.active {
     color: var(--color-brand-ink);
   }
+  /* The row is wider than the rail when closed; the ring goes round the icon cell instead. */
+  .row:focus-visible {
+    outline: none !important;
+  }
   .row:focus-visible .ico {
-    outline: 2px solid var(--accent-stroke);
+    outline: 2px solid var(--focus);
     outline-offset: -4px;
     border-radius: 999px;
   }
+  .open .row:focus-visible {
+    outline: 2px solid var(--focus) !important;
+    outline-offset: -2px !important;
+    border-radius: 22px;
+  }
+  .open .row:focus-visible .ico {
+    outline: none;
+  }
+  /* The icon cell is exactly one row tall, so the icon sits on the centre line of the row's markers.
+     (WebKit lays a button's content out in an anonymous box that does not stretch to the button's
+     height, so the cell cannot rely on the grid track for its height.) */
   .ico {
     display: grid;
     place-items: center;
-    height: 100%;
+    height: var(--row);
   }
   .label {
     font-size: var(--text-control);
     font-weight: 500;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 180ms cubic-bezier(0.33, 1, 0.68, 1);
+    transition: opacity var(--dur-menu) var(--ease-out);
   }
   .open .label {
     opacity: 1;
@@ -225,7 +243,7 @@
     background: var(--line);
     flex: none;
     opacity: 0;
-    transition: opacity 180ms;
+    transition: opacity var(--dur-menu) var(--ease-out);
   }
   .open .rule {
     opacity: 1;
@@ -241,15 +259,15 @@
     pointer-events: none;
     box-sizing: border-box;
     transition:
-      transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
-      opacity 110ms;
+      transform 240ms var(--ease-spring),
+      opacity 120ms var(--ease-out);
   }
   .spine:not(.open) .marker {
     left: auto;
     width: 44px;
   }
   .marker.instant {
-    transition: opacity 110ms;
+    transition: opacity 120ms var(--ease-out);
   }
   .marker.shown {
     opacity: 1;

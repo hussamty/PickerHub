@@ -87,10 +87,16 @@
   }
 </script>
 
-<Sheet title={t("الأوامر")} {onclose}>
+<Sheet title={t("الأوامر")} {onclose} width={520}>
   <input
     class="field"
+    role="combobox"
     aria-label={t("بحث")}
+    aria-expanded="true"
+    aria-controls="command-list"
+    aria-activedescendant={matches.length ? "command-" + index : undefined}
+    aria-autocomplete="list"
+    placeholder={t("ابحث عن أداة أو لوحة أو لون")}
     bind:value={query}
     oninput={() => (index = 0)}
     onkeydown={(e) => {
@@ -105,27 +111,89 @@
       }
     }}
   />
+  {#if matches.length}
+    <ul id="command-list" class="list" role="listbox" aria-label={t("الأوامر")}>
+      {#each matches as command, i}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <li id={"command-" + i} role="option" aria-selected={i === index} class:active={i === index} onclick={() => execute(command)} onpointermove={() => (index = i)}>
+          <span class="label" dir="auto">{command.label}</span>
+          {#if !query && app.recentCommands.includes(command.id)}<span class="hint">{t("حديثاً")}</span>{/if}
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="muted empty">{t("لا نتائج. جرّب اسم أداة أو لوحة أو رمز لون.")}</p>
+  {/if}
   <details>
     <summary>{t("اختصارات لوحة المفاتيح")}</summary>
     <dl>
-      {#each [["الأوامر", app.platform === "macos" ? "⌘ K" : "Ctrl+K"], ["القطّارة","F8"], ["تراجع",app.platform === "macos" ? "⌘ Z" : "Ctrl+Z"], ["إعادة",app.platform === "macos" ? "⇧ ⌘ Z" : "Ctrl+Shift+Z / Ctrl+Y"], ["إغلاق","Esc"]] as [label, key]}
-        <div><dt>{t(label)}</dt><dd><kbd dir="ltr">{key}</kbd></dd></div>
+      {#each [["الأوامر", app.platform === "macos" ? "⌘ K" : "Ctrl+K"], ["القطّارة", "F8"], ["فتح أداة", app.platform === "macos" ? "⌘ 1…7" : "Ctrl+1…7"], ["الإعدادات", app.platform === "macos" ? "⌘ ," : "Ctrl+,"], ["تراجع", app.platform === "macos" ? "⌘ Z" : "Ctrl+Z"], ["إعادة", app.platform === "macos" ? "⇧ ⌘ Z" : "Ctrl+Shift+Z / Ctrl+Y"], ["إغلاق", "Esc"]] as [label, key]}
+        <div><dt>{t(label)}</dt><dd><kbd>{key}</kbd></dd></div>
       {/each}
     </dl>
   </details>
-  {#each matches as command, i}<button
-      id={"command-" + i}
-      class="pill"
-      class:pill-accent={i === index}
-      onclick={() => execute(command)}
-    >
-      {command.label}
-    </button>{/each}
 </Sheet>
 
 <style>
-  summary { cursor: pointer; }
-  dl { margin: 8px 0; }
-  dl div { display: flex; justify-content: space-between; gap: 12px; }
-  dd { margin: 0; }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: min(48vh, 420px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: var(--text-control);
+    font-weight: 500;
+    cursor: pointer;
+    --hand: pointer;
+  }
+  li.active {
+    background: var(--color-brand);
+    color: var(--color-brand-ink);
+  }
+  .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hint {
+    font-size: var(--text-caption);
+    opacity: 0.7;
+  }
+  .empty {
+    margin: 8px 4px;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: var(--text-label);
+  }
+  dl {
+    margin: 10px 0 0;
+    display: grid;
+    gap: 6px;
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+  }
 </style>

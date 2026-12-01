@@ -1,6 +1,6 @@
 // Typed WebView facade for the commands registered in the Rust application.
 import { invoke } from "@tauri-apps/api/core";
-import type { ChangeSet, ImageResult, Boot, ColorInfo, Contrast, Frame, NameRow, Op, Palette, Snapshot } from "./types";
+import type { ChangeSet, ImageResult, Boot, ColorInfo, Frame, NameRow, Op, Palette, Snapshot } from "./types";
 
 function readImage(buffer: ArrayBuffer): ImageResult {
   const length = new DataView(buffer).getUint32(0, true);
@@ -13,12 +13,8 @@ export const ipc = {
   describe: (hex: string) => invoke<ColorInfo>("describe", { hex }),
   names: (hexes: string[]) => invoke<NameRow[]>("names", { hexes }),
   frame: (hex: string, kind: number) => invoke<Frame>("frame", { hex, kind }),
-  fromHsv: (h: number, s: number, v: number) => invoke<string>("from_hsv", { h, s, v }),
-  contrast: (fg: string, bg: string) => invoke<Contrast>("contrast", { fg, bg }),
   matrix: (hexes: string[]) => invoke<number[][]>("matrix", { hexes }),
   visions: (hexes: string[]) => invoke<string[][]>("visions", { hexes }),
-  vision: (hex: string) => invoke<string[]>("vision", { hex }),
-  edit: (ops: Op[]) => invoke<Snapshot>("edit", { ops }),
   editChanges: (ops: Op[], base: number) => invoke<Snapshot | ChangeSet>("edit_changes", { ops, base }),
   recoverSave: (discard: boolean) => invoke<Snapshot>("recover_save", { discard }),
   undo: () => invoke<Snapshot>("undo"),

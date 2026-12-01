@@ -209,7 +209,7 @@
               </div>
               <div class="caption-block" dir={arabic ? "rtl" : "ltr"}>
                 <strong class="fname">{name(item)}</strong>
-                <span class="family">{family(item.hex)}</span>
+                {#if family(item.hex) && family(item.hex).toLowerCase() !== name(item).toLowerCase()}<span class="family">{family(item.hex)}</span>{/if}
               </div>
             </div>
           {/if}
@@ -240,7 +240,7 @@
       <div class="dots">
         {#each items.slice(start, start + 48) as s, offset}
           {@const i = start + offset}
-          <button class="pick" class:on={i === index} style:background={s.hex} title="{s.name}  {s.hex}" aria-label="{s.name} {s.hex}" onclick={() => show(i)}></button>
+          <button class="pick" class:on={i === index} aria-current={i === index || undefined} style:background={s.hex} title="{s.name}  {s.hex}" aria-label="{s.name} {s.hex}" onclick={() => show(i)}></button>
         {/each}
       </div>
     </section>
@@ -473,16 +473,12 @@
     border-radius: 999px;
     box-shadow: inset 0 0 0 1px var(--line);
     cursor: pointer;
-    transition: transform 0.18s var(--ease-liquid);
+    transition: transform var(--dur-hover) var(--ease-out);
   }
   .pick:hover {
     transform: scale(1.08);
   }
   .pick.on {
-    outline: 2px solid var(--accent-stroke);
-    outline-offset: 2px;
-  }
-  .pick:focus-visible {
     outline: 2px solid var(--accent-stroke);
     outline-offset: 2px;
   }

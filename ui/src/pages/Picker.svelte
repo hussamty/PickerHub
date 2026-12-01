@@ -18,6 +18,7 @@
   } from "../lib/color-tools";
   import Icon from "../components/Icon.svelte";
   import Select from "../components/Select.svelte";
+  import Choice from "../components/Choice.svelte";
 
   const KINDS = ["متجاورة", "متكاملة", "ثلاثية", "متكاملة منقسمة", "أحادية اللون", "عالية التباين"];
   const MAIN = ["HEX", "RGB", "HSL", "OKLCH"] as const;
@@ -189,13 +190,14 @@
       </section>
 
       <section class="glass card">
-        <label class="label muted" for="hex-field">sRGB · HEX / RGB / HSL / OKLCH</label>
+        <div class="head">
+          <label class="eyebrow" for="hex-field">{t("قيمة اللون")} <span class="code">HEX · RGB · HSL · OKLCH</span></label>
+          <Choice options={["HSV", "OKLCH"]} raw value={perceptual ? 1 : 0} onchange={(i) => (perceptual = i === 1)} label="مساحة الضبط" />
+        </div>
         <form class="hexrow" onsubmit={(e) => { e.preventDefault(); applyHex(); }}>
           <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" aria-label={t("قيمة HEX")} />
           <button class="round" type="submit" title={t("اعتماد HEX")} aria-label={t("اعتماد HEX")}><Icon name="check" size={17} /></button>
         </form>
-        <button class="pill pill-accent wide" onclick={() => addToPalette([shownHex])}><Icon name="plus" size={16} />{t("إضافة إلى لوحة")} · {app.palette?.name}</button>
-        <button class="pill" aria-pressed={perceptual} onclick={() => perceptual=!perceptual}>{perceptual ? "HSV" : "OKLCH"}</button>
         {#if perceptual}
           <div class="lch-grid" dir="ltr">
             {#each ["L","C","H"] as axis,i}
@@ -233,6 +235,9 @@
         <input class="hue" dir="ltr" type="range" min="0" max="359" step="1" value={Math.round(hsv[0])} aria-label={t("درجة اللون")}
           oninput={(e) => hue(+(e.currentTarget as HTMLInputElement).value)} onchange={settle} />
         {/if}
+        <button class="pill pill-accent wide add" onclick={() => addToPalette([shownHex])}>
+          <Icon name="plus" size={16} /><span>{t("إضافة إلى لوحة")}</span><span class="dest" dir="auto">{app.palette?.name}</span>
+        </button>
       </section>
     </div>
 
@@ -268,7 +273,7 @@
         </header>
         <div class="strip" dir="ltr">
           {#each frame.harmony as h}
-            <button style:background={h.hex} style:color={h.ink} onclick={() => commit(h.hex)} class="code">{h.hex}</button>
+            <button style:background={h.hex} style:color={h.ink} onclick={() => commit(h.hex)} class="code on-swatch" aria-label="{t('اعتماد اللون')} {h.hex}">{h.hex}</button>
           {/each}
         </div>
       </section>
@@ -279,7 +284,7 @@
           <button class="pill" onclick={() => (app.page = 5)}>{t("عرض السجل")}</button>
           <div class="dots">
             {#each app.ws!.history.slice(0, 6) as hex}
-              <button class="dot" style:background={hex} title={hex} aria-label={hex} onclick={() => commit(hex)}></button>
+              <button class="dot" style:background={hex} title={hex} aria-label="{t('اعتماد اللون')} {hex}" onclick={() => commit(hex)}></button>
             {/each}
           </div>
         </section>
@@ -311,7 +316,9 @@
     padding: 22px;
     min-height: 136px;
     border: 1px solid var(--line);
-    transition: background 0.25s, color 0.25s;
+    transition:
+      background-color var(--dur-enter) var(--ease-out),
+      color var(--dur-enter) var(--ease-out);
   }
   .specimen.dragging {
     transition: none;
@@ -329,7 +336,7 @@
     gap: 10px;
   }
   .lch-row .axis {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--muted);
   }
   .lch-row .val-num {
@@ -361,7 +368,7 @@
   .names h2 {
     margin: 0;
     font-size: var(--text-feature);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.4;
   }
   .english {
@@ -383,8 +390,24 @@
     align-self: end;
     font-size: var(--text-heading);
   }
-  .label {
-    font-size: var(--text-label);
+  .eyebrow .code {
+    font-size: var(--text-caption);
+    opacity: 0.8;
+    margin-inline-start: 4px;
+  }
+  .add {
+    margin-top: 4px;
+  }
+  .add .dest {
+    font-weight: 500;
+    opacity: 0.72;
+    max-width: 16ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .add .dest::before {
+    content: "·";
+    margin-inline-end: 8px;
   }
   .hexrow {
     display: flex;
@@ -445,6 +468,7 @@
   .head h3 {
     margin: 0;
     font-size: var(--text-title);
+    font-weight: 600;
   }
   .tools {
     display: flex;
@@ -469,8 +493,9 @@
   .format:hover {
     background: var(--tint);
   }
-  .format:focus-visible {
-    outline: 2px solid var(--accent-stroke);
+  .format {
+    --focus-offset: -2px;
+    transition: background-color var(--dur-hover) var(--ease-out);
   }
   .key {
     font-size: var(--text-caption);
@@ -491,9 +516,9 @@
     display: grid;
     place-items: center;
     font-size: var(--text-caption);
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
-    transition: flex 0.2s var(--ease-liquid);
+    transition: flex var(--dur-menu) var(--ease-out);
   }
   .strip button:hover {
     flex: 1.3;
@@ -516,10 +541,10 @@
     border-radius: 999px;
     box-shadow: inset 0 0 0 1px var(--line);
     cursor: pointer;
-    transition: transform 0.18s var(--ease-liquid);
+    transition: transform var(--dur-hover) var(--ease-out);
   }
   .dot:hover {
-    transform: scale(1.1);
+    transform: scale(1.08);
   }
   .small {
     font-size: var(--text-label);
