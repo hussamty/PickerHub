@@ -76,8 +76,12 @@ def check(folder: Path):
         "palettes": [{"id": "test", "name": "Test", "colors": []}], "gradients": [],
         "minimizeToTray": True, "reduceMotion": True,
     }))
-    # The page asks for the window's own close (what the title bar's X does) a few seconds in.
-    close = "setTimeout(() => window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' }), 4000);"
+    # Once the window is on screen, the page asks for its own close (what the title bar's X does).
+    close = """
+      const close = () => window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' });
+      const shown = () => document.visibilityState === 'visible' ? setTimeout(close, 1500) : setTimeout(shown, 100);
+      shown();
+    """
     env = dict(os.environ, PICKERHUB_DATA_DIR=str(folder), GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
                XDG_CONFIG_HOME=str(folder / "config"), XDG_CACHE_HOME=str(folder / "cache"),
                XDG_DATA_HOME=str(folder / "share"), PICKERHUB_EVAL=close)
