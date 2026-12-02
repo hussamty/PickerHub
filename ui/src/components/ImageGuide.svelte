@@ -273,7 +273,7 @@
     height: 100%;
     border-radius: 12px;
   }
-  .frame:focus-visible {
+  :global(:root.keyboard) .frame:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 3px;
   }
@@ -311,7 +311,7 @@
     border-color: var(--color-brand);
     box-shadow: var(--glass-shadow-small);
   }
-  .label:focus-visible {
+  :global(:root.keyboard) .label:focus-visible {
     outline: 2px solid var(--color-brand);
   }
   .chip {

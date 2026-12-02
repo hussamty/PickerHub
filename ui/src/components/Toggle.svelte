@@ -64,7 +64,7 @@
   :global([dir="rtl"]) input:checked + .track .thumb {
     transform: translateX(-18px);
   }
-  input:focus-visible + .track {
+  :global(:root.keyboard) input:focus-visible + .track {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }

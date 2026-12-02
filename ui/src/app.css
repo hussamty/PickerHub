@@ -66,6 +66,11 @@
   --dur-menu: 180ms;
   --dur-enter: 260ms;
   --dur-sheet: 320ms;
+  /* The side menu opening and closing: the panel, the clip that uncovers its rows and the yellow
+     pill's shape all run on this one duration and curve, so they move as one piece. A gentle start
+     and a long settle: about half open at 120 ms, nine tenths at 240 ms. */
+  --dur-spine: 380ms;
+  --ease-spine: cubic-bezier(0.3, 0, 0.15, 1);
 
   --space-1: 4px;
   --space-2: 8px;
@@ -224,15 +229,20 @@
 }
 
 /* ---------- Focus ----------
-   One ring for every keyboard target, drawn outside the control. Components reset with `all: unset`,
+   One ring for every keyboard target, drawn outside the control, and only while the keyboard is in
+   use (html.keyboard, lib/modality.ts): focus a script moves after a click, like a sheet handing
+   focus back to the button that opened it, never shows a ring. Components reset with `all: unset`,
    which would erase it, so the ring is important; a component moves it with --focus-offset.
    On a color (swatches, harmony strips, the deck) the ring is the eyedropper's loupe: yellow, with a
    band of the room inside it, so it reads on any color including yellow. */
 :focus-visible {
+  outline: none;
+}
+:root.keyboard :focus-visible {
   outline: 2px solid var(--focus) !important;
   outline-offset: var(--focus-offset, 2px) !important;
 }
-.on-swatch:focus-visible {
+:root.keyboard .on-swatch:focus-visible {
   --focus-offset: -2px;
   box-shadow: inset 0 0 0 4px var(--canvas);
 }
@@ -458,6 +468,24 @@ html.hand-cursor :where(textarea, [contenteditable]:not([contenteditable="false"
   input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="button"], [type="submit"])) {
   cursor: text !important;
 }
+/* The parts a control draws inside itself are pseudo-elements, which `*` does not reach: without
+   these, a slider's thumb showed the system pointer on top of the hand. One rule each, since a
+   selector list with one unknown pseudo-element is dropped whole. */
+html.hand-cursor input::-webkit-slider-thumb {
+  cursor: none !important;
+}
+html.hand-cursor input::-webkit-slider-runnable-track {
+  cursor: none !important;
+}
+html.hand-cursor input::-webkit-inner-spin-button {
+  cursor: none !important;
+}
+html.hand-cursor input::-webkit-color-swatch-wrapper {
+  cursor: none !important;
+}
+html.hand-cursor input::file-selector-button {
+  cursor: none !important;
+}
 @media (forced-colors: active) {
   html.hand-cursor,
   html.hand-cursor * {
@@ -482,11 +510,43 @@ html.hand-cursor :where(textarea, [contenteditable]:not([contenteditable="false"
   }
 }
 
-/* Scrollbars that belong to the glass. */
+/* Scrollbars that belong to the glass: a thin rounded thumb on a clear track, a step stronger under
+   the pointer. WebView2 (Chromium) reads the standard properties; WebKit reads the pseudo-elements. */
+:root {
+  --scroll-thumb: rgb(255 255 255 / 0.16);
+  --scroll-thumb-hover: rgb(255 255 255 / 0.28);
+}
+[data-theme="light"] {
+  --scroll-thumb: rgb(17 17 17 / 0.18);
+  --scroll-thumb-hover: rgb(17 17 17 / 0.32);
+}
 .scroll {
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--tint-strong) transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+.scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.scroll::-webkit-scrollbar-track,
+.scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.scroll::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: var(--scroll-thumb) padding-box;
+}
+.scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+
+/* Icons that point along the reading direction (undo, redo) turn round in right-to-left text;
+   objects and vertical arrows stay as drawn. */
+[dir="rtl"] .flip-rtl svg {
+  transform: scaleX(-1);
 }
 
 /* The lens window and the Wayland overlay draw on a transparent window. */
@@ -520,7 +580,7 @@ input[type="range"]:not(.hue)::-webkit-slider-thumb {
   background: var(--color-brand);
   border: 2px solid var(--canvas);
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
-  cursor: pointer;
+  /* No cursor of its own: it inherits the slider's, so the hand cursor's `none` reaches it. */
   transition: transform var(--dur-press) var(--ease-out);
 }
 input[type="range"]:not(.hue):hover::-webkit-slider-thumb {

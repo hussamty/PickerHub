@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { onMount, untrack } from "svelte";
   import { app } from "./lib/app.svelte";
   import { ipc } from "./lib/ipc";
   import { t } from "./lib/i18n";
@@ -16,6 +15,7 @@
   import Settings from "./components/Settings.svelte";
   import HandCursor from "./components/HandCursor.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
+  import DropImage from "./components/DropImage.svelte";
   let commandsOpen = $state(false);
   import Picker from "./pages/Picker.svelte";
   import Library from "./pages/Library.svelte";
@@ -64,22 +64,23 @@
     listen("pick-cancelled", () => app.toast("أُلغي الالتقاط"));
     listen<boolean>("sharing", (e) => {
       app.sharing = e.payload;
-      app.toast(e.payload ? "مشاركة الشاشة نشطة" : "توقفت مشاركة الشاشة.");
+      app.toast(e.payload ? "مشاركة الشاشة نشطة" : "توقفت مشاركة الشاشة");
     });
     listen("save-failed", (e) => app.fail(e.payload));
     listen("pick-failed", (e) => app.fail(e.payload));
     listen("open-settings", () => (app.settingsOpen = true));
     // Show the window once the first frame is laid out, so there is no white flash. WebKitGTK runs no
     // animation frames for a window that is not shown yet, so a short timeout shows it regardless.
-    // The tray is labelled once the window is visible: Rust picks Show or Hide from the window's
-    // visibility when the labels arrive. Later language changes relabel it from the effect below.
+    // Rust shows it (show_window), so the tray's Show/Hide item learns of it in the same step; the
+    // tray's words follow once it is up, and again whenever the language changes (below).
     let shown = false;
     const show = () => {
       if (!shown) {
         shown = true;
-        void getCurrentWindow()
-          .show()
-          .then(() => (windowShown = true));
+        void ipc
+          .showWindow()
+          .catch(() => {})
+          .finally(() => (windowShown = true));
       }
     };
     requestAnimationFrame(show);
@@ -99,12 +100,18 @@
     root.classList.toggle("full-glass", !!app.ws?.fullGlass);
   });
 
-  // The tray speaks the interface's language.
+  // The tray speaks the interface's language. Keyed on the language alone: every library edit
+  // replaces the snapshot, and relabelling the tray on each one would be wasted work.
   let windowShown = $state(false);
+  const language = $derived(app.language);
   $effect(() => {
-    const language = app.language;
-    if (!ready || !windowShown || !language) return;
-    ipc.trayLabels({ pick: t("التقاط لون"), show: t("إظهار PickerHub"), hide: t("إخفاء PickerHub"), settings: t("الإعدادات"), quit: t("إنهاء PickerHub") }).catch(() => {});
+    void language;
+    if (!ready || !windowShown) return;
+    untrack(() =>
+      ipc
+        .trayLabels({ pick: t("التقاط لون"), show: t("إظهار PickerHub"), hide: t("إخفاء PickerHub"), settings: t("الإعدادات"), quit: t("إنهاء PickerHub") })
+        .catch(() => {}),
+    );
   });
   // The global shortcut follows its settings; a refused binding is reported, not fatal.
   // Keyed on the three settings alone: every edit replaces the library snapshot, and re-binding
@@ -209,6 +216,7 @@
 <!-- Last: a confirmation or prompt opens over the sheet that asked for it (Settings, Capture options). -->
 <Dialogs />
 {#if commandsOpen && app.ws}<CommandPalette onclose={() => commandsOpen=false}/>{/if}
+{#if app.ws}<DropImage />{/if}
 {#if app.ws?.customCursor}<HandCursor />{/if}
 
 <style>
@@ -247,14 +255,15 @@
   .page {
     max-width: 1180px;
     margin: 0 auto;
-    /* The spine always sits on the window's right edge, in both languages, as in 1.x. */
-    padding: 20px 68px 40px 28px;
+    /* The spine sits on the leading edge: the right in Arabic, the left in English. */
+    padding-block: 20px 40px;
+    padding-inline: 68px 28px;
     display: flex;
     flex-direction: column;
     gap: 20px;
   }
   .pinned .page {
-    padding-right: 252px;
+    padding-inline-start: 252px;
   }
   .body {
     display: flex;

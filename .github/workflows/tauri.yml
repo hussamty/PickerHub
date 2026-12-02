@@ -37,6 +37,7 @@ jobs:
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/save_recovery.py
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/run_portal_test.sh
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/tray_state.py
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --pages
           # The accessibility audit runs on its own build: axe-core in the interface, prototypes unfrozen.
           VITE_QA=1 npm --prefix ui run build

@@ -44,7 +44,7 @@
       </li>
     {/each}
   </ul>
-  {#if results.length > 30}<p class="muted small">{t("تظهر أول 30 نتيجة. ضيّق البحث لعرض نتائج أخرى.")}</p>{/if}
+  {#if results.length > 30}<p class="muted small">{t("أول 30 نتيجة فقط. ضيّق البحث لرؤية غيرها")}</p>{/if}
 </Sheet>
 
 <style>
@@ -68,7 +68,7 @@
     cursor: pointer;
   }
   li button:hover,
-  li button:focus-visible {
+  :global(:root.keyboard) li button:focus-visible {
     background: var(--tint-strong);
   }
   .chip {

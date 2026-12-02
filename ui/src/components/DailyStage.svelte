@@ -39,6 +39,7 @@
   import { onMount, tick } from "svelte";
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
+  import { usingKeyboard } from "../lib/modality";
   import markSource from "../assets/icon.svg?raw";
 
   let { cards = [], sealed, serial = 1, onopen, oncopy, ondone }: {
@@ -639,7 +640,7 @@
       style:color={c.ink}
       style:z-index={hovered === i ? 60 : 10 + i}
       tabindex={phase === "resting" ? 0 : -1}
-      onfocus={(e) => { if (phase === "resting" && (e.currentTarget as HTMLElement).matches(":focus-visible")) hover(i); }}
+      onfocus={() => { if (phase === "resting" && usingKeyboard()) hover(i); }}
       onblur={() => hovered === i && hover(-1)}
       onkeydown={(e) => { if (phase === "resting" && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); copy(i); } }}
       aria-label="{c.label} {c.code}"
@@ -757,7 +758,7 @@
     border-radius: 22px;
     pointer-events: none;
   }
-  .hit:focus-visible {
+  :global(:root.keyboard) .hit:focus-visible {
     outline: 2px solid var(--color-brand);
     outline-offset: 4px;
   }
@@ -775,7 +776,7 @@
     /* Resting cards take the pointer through the stage, which hit-tests their resting places. */
     pointer-events: none;
   }
-  .card:focus-visible {
+  :global(:root.keyboard) .card:focus-visible {
     outline: 3px solid var(--color-brand);
     outline-offset: 3px;
   }

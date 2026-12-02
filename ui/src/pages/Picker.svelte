@@ -63,9 +63,31 @@
     if (hex.toUpperCase() !== app.ws!.color.toUpperCase()) await app.edit([{ op: "setColor", hex }]);
   }
 
+  // While a slider or the spectrum moves, the specimen, the values and the name follow every step.
+  // The swatch and the values are computed here; the name and the harmony come from the core, one
+  // request at a time with the newest color winning, so a fast drag never queues up stale replies.
+  let liveWanted: string | null = null;
+  let liveBusy = false;
+  async function liveFrame(hex: string) {
+    liveWanted = hex;
+    if (liveBusy) return;
+    liveBusy = true;
+    try {
+      while (liveWanted) {
+        const next = liveWanted;
+        liveWanted = null;
+        const f = await ipc.frame(next, kind).catch(() => null);
+        // Applied only while the preview is still on screen; settle() loads the committed color.
+        if (f && previewHex) frame = f;
+      }
+    } finally {
+      liveBusy = false;
+    }
+  }
   function showLive(hex: string) {
     previewHex = hex;
     if (document.activeElement?.id !== "hex-field") hexText = hex;
+    void liveFrame(hex);
   }
   function spectrum(e: PointerEvent, el: HTMLElement) {
     const r = el.getBoundingClientRect();
@@ -180,7 +202,7 @@
             <h2>{colorName(frame)}</h2>
             <small>{t(frame.base)}{t("، ")}{t(frame.shade)}</small>
           </div>
-          <div class="quick" dir="ltr">
+          <div class="quick">
             <button class="round on-color" onclick={() => app.copy(shownHex)} title={t("نسخ اللون")} aria-label={t("نسخ اللون")}><Icon name="copy" size={17} /></button>
             <button class="round on-color" onclick={() => exportColors(colorName(frame), [[colorName(frame), shownHex]])} title={t("تصدير اللون")} aria-label={t("تصدير اللون")}><Icon name="download" size={17} /></button>
             <button class="round on-color" onclick={actions} title={t("إجراءات اللون")} aria-label={t("إجراءات اللون")}><Icon name="dots" size={17} /></button>
@@ -233,7 +255,7 @@
           <span class="handle" style:left="{hsv[1] * 100}%" style:top="{(1 - hsv[2]) * 100}%" style:background={shownHex}></span>
         </div>
         <input class="hue" dir="ltr" type="range" min="0" max="359" step="1" value={Math.round(hsv[0])} aria-label={t("درجة اللون")}
-          oninput={(e) => hue(+(e.currentTarget as HTMLInputElement).value)} onchange={settle} />
+          oninput={(e) => { dragging = true; hue(+(e.currentTarget as HTMLInputElement).value); }} onchange={settle} />
         {/if}
         <button class="pill pill-accent wide add" onclick={() => addToPalette([shownHex])}>
           <Icon name="plus" size={16} /><span>{t("إضافة إلى لوحة")}</span><span class="dest" dir="auto">{app.palette?.name}</span>
@@ -457,7 +479,6 @@
     background: var(--color-brand);
     border: 2px solid var(--canvas);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
-    cursor: pointer;
   }
   .head {
     display: flex;

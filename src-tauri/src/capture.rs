@@ -95,11 +95,8 @@ pub async fn pick_once(
             .use_wayland_screen_sharing;
     // The window leaves the screen so the click lands on what is beneath it. The system picker
     // draws its own lens over everything, so with it the window may stay.
-    if let Some(w) = &window
-        && !portal
-    {
-        let _ = w.hide();
-        crate::system::sync(app);
+    if window.is_some() && !portal {
+        crate::system::conceal(app);
         tokio::time::sleep(std::time::Duration::from_millis(180)).await;
     }
     let started = crate::support::start();
@@ -153,9 +150,8 @@ pub async fn pick_many(
     palette: String,
 ) -> Result<Snapshot, AppError> {
     let window = app.get_webview_window("main");
-    if let Some(w) = &window {
-        let _ = w.hide();
-        crate::system::sync(&app);
+    if window.is_some() {
+        crate::system::conceal(&app);
         tokio::time::sleep(std::time::Duration::from_millis(180)).await;
     }
     let outcome = sample(&app, true).await;

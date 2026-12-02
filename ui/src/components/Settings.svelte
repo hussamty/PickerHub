@@ -33,7 +33,7 @@
     updates.busy = false;
   }
   async function install() {
-    if (!(await app.confirm("تثبيت التحديث", "يُنزَّل الإصدار الجديد ويُتحقق من توقيعه، ثم يُثبَّت ويُعاد تشغيل PickerHub. مكتبتك تبقى كما هي."))) return;
+    if (!(await app.confirm("تثبيت التحديث", "يُعاد تشغيل PickerHub بعد التثبيت، وتبقى مكتبتك كما هي"))) return;
     updates.busy = true;
     try {
       await ipc.updateInstall();
@@ -50,7 +50,7 @@
     }
   }
   async function restore() {
-    if (!(await app.confirm("استعادة نسخة احتياطية", "تستبدل الاستعادة مكتبتك الحالية وحالة باقة اليوم. تُحفظ نسخة من المكتبة الحالية أولاً."))) return;
+    if (!(await app.confirm("استعادة نسخة احتياطية", "تحلّ النسخة محل مكتبتك وباقة اليوم، بعد حفظ نسخة من مكتبتك الحالية"))) return;
     try {
       const s = await ipc.backupRestore();
       if (s) {
@@ -82,6 +82,23 @@
   });
   const section = $derived(sections[current]?.id ?? "appearance");
 
+  // Every section opens at its top, in the same fixed frame. While more of it lies below the frame,
+  // its lower edge fades, which reads even where the system scrollbar only shows during a scroll.
+  let panel: HTMLElement;
+  let more = $state(false);
+  const measure = () => (more = !!panel && panel.scrollTop + panel.clientHeight < panel.scrollHeight - 2);
+  $effect(() => {
+    void section;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    requestAnimationFrame(measure);
+  });
+  // A setting can add rows to its section (the shortcut, the HEX options): look again after each.
+  $effect(() => {
+    void ws;
+    requestAnimationFrame(measure);
+  });
+
   let tabs: HTMLElement;
   function tabKeys(e: KeyboardEvent) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -93,7 +110,9 @@
   }
 </script>
 
-<Sheet title={t("الإعدادات")} onclose={() => (app.settingsOpen = false)} width={720}>
+<svelte:window onresize={measure} />
+
+<Sheet title={t("الإعدادات")} onclose={() => (app.settingsOpen = false)} width={720} height={560}>
   <div class="layout">
     <div class="tabs" role="tablist" aria-orientation="vertical" aria-label={t("الإعدادات")} bind:this={tabs}>
       {#each sections as s, i (s.id)}
@@ -112,7 +131,7 @@
       {/each}
     </div>
 
-    <div class="panel" id="settings-panel" role="tabpanel" aria-labelledby="settings-tab-{section}" tabindex="-1">
+    <div class="panel scroll" class:more id="settings-panel" role="tabpanel" aria-labelledby="settings-tab-{section}" tabindex="-1" bind:this={panel} onscroll={measure}>
       {#if section === "appearance"}
         <div class="line"><span>{t("اللغة")}</span>
           <Choice options={["العربية", "English"]} value={ws.language === "en" ? 1 : 0} onchange={(i) => app.setting("language", i ? "en" : "ar")} raw label="اللغة" />
@@ -124,12 +143,12 @@
         <Toggle label="تكبير النص" checked={!!ws.comfortableText} onchange={(value) => app.setting("comfortableText", value)} />
         <Toggle label="تقليل الحركة" checked={ws.reduceMotion} onchange={(v) => app.setting("reduceMotion", v)} />
         <Toggle label="تقليل الشفافية" checked={ws.reduceTransparency} onchange={(v) => app.setting("reduceTransparency", v)} />
-        <Toggle label="خلفية محايدة" hint="خلفية بلا إضاءة ملوّنة، لمطابقة الألوان بدقة." checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
+        <Toggle label="خلفية محايدة" hint="خلفية سادة لمقارنة الألوان بدقة" checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
         <Toggle label="تثبيت قائمة الأدوات" checked={!!ws.pinnedNavigation} onchange={(value) => app.setting("pinnedNavigation", value)} />
-        <Toggle label="مؤشر اليد المخصص" hint="يعرض مؤشر PickerHub المصمم فوق الفأرة بدلاً من مؤشر النظام الافتراضي." checked={!!ws.customCursor} onchange={(value) => app.setting("customCursor", value)} />
-        <Toggle label="زجاج كامل" hint="تمويه حي خلف كل اللوحات. أجمل على الأجهزة القوية وأبطأ على غيرها." checked={!!ws.fullGlass} onchange={(v) => app.setting("fullGlass", v)} />
+        <Toggle label="مؤشر اليد المخصص" checked={!!ws.customCursor} onchange={(value) => app.setting("customCursor", value)} />
+        <Toggle label="زجاج كامل" hint="تمويه حي خلف اللوحات، قد يُبطئ الأجهزة الأضعف" checked={!!ws.fullGlass} onchange={(v) => app.setting("fullGlass", v)} />
       {:else if section === "window"}
-        <Toggle label="عند الإغلاق، تصغير إلى شريط النظام" hint="يبقى PickerHub يعمل في الخلفية. أعد فتحه من أيقونة شريط النظام أو بتشغيله مرة أخرى، وأنهِه من «إنهاء PickerHub» في قائمتها." checked={!!ws.minimizeToTray} onchange={(v) => app.setting("minimizeToTray", v)} />
+        <Toggle label="الإغلاق إلى شريط النظام" hint="يبقى PickerHub يعمل، وتنهيه من قائمة أيقونته" checked={!!ws.minimizeToTray} onchange={(v) => app.setting("minimizeToTray", v)} />
       {:else if section === "picker"}
         <Toggle label="نسخ اللون تلقائياً بعد الالتقاط" checked={ws.autoCopy} onchange={(v) => app.setting("autoCopy", v)} />
         <div class="line"><span>{t("صيغة النسخ")}</span>
@@ -144,10 +163,10 @@
           <div class="line"><span>{t("الاختصار")}</span>
             <Choice options={SHORTCUTS} value={SHORTCUTS.indexOf(ws.shortcut)} onchange={(i) => app.setting("shortcut", SHORTCUTS[i])} raw label="الاختصار" />
           </div>
-          <Toggle label="التقاط سريع" hint="ينسخ الاختصار العام دون تنشيط النافذة" checked={ws.quickPick} onchange={(v) => app.setting("quickPick", v)} />
+          <Toggle label="التقاط سريع" hint="ينسخ اللون دون إظهار النافذة" checked={ws.quickPick} onchange={(v) => app.setting("quickPick", v)} />
         {/if}
         {#if app.platform === "linux" && app.session === "wayland"}
-          <Toggle label="استخدام عدسة PickerHub عبر مشاركة الشاشة" hint="تستخدم القطّارة العادية منتقي ألوان النظام. فعّل المشاركة للعدسة الحيّة والتبديل بين النوافذ أثناء الالتقاط." checked={ws.useWaylandScreenSharing} onchange={(v) => app.setting("useWaylandScreenSharing", v)} />
+          <Toggle label="العدسة الحية عبر مشاركة الشاشة" hint="تكبير حي وتنقّل بين النوافذ أثناء الالتقاط" checked={ws.useWaylandScreenSharing} onchange={(v) => app.setting("useWaylandScreenSharing", v)} />
           {#if app.sharing}
             <div class="row"><button class="pill" onclick={() => ipc.stopSharing()}>{t("إنهاء مشاركة الشاشة")}</button></div>
           {/if}
@@ -174,7 +193,6 @@
           <button class="pill" onclick={exportBackup}><Icon name="download" size={16} />{t("تنزيل نسخة احتياطية")}</button>
           <button class="pill" onclick={restore}><Icon name="upload" size={16} />{t("استعادة نسخة احتياطية")}</button>
         </div>
-        <p class="muted small">{t("يبقى السجل على جهازك؛ لا تُرسل أي بيانات تلقائياً.")}</p>
       {:else if section === "updates"}
         {#if updates.supported}
           <div class="row">
@@ -188,12 +206,11 @@
               <p class="small">{t("الإصدار {0} متاح. نسختك {1}.", updates.offer.version, updates.offer.current)}</p>
               {#if updates.offer.notes}<p class="muted small notes" dir="auto">{updates.offer.notes}</p>{/if}
             {:else if updates.checked}
-              <p class="muted small">{t("تستخدم أحدث إصدار.")}</p>
+              <p class="muted small">{t("لديك أحدث إصدار")}</p>
             {/if}
           </div>
-          <p class="muted small">{t("لا يتصل PickerHub بالشبكة إلا حين تطلب التحقق. يُثبَّت التحديث فقط إذا طابق توقيعه مفتاح المشروع.")}</p>
         {:else}
-          <p class="muted small">{t("هذه النسخة لا تحدّث نفسها. نزّل الإصدار الجديد من صفحة المشروع.")}</p>
+          <p class="muted small">{t("نزّل الإصدارات الجديدة من صفحة المشروع")}</p>
         {/if}
         <p class="muted small code">PickerHub {app.version}</p>
       {:else}
@@ -201,7 +218,7 @@
         <div class="row">
           <button class="pill" onclick={async () => { try { if (await ipc.supportReport()) app.toast("حُفظ الملف"); } catch (e) { app.fail(e); } }}><Icon name="download" size={16} />{t("تنزيل تقرير الدعم")}</button>
         </div>
-        <p class="muted small">{t("تقرير الدعم لا يتضمن ألوانك أو صورك أو مسارات ملفاتك.")}</p>
+        <p class="muted small">{t("لا يتضمن التقرير ألوانك أو صورك أو مسارات ملفاتك")}</p>
         <p class="muted small code">PickerHub {app.version} · {app.platform}{app.session ? " · " + app.session : ""}</p>
       {/if}
     </div>
@@ -209,11 +226,15 @@
 </Sheet>
 
 <style>
+  /* The sheet keeps one size for every section (Sheet height); the tabs stay put and the section
+     scrolls inside its own column, with the gutter kept so content never shifts sideways. */
   .layout {
     display: grid;
     grid-template-columns: 196px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 20px;
-    min-height: 420px;
+    height: 100%;
+    min-height: 0;
   }
   .tabs {
     display: flex;
@@ -256,12 +277,18 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
+    min-height: 0;
+    padding-inline-end: 12px;
+    scrollbar-gutter: stable;
     outline: none;
+  }
+  .panel.more {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
   }
   @media (max-width: 720px) {
     .layout {
       grid-template-columns: 1fr;
-      min-height: 0;
+      grid-template-rows: auto minmax(0, 1fr);
     }
     .tabs {
       flex-direction: row;

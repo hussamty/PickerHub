@@ -75,23 +75,21 @@ fn main() {
             if window.label() != "main" {
                 return;
             }
-            match event {
-                // Unwritten edits keep the window open, and the interface offers to retry or save
-                // a backup. With "Minimize to tray on close", closing puts the workbench in the tray
-                // instead of quitting.
-                WindowEvent::CloseRequested { api, .. } => {
-                    if let Err(error) = window.state::<AppState>().ensure_saved() {
-                        use tauri::Emitter;
-                        api.prevent_close();
-                        let _ = window.emit("save-failed", error);
-                    } else if system::closes_to_tray(window.app_handle()) {
-                        api.prevent_close();
-                        system::hide(window.app_handle());
-                    }
+            // Unwritten edits keep the window open, and the interface offers to retry or save a
+            // backup. With "Close to tray", closing puts the workbench in the tray instead of
+            // quitting, and the tray's item turns to Show at once.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if let Err(error) = window.state::<AppState>().ensure_saved() {
+                    use tauri::Emitter;
+                    api.prevent_close();
+                    let _ = window.emit("save-failed", error);
+                } else if system::closes_to_tray(window.app_handle()) {
+                    api.prevent_close();
+                    system::hide(window.app_handle());
                 }
-                WindowEvent::Focused(true) => system::sync(window.app_handle()),
-                _ => {}
+                return;
             }
+            system::observe(window, event);
         })
         .manage(lens::Lens::default())
         .invoke_handler(tauri::generate_handler![
@@ -135,6 +133,7 @@ fn main() {
             update::update_install,
             lens::capture_portal,
             lens::sharing,
+            system::show_window,
             system::tray_labels,
             system::tray_available,
             system::apply_shortcut,
@@ -173,5 +172,16 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("PickerHub failed to start")
-        .run(|_, _| {});
+        .run(|app, event| {
+            // macOS: clicking the Dock icon brings back a window that was put away in the tray.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = event
+            {
+                system::show(app);
+            }
+            let _ = (app, event);
+        });
 }

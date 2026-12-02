@@ -73,13 +73,17 @@
     };
   });
 
-  const pose = (d: number, f = 1) => `translate(${-d * 30 * spread}px, ${d * 3}px) rotate(${-d * 5 * spread}deg) scale(${(1 - d * 0.03) * f}, ${1 - d * 0.03})`;
-  const AWAY = "translate(150px, 10px) rotate(9deg) scale(0.97, 0.97)";
+  // The pile fans toward the reading direction's "next": to the left in Arabic, to the right in
+  // English, where the next button sits; the top card leaves the other way.
+  const toward = $derived(app.language === "ar" ? 1 : -1);
+  const pose = (d: number, f = 1) =>
+    `translate(${-d * 30 * spread * toward}px, ${d * 3}px) rotate(${-d * 5 * spread * toward}deg) scale(${(1 - d * 0.03) * f}, ${1 - d * 0.03})`;
+  const away = () => `translate(${150 * toward}px, 10px) rotate(${9 * toward}deg) scale(0.97, 0.97)`;
 
   // A card that joins the pile starts where the step brings it from, then travels to its place.
   function enter(el: HTMLElement, d: number) {
     if (!app.motion || step === 0) return;
-    const from = step < 0 && d === 0 ? AWAY : pose(d + step);
+    const from = step < 0 && d === 0 ? away() : pose(d + step);
     const final = el.style.transform;
     el.style.transition = "none";
     el.style.transform = from;
@@ -92,7 +96,8 @@
     const moving = app.motion && step > 0 && d === 0;
     if (moving) {
       el.style.zIndex = "11";
-      requestAnimationFrame(() => { el.style.transform = AWAY; el.style.opacity = "0"; });
+      const to = away();
+      requestAnimationFrame(() => { el.style.transform = to; el.style.opacity = "0"; });
     }
     return { duration: moving ? 230 : 0 };
   }
@@ -132,8 +137,9 @@
     if (generation === flipGeneration) busy = false;
   }
   function keys(e: KeyboardEvent) {
-    if (e.key === "ArrowLeft") go(1);
-    else if (e.key === "ArrowRight") go(-1);
+    // The arrow that points at the pile goes to the next card, in either language.
+    if (e.key === "ArrowLeft") go(toward);
+    else if (e.key === "ArrowRight") go(-toward);
     else if (e.key === " " || e.key === "Enter") turn();
     else return;
     e.preventDefault();
@@ -152,7 +158,7 @@
 </script>
 
 <div class="pair">
-  <div class="view">
+  <div class="view" class:ltr={toward < 0}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="deck"
@@ -274,7 +280,7 @@
     outline: none;
     cursor: pointer;
   }
-  .deck:focus-visible {
+  :global(:root.keyboard) .deck:focus-visible {
     outline: 2px solid var(--accent-stroke);
     outline-offset: 6px;
     border-radius: 26px;
@@ -290,6 +296,11 @@
       transform 210ms cubic-bezier(0.33, 1, 0.68, 1),
       opacity 180ms;
     will-change: transform;
+  }
+  /* English: the top card on the left, the pile fanning out to its right. */
+  .ltr .card {
+    right: auto;
+    left: 0;
   }
   .front,
   .reverse {

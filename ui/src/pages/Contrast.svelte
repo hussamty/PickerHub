@@ -56,9 +56,10 @@
 
 <div class="grid">
   <div class="col">
+    <!-- A fixed frame: the sample text grows and shrinks inside it, so the controls below never move. -->
     <section class="preview" style:background={app.contrastBg} style:color={visible}>
       <h2 style:font-size="{size}px" style:font-weight={weight}>{t("تصميم واضح للجميع")}</h2>
-      <p>{t("النص المقروء يبدأ بتباين مناسب بين اللون والخلفية.")}</p>
+      <p>{t("هكذا يظهر النص على هذه الخلفية")}</p>
     </section>
     <section class="glass card">
       <div class="ctrl-grid">
@@ -107,9 +108,9 @@
           <span class="muted small">{t("الهدف")}</span>
           <Choice options={["AA", "AAA"]} raw value={target === 7 ? 1 : 0} onchange={(i) => (target = i === 1 ? 7 : 4.5)} />
         </div>
-        {#if ratio < target}
-          <button class="pill pill-accent" onclick={() => fix("fg")}>{t("تحسين لون النص")}</button><button class="pill" onclick={() => fix("bg")}>{t("تحسين الخلفية")}</button>
-        {/if}
+        <!-- Always in place, and usable only when the pair misses the target, so the row never reflows. -->
+        <button class="pill pill-accent" disabled={ratio >= target} onclick={() => fix("fg")}>{t("تحسين لون النص")}</button>
+        <button class="pill" disabled={ratio >= target} onclick={() => fix("bg")}>{t("تحسين الخلفية")}</button>
       </div>
     </section>
   </div>
@@ -143,18 +144,39 @@
     flex-direction: column;
     gap: 18px;
   }
+  /* The frame holds the largest sample (48 px, two lines) and keeps that size for every other one:
+     the text is centred in it and clamped, never the frame stretched. */
   .preview {
+    box-sizing: border-box;
+    block-size: 256px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    overflow: hidden;
     border-radius: 24px;
-    padding: 32px 28px;
+    padding: 28px;
     border: 1px solid var(--line);
     transition: background-color var(--dur-enter) var(--ease-out), color var(--dur-enter) var(--ease-out);
   }
-  .preview h2 {
-    margin: 0 0 10px;
-    font-size: var(--text-display);
-  }
+  .preview h2,
   .preview p {
     margin: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: break-word;
+  }
+  .preview h2 {
+    font-size: var(--text-display);
+    line-height: 1.35;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .preview p {
+    flex: none;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
   .card {
     padding: 20px;

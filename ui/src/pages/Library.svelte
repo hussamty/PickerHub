@@ -548,7 +548,7 @@
     background: currentColor;
     box-shadow: inset 0 0 0 3px var(--canvas);
   }
-  .name input:focus-visible + .ring {
+  :global(:root.keyboard) .name input:focus-visible + .ring {
     outline: 2px solid var(--accent-stroke);
     outline-offset: 2px;
   }

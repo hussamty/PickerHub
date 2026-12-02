@@ -201,7 +201,7 @@
       <button class="pill" onclick={() => app.copy(`background: ${css};`, true)}><Icon name="copy" size={16} />{t("نسخ CSS")}</button>
       <button class="pill" onclick={exportCss}><Icon name="download" size={16} />{t("تصدير CSS")}</button>
       <button class="pill pill-quiet" onclick={() => { draft.id = ""; draft.name += " (2)"; }}>{t("نسخ التدرج")}</button>
-      <button class="round" disabled={!previous.length} onclick={() => travelDraft(false)} title={t("تراجع عن تعديل التدرج")} aria-label={t("تراجع عن تعديل التدرج")}><Icon name="arrow-back-up" size={16} /></button>
+      <button class="round" disabled={!previous.length} onclick={() => travelDraft(false)} title={t("تراجع عن تعديل التدرج")} aria-label={t("تراجع عن تعديل التدرج")}><Icon name="arrow-back-up" size={16} class="flip-rtl" /></button>
       {#if dirty}<span class="unsaved" role="status">{t("تعديلات غير محفوظة")}</span>{/if}
     </div>
   </section>

@@ -72,7 +72,7 @@
 </script>
 
 <Sheet title={t("أدوار الألوان")} {onclose} width={520}>
-  <p class="muted small">{t("أدوار محفوظة مستقلة. اترك الدور فارغاً لاستبعاده.")}</p>
+  <p class="muted small">{t("اترك الدور فارغاً لاستبعاده")}</p>
   <div class="role-preview" style:background={isHex(values.background) ? normalHex(values.background) : "var(--canvas)"} style:color={isHex(values.text) ? normalHex(values.text) : "var(--ink)"}>
     {t("تصميم واضح للجميع")}
     <span style:background={primary ?? "var(--canvas)"} style:color={primaryInk}>Aa</span>

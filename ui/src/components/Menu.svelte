@@ -195,11 +195,8 @@
     transition: background-color var(--dur-hover) var(--ease-out);
   }
   button:hover,
-  button:focus-visible {
+  :global(:root.keyboard) button:focus-visible {
     background-color: var(--tint-strong);
-  }
-  button:focus:not(:focus-visible) {
-    background-color: var(--tint);
   }
   .label {
     overflow: hidden;

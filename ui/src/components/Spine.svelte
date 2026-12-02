@@ -1,10 +1,13 @@
 <script lang="ts">
-  // Edge navigation: a rail of tool icons on the window's right edge that opens over the page into
-  // labelled rows. Opening and closing move only transform and opacity, so nothing is laid out again.
+  // Edge navigation: a rail of tool icons on the window's leading edge (the right in Arabic, the left
+  // in English) that opens over the page into labelled rows. The panel slides out with a transform,
+  // and the rows and the markers are uncovered by a clip that moves with it on the same duration and
+  // curve, so the yellow pill grows from a circle into a full row exactly as the panel widens.
   import { onMount } from "svelte";
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { TOOLS } from "../lib/tools";
+  import { usingKeyboard } from "../lib/modality";
   import Icon from "./Icon.svelte";
 
   const CLOSED = 58, OPEN = 236, LIP = 18;
@@ -53,6 +56,23 @@
     rowH = Math.max(30, Math.min(44, Math.floor((window.innerHeight - 64 - chrome) / rows)));
   }
 
+  // The menu opens for focus only when the keyboard brought it: focus a script hands back after a
+  // click (closing Settings) must not open the menu or leave a ring on the button it lands on.
+  function focusIn(e: FocusEvent) {
+    if (!usingKeyboard()) return;
+    keyboard = true;
+    expand(true);
+    follow(e.target as HTMLElement);
+  }
+  function focusOut(e: FocusEvent) {
+    if (el.contains(e.relatedTarget as Node)) return;
+    keyboard = false;
+    if (!over) {
+      hoverShown = false;
+      expand(false);
+    }
+  }
+
   onMount(() => {
     fit();
     addEventListener("resize", fit);
@@ -70,35 +90,46 @@
   style:--shift="{OPEN - CLOSED}px"
   onpointerenter={enter}
   onpointerleave={leave}
-  onpointerdown={() => (squash = true)}
+  onpointerdown={() => { squash = true; keyboard = false; }}
   onpointerup={() => (squash = false)}
-  onfocusin={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) { keyboard = true; expand(true); follow(e.target as HTMLElement); } }}
-  onfocusout={(e) => { if (!el.contains(e.relatedTarget as Node)) { keyboard = false; if (!over) { hoverShown = false; expand(false); } } }}
+  onfocusin={focusIn}
+  onfocusout={focusOut}
 >
   <div class="body" aria-hidden="true"></div>
-  <div class="layers" class:rtl={app.language === "ar"} dir="ltr" bind:this={list} style:--row="{rowH}px">
+  <div class="layers" bind:this={list} style:--row="{rowH}px">
     <span class="marker active" class:shown={currentShown} class:instant={currentInstant} style:transform="translate3d(0, {currentY}px, 0)"></span>
     <span class="marker hover" class:shown={hoverShown} class:instant={hoverInstant} class:squash style:transform="translate3d(0, {hoverY}px, 0) scale({squash ? '0.97, 0.86' : '1, 1'})"></span>
     <div class="row title" aria-hidden="true" onpointerenter={() => (hoverShown = false)}>
-      <span class="ico"><Icon name="dots" size={20} /></span><span class="label" dir={app.language === "ar" ? "rtl" : "ltr"}>{t("القائمة")}</span>
+      <span class="ico"><Icon name="dots" size={20} /></span><span class="label">{t("القائمة")}</span>
     </div>
     <span class="rule"></span>
     {#each TOOLS as tool, i}
       <button class="row" class:active={app.page === i} data-tool={i} onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.page = i)} aria-current={app.page === i ? "page" : undefined} aria-label={t(tool.title)}>
-        <span class="ico"><Icon name={tool.icon} size={20} /></span><span class="label" dir={app.language === "ar" ? "rtl" : "ltr"}>{t(tool.title)}</span>
+        <span class="ico"><Icon name={tool.icon} size={20} /></span><span class="label">{t(tool.title)}</span>
       </button>
     {/each}
     <span class="rule"></span>
     <button class="row" onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.settingsOpen = true)} aria-label={t("الإعدادات")}>
-      <span class="ico"><Icon name="settings" size={20} /></span><span class="label" dir={app.language === "ar" ? "rtl" : "ltr"}>{t("الإعدادات")}</span>
+      <span class="ico"><Icon name="settings" size={20} /></span><span class="label">{t("الإعدادات")}</span>
     </button>
   </div>
 </nav>
 
 <style>
+  /* Everything is written from the leading edge, so the menu mirrors with the language. The few
+     values CSS cannot express logically (a transform, a clip) are built from --rtl and --ltr: in
+     Arabic the panel hides toward the right and is cut from the left, in English the opposite.
+     --cut is how much is hidden: the whole difference closed, nothing open. */
   .spine {
+    --rtl: 1;
+    --ltr: 0;
+    --cut: var(--shift);
+    --cut-left: calc(var(--cut) * var(--rtl));
+    --cut-right: calc(var(--cut) * var(--ltr));
+    --toward-edge: calc(var(--rtl) - var(--ltr));
+    --icon-x: calc((100% - 44px) * var(--rtl) + 22px);
     position: absolute;
-    right: 0;
+    inset-inline-start: 0;
     top: 50%;
     transform: translate3d(0, calc(-50% - 8px), 0);
     z-index: var(--z-spine);
@@ -107,20 +138,26 @@
     contain: layout style;
     pointer-events: none;
   }
+  :global([dir="ltr"]) .spine {
+    --rtl: 0;
+    --ltr: 1;
+  }
   .spine.open {
+    --cut: 0px;
     pointer-events: auto;
   }
   .body {
     position: absolute;
     pointer-events: none;
     inset: 18px 0;
-    border-radius: 22px 0 0 22px;
     border: 1px solid var(--glass-rim);
-    border-right: 0;
+    border-inline-start: 0;
+    border-start-end-radius: 22px;
+    border-end-end-radius: 22px;
     background: var(--glass-sheen), var(--dense-tint);
     box-shadow: var(--glass-shadow), var(--glass-highlight);
-    transform: translate3d(var(--shift), 0, 0);
-    transition: transform 280ms var(--ease-out);
+    transform: translate3d(calc(var(--shift) * var(--toward-edge)), 0, 0);
+    transition: transform var(--dur-spine) var(--ease-spine);
   }
   .spine.open .body {
     transform: translate3d(0, 0, 0);
@@ -135,18 +172,22 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+  /* The rows are laid out open at all times; the clip shows the icon column when closed and follows
+     the panel's edge as it opens, so no label is ever seen before the glass is under it. */
   .layers {
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 3px;
+    clip-path: inset(0 var(--cut-right) 0 var(--cut-left));
+    transition: clip-path var(--dur-spine) var(--ease-spine);
   }
   .row {
     all: unset;
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: 1fr 44px;
+    grid-template-columns: 44px 1fr;
     align-items: center;
     height: var(--row);
     color: var(--muted);
@@ -156,32 +197,24 @@
       color var(--dur-hover) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
   }
-  /* Both cells sit in row 1. The icon comes first in the markup and takes column 2, so without an
-     explicit row the label (column 1) would be auto-placed in the next row, one row below its icon. */
+  /* Both cells sit in row 1: the icon on the edge side, the label after it. */
   .row .ico {
     grid-row: 1;
-    grid-column: 2;
+    grid-column: 1;
     pointer-events: auto;
   }
   .row .label {
     grid-row: 1;
-    grid-column: 1;
+    grid-column: 2;
     text-align: start;
     padding-inline: 14px 4px;
     line-height: var(--row);
-  }
-  .layers.rtl .row .label {
-    text-align: start;
-    padding-inline: 14px 4px;
   }
   .spine:not(.open) .row {
     pointer-events: none;
   }
   .spine:not(.open) .row .ico {
     pointer-events: auto;
-  }
-  .spine:not(.open) .marker {
-    transform-origin: right center;
   }
   .row:hover {
     color: var(--ink);
@@ -206,22 +239,20 @@
   .row.active {
     color: var(--color-brand-ink);
   }
-  /* The row is wider than the rail when closed; the ring goes round the icon cell instead. */
-  .row:focus-visible {
+  /* Keyboard focus only. Closed, the row is wider than the rail, so the ring goes round the icon
+     cell; open, round the whole row. */
+  .spine .row:focus-visible {
     outline: none !important;
   }
-  .row:focus-visible .ico {
+  :global(:root.keyboard) .spine:not(.open) .row:focus-visible .ico {
     outline: 2px solid var(--focus);
     outline-offset: -4px;
     border-radius: 999px;
   }
-  .open .row:focus-visible {
+  :global(:root.keyboard) .spine.open .row:focus-visible {
     outline: 2px solid var(--focus) !important;
     outline-offset: -2px !important;
     border-radius: 22px;
-  }
-  .open .row:focus-visible .ico {
-    outline: none;
   }
   /* The icon cell is exactly one row tall, so the icon sits on the centre line of the row's markers.
      (WebKit lays a button's content out in an anonymous box that does not stretch to the button's
@@ -236,10 +267,11 @@
     font-weight: 500;
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-menu) var(--ease-out);
+    transition: opacity calc(var(--dur-spine) * 0.5) var(--ease-out);
   }
   .open .label {
     opacity: 1;
+    transition: opacity calc(var(--dur-spine) * 0.7) var(--ease-out) calc(var(--dur-spine) * 0.15);
   }
   .rule {
     height: 1px;
@@ -247,31 +279,36 @@
     background: var(--line);
     flex: none;
     opacity: 0;
-    transition: opacity var(--dur-menu) var(--ease-out);
+    transition: opacity calc(var(--dur-spine) * 0.5) var(--ease-out);
   }
   .open .rule {
     opacity: 1;
   }
+  /* A marker is always a full row; its own rounded clip makes it the circle round the icon when the
+     menu is closed and opens with the layers' clip, so the pill and the panel grow in lockstep. */
   .marker {
     position: absolute;
     top: 0;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     height: var(--row);
     border-radius: 22px;
     opacity: 0;
     pointer-events: none;
     box-sizing: border-box;
+    clip-path: inset(0 var(--cut-right) 0 var(--cut-left) round 22px);
+    transform-origin: 50% 50%;
     transition:
       transform 240ms var(--ease-spring),
-      opacity 120ms var(--ease-out);
+      opacity 120ms var(--ease-out),
+      clip-path var(--dur-spine) var(--ease-spine);
   }
   .spine:not(.open) .marker {
-    left: auto;
-    width: 44px;
+    transform-origin: var(--icon-x) 50%;
   }
   .marker.instant {
-    transition: opacity 120ms var(--ease-out);
+    transition:
+      opacity 120ms var(--ease-out),
+      clip-path var(--dur-spine) var(--ease-spine);
   }
   .marker.shown {
     opacity: 1;
@@ -284,8 +321,11 @@
     background: var(--color-brand);
   }
   :global(.reduce-motion) .spine,
+  :global(.reduce-motion) .body,
+  :global(.reduce-motion) .layers,
   :global(.reduce-motion) .marker,
-  :global(.reduce-motion) .label {
+  :global(.reduce-motion) .label,
+  :global(.reduce-motion) .rule {
     transition: none;
   }
 </style>

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The workbench window: core events and window controls only. Files, clipboard and dialogs go through the app's own commands.",
+  "description": "The workbench window: core events and window controls only. Files, clipboard and dialogs go through the app's own commands, and the window is shown by the app (show_window), never by the page.",
   "windows": ["main", "lens", "overlay-*"],
   "permissions": [
     "core:event:default",
@@ -9,8 +9,6 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
-    "core:window:allow-is-maximized",
-    "core:window:allow-show",
-    "core:window:allow-set-focus"
+    "core:window:allow-is-maximized"
   ]
 }

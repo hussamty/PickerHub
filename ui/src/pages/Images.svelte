@@ -1,16 +1,16 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
   import { addToPalette, exportColors, useInContrast } from "../lib/actions";
   import type { ImageColor, ImageResult } from "../lib/types";
   import Icon from "../components/Icon.svelte";
-  import { images } from "../lib/images.svelte";
+  import { images, isImage } from "../lib/images.svelte";
   import ImageGuide from "../components/ImageGuide.svelte";
 
   const COMPACT = 5;
 
-  let over = $state(false);
   let all = $state(app.tools.imageExpanded);
   let cursor = $state<{ x: number; y: number; hex: string } | null>(null);
   let opacity = $state(1);
@@ -84,7 +84,7 @@
     });
   }
   async function fromFile(file: File) {
-    if (!(file.type ? /^image\/(png|jpeg|webp)$/.test(file.type) : /\.(png|jpe?g|webp)$/i.test(file.name))) {
+    if (!isImage(file)) {
       app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP.");
       return;
     }
@@ -136,12 +136,13 @@
     if (file) fromFile(file);
     else take(() => ipc.pasteImage(images.count));
   }
-  function drop(e: DragEvent) {
-    e.preventDefault();
-    over = false;
-    const file = e.dataTransfer?.files[0];
-    if (file) fromFile(file);
-  }
+  // An image dropped anywhere in the window (components/DropImage.svelte) is read here.
+  $effect(() => {
+    const file = images.pending;
+    if (!file) return;
+    images.pending = null;
+    untrack(() => fromFile(file));
+  });
 
   // The preview drawn once on an offscreen canvas, so a click reads the exact pixel under it.
   $effect(() => {
@@ -219,26 +220,17 @@
 
 <svelte:window onpaste={paste} />
 
-<section
-  class="glass drop"
-  class:compact={!!result}
-  class:over
-  aria-label={t("تحليل الصورة")}
-  ondragover={(e) => { e.preventDefault(); over = true; }}
-  ondragleave={() => (over = false)}
-  ondrop={drop}
->
+<section class="glass drop" class:compact={!!result} aria-label={t("تحليل الصورة")}>
   {#if !result}
     <div class="target">
       <span class="well" aria-hidden="true"><Icon name="photo" size={26} /></span>
-      <h2>{t("أفلت صورة لاستخراج ألوانها")}</h2>
-      <p class="muted">{t("اسحب صورة هنا أو الصقها باستخدام ")}<kbd>Ctrl+V</kbd></p>
+      <h2>{t("أفلت صورة هنا")}</h2>
+      <p class="muted">{t("PNG أو JPG أو WEBP، حتى 32 ميغابايت")}</p>
       <div class="row center">
         <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t("اختيار صورة")}</button>
-        <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
-        <button class="pill pill-quiet" disabled={images.busy} onclick={example}>{t("تجربة صورة نموذجية")}</button>
+        <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
+        <button class="pill pill-quiet" disabled={images.busy} onclick={example}>{t("تجربة مثال")}</button>
       </div>
-      <p class="muted small"><span class="code">PNG · JPG · WEBP · 32 MB</span> · {t("الصورة تبقى على جهازك. تُستخرج الألوان محلياً.")}</p>
     </div>
   {:else}
     <div class="row">
@@ -273,7 +265,7 @@
     <header class="head">
       <h2 dir="auto">{result.name}</h2>
       <div class="row">
-        <button class="pill pill-accent" onclick={savePalette} title={t("حفظ الألوان المعروضة كلوحة في مكتبتك")}><Icon name="device-floppy" size={16} />{t("حفظ اللوحة")} ({shown.length})</button>
+        <button class="pill pill-accent" onclick={savePalette} title={t("حفظ الألوان المعروضة كلوحة")}><Icon name="device-floppy" size={16} />{t("حفظ اللوحة")} ({shown.length})</button>
         <button class="round" onclick={() => exportColors(result!.name, shown.map((c) => [name(c), c.hex]))} title={t("تصدير الألوان المعروضة")} aria-label={t("تصدير الألوان المعروضة")}><Icon name="download" size={16} /></button>
         <button class="round" onclick={() => addToPalette(shown.map((c) => c.hex))} title={t("إضافة إلى لوحة")} aria-label={t("إضافة إلى لوحة")}><Icon name="plus" size={16} /></button>
       </div>
@@ -294,7 +286,7 @@
     {#if result.colors.length > COMPACT}
       <div class="row">
         <button class="pill" onclick={() => { all = !all; play++; }}><Icon name={all ? "chevrons-up" : "chevrons-down"} size={16} />{all ? t("عرض أبرز {0}", COMPACT) : t("عرض الكل")}</button>
-        <span class="muted small">{all ? t("تُعرض الألوان كلها ({0}).", result.colors.length) : t("عرض مختصر: أبرز {0} من {1} ألوان.", COMPACT, result.colors.length)}</span>
+        <span class="muted small">{all ? t("كل الألوان ({0})", result.colors.length) : t("أبرز {0} من {1}", COMPACT, result.colors.length)}</span>
       </div>
     {/if}
     <p class="muted small">{t("دقة المعاينة")} <span class="code">{result.previewWidth} × {result.previewHeight}</span></p>
@@ -314,7 +306,7 @@
 <style>
   .compare-btn { position: relative; overflow: hidden; }
   .compare-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  .compare-btn:has(input:focus-visible) { outline: 2px solid var(--accent-stroke); outline-offset: -2px; }
+  :global(:root.keyboard) .compare-btn:has(input:focus-visible) { outline: 2px solid var(--accent-stroke); outline-offset: -2px; }
   .count-ctrl { display: inline-flex; align-items: center; gap: 8px; }
   .target {
     display: grid;
@@ -324,11 +316,6 @@
     padding: 36px 16px 24px;
     border: 1.5px dashed var(--line);
     border-radius: 18px;
-    transition: border-color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
-  }
-  .over .target {
-    border-color: var(--accent-stroke);
-    background: var(--tint);
   }
   .well {
     display: grid;
@@ -390,7 +377,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    transition: border-color var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
   }
   .drop.compact {
     padding: 12px 16px;
@@ -398,9 +384,6 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-  }
-  .drop.compact.over {
-    border-color: var(--accent-stroke);
   }
   .drop p {
     margin: 0;

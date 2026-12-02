@@ -182,7 +182,7 @@
   {#if d.state === "sealed"}
     <div class="words" out:fade={{ duration: app.motion ? 220 : 0 }}>
       <h2>{t(d.palette ? "باقة جديدة بانتظارك" : "اكتشاف اليوم")}</h2>
-      <p class="muted">{t("باقة ألوان واحدة كل 24 ساعة، مستوحاة من مشهد طبيعي، بأدوار جاهزة للتصميم.")}</p>
+      <p class="muted">{t("أدوار جاهزة للتصميم في الوضعين الفاتح والداكن")}</p>
       <button class="pill pill-accent open" onclick={() => stage?.open()}><Icon name="sparkles" size={16} />{t("افتح الباقة")}</button>
       {#if d.palette}
         <p class="muted">{t("الباقة السابقة: ")}{app.language === "en" ? d.palette.english : d.palette.name}</p>

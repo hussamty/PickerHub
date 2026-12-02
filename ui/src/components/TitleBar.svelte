@@ -22,7 +22,10 @@
   const modeLabel = $derived(app.sharing ? "مشاركة الشاشة نشطة" : app.ws?.useWaylandScreenSharing ? "العدسة الحية جاهزة للاتصال" : "منتقي النظام");
 </script>
 
-<header class="bar glass glass-dense" data-tauri-drag-region dir="ltr">
+<!-- The bar follows the reading direction like the rest of the window: in Arabic the name and the
+     eyedropper sit on the right and the window buttons on the left, as Windows, GTK and macOS lay out
+     a right-to-left window. -->
+<header class="bar glass glass-dense" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
     <img src={mascot} alt="" width="26" height="26" />
     <span class="word" data-tauri-drag-region>PickerHub</span>
@@ -44,10 +47,10 @@
   </span>{/if}
   <div class="grow" data-tauri-drag-region></div>
   <button class="round" disabled={!app.draftUndo && !app.canUndo} onclick={() => app.undo()} title={t("تراجع · Ctrl+Z")} aria-label={t("تراجع · Ctrl+Z")}>
-    <Icon name="arrow-back-up" size={17} />
+    <Icon name="arrow-back-up" size={17} class="flip-rtl" />
   </button>
   <button class="round" disabled={!app.draftRedo && !app.canRedo} onclick={() => app.redo()} title={t("إعادة · Ctrl+Shift+Z")} aria-label={t("إعادة · Ctrl+Shift+Z")}>
-    <Icon name="arrow-forward-up" size={17} />
+    <Icon name="arrow-forward-up" size={17} class="flip-rtl" />
   </button>
   <ThemeSwitch />
   <span class="sep"></span>
@@ -63,7 +66,7 @@
     gap: 8px;
     height: 56px;
     margin: 8px 8px 0;
-    padding: 0 8px 0 12px;
+    padding-inline: 12px 8px;
     border-radius: 20px;
   }
   .brand {
@@ -80,7 +83,6 @@
   }
   .pick {
     min-height: 38px;
-    font-family: var(--font-arabic);
   }
   .mode {
     min-height: 38px;

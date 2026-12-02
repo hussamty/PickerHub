@@ -3,22 +3,27 @@
   // so it can be real glass over the page and follow the theme.
   import type { Snippet } from "svelte";
   import { t } from "../lib/i18n";
+  import { usingKeyboard } from "../lib/modality";
   import Icon from "./Icon.svelte";
 
   let {
     title,
     onclose,
     width = 460,
+    height,
     children,
-  }: { title: string; onclose: () => void; width?: number; children: Snippet } = $props();
+  }: { title: string; onclose: () => void; width?: number; height?: number; children: Snippet } = $props();
   let panel: HTMLElement;
   const id = `sheet-${Math.random().toString(36).slice(2, 8)}`;
-  // The first control takes focus; on close, focus goes back to what opened the sheet.
+  // The first control takes focus. On close, a keyboard user is taken back to what opened the sheet;
+  // after a click focus is let go, so it does not linger (with a ring, in WebKit) on that button.
   $effect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const focusable = panel?.querySelector<HTMLElement>("input, button:not(.close), select, textarea");
     focusable?.focus();
-    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+    return () => {
+      if (usingKeyboard() && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   });
   // Tab and Shift+Tab stay inside the sheet while it is open.
   function keys(e: KeyboardEvent) {
@@ -40,7 +45,9 @@
   aria-labelledby={id}
   tabindex="-1"
   bind:this={panel}
+  class:fixed={height !== undefined}
   style:width="min({width}px, calc(100vw - 48px))"
+  style:height={height === undefined ? undefined : `min(${height}px, calc(100vh - 80px))`}
   onkeydown={keys}
 >
   <div class="head">
@@ -94,5 +101,12 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+  /* A sheet of fixed size (Settings) keeps its frame whatever it shows; its content fills the body
+     and scrolls inside itself. */
+  .sheet.fixed .body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
   }
 </style>

@@ -107,7 +107,8 @@
   }
   function move(e: PointerEvent) {
     if (!dragging) return;
-    const dx = e.clientX - pressX;
+    // The knob travels toward the end of the line: rightward in English, leftward in Arabic.
+    const dx = (e.clientX - pressX) * (app.language === "ar" ? -1 : 1);
     if (Math.abs(dx) > 3) moved = true;
     if (moved) set(Math.min(1, Math.max(0, pressT + dx / Travel)));
   }
@@ -123,7 +124,6 @@
 
 <button
   class="switch"
-  dir="ltr"
   role="switch"
   aria-checked={t01 >= 0.5}
   aria-label={t("تبديل المظهر بين الفاتح والداكن")}
@@ -168,9 +168,10 @@
   }
   /* The thumb is a raised tile that turns from charcoal to paper white as it travels. */
   .thumb {
+    --toward-end: 1;
     position: absolute;
     top: 3px;
-    left: 3px;
+    inset-inline-start: 3px;
     display: grid;
     place-items: center;
     width: 28px;
@@ -180,7 +181,10 @@
     box-shadow:
       0 1px 3px rgb(0 0 0 / 0.3),
       inset 0 1px 0 rgb(255 255 255 / calc(0.14 + var(--k) * 0.5));
-    transform: translate3d(calc(var(--k) * var(--travel)), 0, 0);
+    transform: translate3d(calc(var(--k) * var(--travel) * var(--toward-end)), 0, 0);
+  }
+  :global([dir="rtl"]) .thumb {
+    --toward-end: -1;
   }
   canvas {
     display: block;

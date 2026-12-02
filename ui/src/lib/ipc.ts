@@ -47,6 +47,7 @@ export const ipc = {
     invoke<ArrayBuffer>("analyze_image_file", { count }).then((b) => (b.byteLength ? readImage(b) : null)),
   pick: () => invoke<{ hex: string; copied: string | null; snapshot: Snapshot } | null>("pick"),
   pickMany: (palette: string) => invoke<Snapshot>("pick_many", { palette }),
+  showWindow: () => invoke<void>("show_window"),
   trayLabels: (labels: { pick: string; show: string; hide: string; settings: string; quit: string }) =>
     invoke<void>("tray_labels", { labels }),
   trayAvailable: () => invoke<boolean>("tray_available"),

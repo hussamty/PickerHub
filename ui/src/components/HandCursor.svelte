@@ -5,7 +5,7 @@
      in use (html.hand-cursor, app.css); touch, pens, forced colors and text fields keep the system one. -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { HOTSPOT, MARGIN, mode, want, type Mode, type Want } from "../lib/hand";
+  import { BOX, HOTSPOT, ORIGIN, mode, outsideClient, place, want, type Mode, type Want } from "../lib/hand";
 
   let hand: HTMLDivElement;
   // Pose and visibility change a few times a second at most; the position, every frame, bypasses them.
@@ -41,17 +41,40 @@
     };
     const pose = () => (current = mode(wanted, pressed));
     // The position is written in the pointer event itself rather than on the next animation frame,
-    // so the hand is drawn in the same frame as the move instead of one frame behind the mouse.
+    // so the hand is drawn in the same frame as the move instead of one frame behind the mouse. It
+    // lands on whole device pixels (lib/hand.ts), so its layer is never resampled.
     const paint = () => {
-      hand.style.transform = `translate3d(${x - HOTSPOT.x - MARGIN}px, ${y - HOTSPOT.y - MARGIN}px, 0)`;
+      const [left, top] = place(x, y, devicePixelRatio);
+      hand.style.transform = `translate3d(${left}px, ${top}px, 0)`;
     };
+    // Chromium (WebView2) draws its own arrow over a native scrollbar, whatever the page asks for;
+    // there the hand steps aside instead of showing on top of it.
+    const chromium = /\b(Chrome|Edg)\//.test(navigator.userAgent);
+    let scroller: HTMLElement | null = null;
+    let onBar = false;
+    const scrollContainer = (target: EventTarget | null): HTMLElement | null => {
+      if (!chromium || !(target instanceof HTMLElement) || target === root || target === document.body) return null;
+      if (target.scrollHeight <= target.clientHeight && target.scrollWidth <= target.clientWidth) return null;
+      const style = getComputedStyle(target);
+      return /auto|scroll/.test(style.overflowY + style.overflowX) ? target : null;
+    };
+    const overBar = () =>
+      !!scroller &&
+      outsideClient(x, y, scroller.getBoundingClientRect(), {
+        left: scroller.clientLeft,
+        top: scroller.clientTop,
+        width: scroller.clientWidth,
+        height: scroller.clientHeight,
+      });
     // What is under a pointer that has not moved can change (a menu closes, a page changes).
     const reread = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (!visible) return;
-        wanted = read(document.elementFromPoint(x, y));
+        if (!visible && !onBar) return;
+        const under = document.elementFromPoint(x, y);
+        scroller = scrollContainer(under);
+        wanted = read(under);
         pose();
       });
     };
@@ -78,10 +101,12 @@
       }
       if (!root.classList.contains("hand-cursor")) use(true);
       paint();
-      visible = true;
+      onBar = overBar();
+      visible = !onBar;
     };
     const over = (e: PointerEvent) => {
       if (!mouse(e)) return;
+      scroller = scrollContainer(e.target);
       wanted = read(e.target);
       pose();
     };
@@ -150,7 +175,7 @@
 </script>
 
 <div class="hand" bind:this={hand} data-mode={current} data-visible={visible} aria-hidden="true">
-  <svg viewBox="{-MARGIN} {-MARGIN} {28 + 2 * MARGIN} {28 + 2 * MARGIN}" width={28 + 2 * MARGIN} height={28 + 2 * MARGIN}>
+  <svg viewBox="{HOTSPOT.x - ORIGIN.x} {HOTSPOT.y - ORIGIN.y} {BOX} {BOX}" width={BOX} height={BOX}>
     <defs>
       <linearGradient id="hand-sheen" gradientUnits="userSpaceOnUse" x1="5" y1="2" x2="17" y2="20">
         <stop offset="0" stop-color="#fff" stop-opacity="0.26" />
@@ -229,11 +254,14 @@
     z-index: var(--z-cursor);
     pointer-events: none;
   }
+  /* A plain, transparent box exactly as large as the drawing's view box, so the layer has no edge
+     of its own to show; it moves on whole device pixels (paint). */
   .hand {
-    width: 40px;
-    height: 40px;
+    width: 41px;
+    height: 41px;
+    background: none;
     will-change: transform;
-    contain: layout style size;
+    contain: layout style;
     opacity: 0;
   }
   .hand[data-visible="true"] {
