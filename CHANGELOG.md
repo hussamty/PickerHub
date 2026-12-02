@@ -1,3 +1,15 @@
+# 2.0.0-beta.12 — a mirrored workbench and a tray that keeps up
+
+- Keep the tray's Show/Hide item true to the window. Closing the window to the tray now offers Show PickerHub at once (on Linux it kept offering Hide), and minimizing, restoring and the tray's own Show and Hide keep it in step.
+- Mirror the whole layout for English: the side menu sits on the left, the title bar starts with PickerHub on the left, and the card deck, the theme switch and the color actions follow. In Arabic the window buttons move to the left, and undo and redo point along the reading direction.
+- Drop an image anywhere in the window to extract its colors. Other files are refused with a message, and a dropped file or link no longer replaces the interface.
+- Update the color's name, values and harmony live while the HSV and OKLCH sliders move, not only on release.
+- Show focus rings for keyboard navigation only. The ring no longer stays on Settings after the sheet closes.
+- Remove the square around the custom hand cursor on Windows, and the system pointer that showed on top of it over slider thumbs.
+- Keep every contrast checker control in place at any text size, and give Settings one fixed size whose sections scroll inside it.
+- Open the side menu more calmly, with the yellow marker growing from a circle into its row in step with the panel.
+- Shorten helper and status text in both languages.
+
 # 2.0.0-beta.11 — an aligned side menu and a quicker hand
 
 - Line each side menu label up with its icon when the menu opens; every label sat one row below its icon, so the current tool's yellow pill looked misplaced.

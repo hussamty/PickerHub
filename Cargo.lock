@@ -3055,7 +3055,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-app"
-version = "2.0.0-beta.11"
+version = "2.0.0-beta.12"
 dependencies = [
  "arboard",
  "ashpd",
@@ -3084,7 +3084,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-capture"
-version = "2.0.0-beta.11"
+version = "2.0.0-beta.12"
 dependencies = [
  "ashpd",
  "block2",
@@ -3101,7 +3101,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-store"
-version = "2.0.0-beta.11"
+version = "2.0.0-beta.12"
 dependencies = [
  "dirs 6.0.0",
  "pickerhub",
