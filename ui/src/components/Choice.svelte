@@ -35,8 +35,9 @@
     padding: 3px;
     gap: 2px;
     border-radius: 999px;
-    background: var(--tint);
-    border: 1px solid var(--line);
+    background: var(--glass-sheen), var(--glass-control-fill);
+    border: 1px solid var(--glass-control-line);
+    box-shadow: var(--glass-control-shadow);
   }
   .choice.disabled {
     opacity: 0.5;
@@ -58,8 +59,13 @@
       background-color var(--dur-hover) var(--ease-out),
       color var(--dur-hover) var(--ease-out);
   }
-  button:hover:not(:disabled) {
-    background-color: var(--tint-strong);
+  @media (hover: hover) and (pointer: fine) {
+    button:hover:not(:disabled) {
+      background-color: var(--glass-control-hover);
+    }
+  }
+  button:active:not(:disabled) {
+    box-shadow: var(--glass-pressed-shadow);
   }
   button.on,
   button.on:hover {

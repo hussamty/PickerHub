@@ -12,7 +12,7 @@
 <div class="announce" role="alert">{#each app.toasts.filter((x) => x.tone === "error").slice(-1) as toast (toast.id)}{t(toast.text, ...(toast.args ?? []))}{/each}</div>
 <div class="toasts">
   {#each app.toasts as toast (toast.id)}
-    <button onpointerenter={() => app.pause(toast.id)} onpointerleave={() => toast.tone !== "error" && app.resume(toast.id)} onfocus={() => app.pause(toast.id)} onblur={() => toast.tone !== "error" && app.resume(toast.id)} onclick={() => app.dismiss(toast.id)} class="toast glass glass-dense" class:error={toast.tone === "error"} transition:fly={{ y: 16, duration: app.motion ? 240 : 0, easing: (k) => 1 - Math.pow(1 - k, 3) }}>
+    <button onpointerenter={() => app.pause(toast.id)} onpointerleave={() => toast.tone !== "error" && app.resume(toast.id)} onfocus={() => app.pause(toast.id)} onblur={() => toast.tone !== "error" && app.resume(toast.id)} onclick={() => app.dismiss(toast.id)} class="toast glass glass-thick glass-floating glass-interactive" class:error={toast.tone === "error"} transition:fly={{ y: 16, duration: app.motion ? 240 : 0, easing: (k) => 1 - Math.pow(1 - k, 3) }}>
       {#if toast.color}<span class="chip" style:background={toast.color}></span>{/if}
       <span>{t(toast.text, ...(toast.args ?? []))}</span>
     </button>

@@ -94,7 +94,7 @@
 
 {#if active}
   <div class="drop" aria-hidden="true">
-    <div class="note glass glass-dense">
+    <div class="note glass glass-thick glass-floating">
       <Icon name="photo" size={20} />
       <span>{t("أفلت الصورة لاستخراج ألوانها")}</span>
     </div>

@@ -78,7 +78,7 @@
     <Icon name="chevron-down" size={14} class="chev {open ? 'up' : ''}" />
   </button>
   {#if open}
-    <ul class="menu glass glass-dense" class:above {id} bind:this={list} style:max-height="{available}px" role="listbox" aria-label={label ? t(label) : undefined}>
+    <ul class="menu glass glass-thick glass-live glass-elevated" class:above {id} bind:this={list} style:max-height="{available}px" role="listbox" aria-label={label ? t(label) : undefined}>
       {#each options as option, i}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li id="{id}-{i}" role="option" aria-selected={i === value} class:on={i === value} class:active={i === active} onclick={() => choose(i)} onpointermove={() => (active = i)}>
@@ -110,6 +110,8 @@
     rotate: 180deg;
   }
   .menu {
+    --menu-radius: 16px;
+    --menu-inset: 6px;
     position: absolute;
     z-index: var(--z-menu);
     top: calc(100% + 6px);
@@ -117,9 +119,9 @@
     min-width: 100%;
     box-sizing: border-box;
     margin: 0;
-    padding: 6px;
+    padding: var(--menu-inset);
     list-style: none;
-    border-radius: 16px;
+    border-radius: var(--menu-radius);
     overflow: auto;
     scrollbar-width: thin;
     transform-origin: top;
@@ -144,7 +146,7 @@
     min-height: 36px;
     box-sizing: border-box;
     padding: 6px 12px;
-    border-radius: 10px;
+    border-radius: calc(var(--menu-radius) - var(--menu-inset));
     font-size: var(--text-control);
     font-weight: 500;
     white-space: nowrap;
@@ -152,7 +154,10 @@
     --hand: pointer;
   }
   li.active {
-    background: var(--tint-strong);
+    background: var(--glass-control-hover);
+  }
+  li:active {
+    box-shadow: var(--glass-pressed-shadow);
   }
   li.on {
     color: var(--accent-text);

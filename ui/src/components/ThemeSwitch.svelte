@@ -156,15 +156,20 @@
     width: 64px;
     height: 36px;
     border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--tint);
-    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.18);
+    border: 1px solid var(--glass-control-line);
+    background: var(--glass-sheen), var(--glass-control-fill);
+    box-shadow: var(--glass-control-shadow);
     cursor: pointer;
     touch-action: none;
     transition: background-color var(--dur-hover) var(--ease-out);
   }
-  .switch:hover {
-    background-color: var(--tint-strong);
+  @media (hover: hover) and (pointer: fine) {
+    .switch:hover {
+      background-color: var(--glass-control-hover);
+    }
+  }
+  .switch:active {
+    box-shadow: var(--glass-pressed-shadow);
   }
   /* The thumb is a raised tile that turns from charcoal to paper white as it travels. */
   .thumb {

@@ -188,7 +188,7 @@
 
 <div class="guide" dir="ltr" bind:clientWidth={width} style:height="{geo.height}px">
   <div
-    class="frame glass"
+    class="frame glass glass-regular"
     role="slider"
     tabindex="0"
     aria-label={t("ألوان الصورة")}
@@ -212,7 +212,7 @@
     {@const c = colors[i]}
     {@const s = labelState[i]}
     <button
-      class="label glass"
+      class="label glass-surface glass-thick glass-interactive glass-elevated"
       class:hot={hot === i}
       dir={app.language === "ar" ? "rtl" : "ltr"}
       style:left="{p.label.x}px"
@@ -255,9 +255,6 @@
     padding: 12px;
     box-sizing: border-box;
     border-radius: 22px;
-    background:
-      var(--glass-sheen),
-      var(--card-tint);
     cursor: crosshair;
     --hand: precision;
   }
@@ -274,7 +271,7 @@
     border-radius: 12px;
   }
   :global(:root.keyboard) .frame:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--focus);
     outline-offset: 3px;
   }
   .cursor {
@@ -298,21 +295,21 @@
     gap: 9px;
     padding: 6px 10px;
     border-radius: 14px;
-    background:
-      var(--glass-sheen),
-      var(--sheet-tint);
+    background: var(--glass-material-background);
     border: 1px solid var(--glass-rim);
-    box-shadow: var(--glass-shadow-small);
+    box-shadow: var(--glass-material-shadow);
     cursor: pointer;
     will-change: transform, opacity;
-    transition: box-shadow var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
+    transition: border-color var(--dur-hover) var(--ease-out);
   }
   .label.hot {
-    border-color: var(--color-brand);
-    box-shadow: var(--glass-shadow-small);
+    border-color: var(--accent-stroke);
+  }
+  .label:active {
+    box-shadow: var(--glass-pressed-shadow);
   }
   :global(:root.keyboard) .label:focus-visible {
-    outline: 2px solid var(--color-brand);
+    outline: 2px solid var(--focus);
   }
   .chip {
     width: 18px;

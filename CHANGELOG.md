@@ -1,3 +1,11 @@
+# 2.0.0-beta.13 — a shared glass material system
+
+- Give glass surfaces four shared recipes: thin for compact surfaces, regular for panels, thick for overlays, and interactive for controls. Tune the tint, diffusion and top-left lighting separately for light and dark themes, with visible background color and sharper edges.
+- Separate material thickness from elevation, pairing contact and ambient shadows so a floating surface can stay light without losing its place above the page.
+- Bring existing glass panels, navigation, dialogs, menus and controls onto the shared material tokens while preserving their layout and behavior. Keep color swatches, images and other exact-color content opaque.
+- Give interactive glass a restrained hover sheen, a firmer pressed edge and persistent keyboard focus. Preserve selected, disabled and validation states, with reduced-motion, reduced-transparency and forced-colors treatments.
+- Provide readable solid surfaces when backdrop filtering is unavailable, and share diffusion across nested surfaces to keep rendering cost restrained.
+
 # 2.0.0-beta.12 — a mirrored workbench and a tray that keeps up
 
 - Keep the tray's Show/Hide item true to the window. Closing the window to the tray now offers Show PickerHub at once (on Linux it kept offering Hide), and minimizing, restoring and the tray's own Show and Hide keep it in step.

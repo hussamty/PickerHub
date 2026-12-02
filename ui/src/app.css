@@ -100,17 +100,30 @@
 }
 
 /* ---------- Glass system ----------
-   One material for everything that floats: a translucent tint per layer (glass-tint for panes,
-   sheet-tint for what opens over the page, dense-tint for small dense strips), the same sheen from the
-   top-left corner, a lit 1px rim, one blur and two shadow sizes. The tints and the sheen strength
-   change with the theme below; these compositions do not.
-   Layers, bottom to top: page, spine 20, menus 30, scrim 40, sheets 41, toasts 60, cursor 99999. */
+   CSS approximation of liquid glass, not an Apple platform material. Thickness chooses the
+   transmission/diffusion; elevation chooses contact/ambient shadows independently. One top-left
+   light source, with no filter or decorative layer above content. See docs/liquid-glass.md.
+   Layers: page, spine 20, menus 30, scrim 40, sheets 41, toasts 60, cursor 99999. */
 :root {
-  --glass-sheen: linear-gradient(160deg, rgb(255 255 255 / var(--sheen)) 0%, transparent 42%);
-  --glass-blur: blur(18px) saturate(150%);
-  --glass-shadow: 0 10px 30px var(--glass-shade);
-  --glass-shadow-small: 0 4px 14px var(--glass-shade);
-  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --glass-thin-blur: 10px;
+  --glass-regular-blur: 18px;
+  --glass-thick-blur: 26px;
+  --glass-thin-saturation: 135%;
+  --glass-regular-saturation: 145%;
+  --glass-thick-saturation: 155%;
+  --glass-sheen: linear-gradient(135deg, var(--glass-soft-light), transparent 46%, var(--glass-edge));
+  --glass-lighting: inset 1px 1px 0 var(--glass-light), inset 0 2px 5px var(--glass-soft-light), inset -1px -1px 0 var(--glass-edge);
+  --glass-shadow-small: 0 1px 2px var(--glass-contact), 0 4px 12px var(--glass-ambient);
+  --glass-shadow: 0 2px 3px var(--glass-contact), 0 10px 28px var(--glass-ambient);
+  --glass-shadow-floating: 0 3px 6px var(--glass-contact), 0 20px 54px var(--glass-ambient);
+  --glass-control-shadow: inset 1px 1px 0 var(--glass-light), inset -1px -1px 0 var(--glass-edge), 0 1px 2px var(--glass-contact);
+  --glass-pressed-shadow: inset 1px 1px 0 var(--glass-press-light), inset 0 1px 3px var(--glass-contact), 0 1px 1px var(--glass-contact);
+  --glass-hover-duration: var(--dur-hover);
+  --glass-press-duration: var(--dur-press);
+  --glass-ease: var(--ease-out);
+  /* No grain or refraction by default: the small neutral panels show no banding, and actual color
+     samples must stay exact. Any future decorative distortion belongs on a separate edge layer. */
+  --glass-grain-opacity: 0;
   --z-spine: 20;
   --z-menu: 30;
   --z-scrim: 40;
@@ -136,17 +149,29 @@
   --focus: #fff000;
   --danger: #ff9e94;
   --keycap: rgb(255 255 255 / 0.1);
-  --glass-tint: rgb(255 255 255 / 0.06);
-  --glass-rim: rgb(255 255 255 / 0.26);
-  --glass-shade: rgb(0 0 0 / 0.42);
-  --card-tint: rgb(255 255 255 / 0.1);
-  --dense-tint: rgb(26 26 24 / 0.95);
-  --sheet-tint: rgb(25 25 23 / 0.9);
+  --glass-thin-tint: rgb(17 17 15 / 0.78);
+  --glass-regular-tint: rgb(24 24 21 / 0.82);
+  --glass-thick-tint: rgb(24 24 22 / 0.92);
+  --glass-thin-fallback: #242422;
+  --glass-regular-fallback: #272725;
+  --glass-thick-fallback: #20201e;
+  --glass-brightness: 104%;
+  --glass-rim: rgb(255 255 244 / 0.10);
+  --glass-light: rgb(255 255 244 / 0.26);
+  --glass-soft-light: rgb(255 255 244 / 0.045);
+  --glass-press-light: rgb(255 255 244 / 0.42);
+  --glass-edge: rgb(0 0 0 / 0.16);
+  --glass-contact: rgb(0 0 0 / 0.32);
+  --glass-ambient: rgb(0 0 0 / 0.28);
+  --glass-muted: #d4d4ca;
+  --glass-control-line: #b0b0a5;
+  --glass-control-fill: rgb(0 0 0 / 0.12);
+  --glass-control-hover: rgb(255 255 244 / 0.09);
+  --glass-interactive-sheen: rgb(255 255 244 / 0.07);
   --scrim: rgb(0 0 0 / 0.55);
   --pool-yellow: rgb(255 240 0 / 0.16);
   --pool-neutral: rgb(255 255 255 / 0.09);
   --pool-core: rgb(255 240 0 / 0.06);
-  --sheen: 0.06;
   color-scheme: dark;
 }
 [data-theme="light"] {
@@ -163,17 +188,29 @@
   --focus: #111111;
   --danger: #a42635;
   --keycap: rgb(17 17 17 / 0.08);
-  --glass-tint: rgb(255 255 255 / 0.62);
-  --glass-rim: rgb(255 255 255 / 1);
-  --glass-shade: rgb(17 17 17 / 0.1);
-  --card-tint: rgb(255 255 255 / 0.6);
-  --dense-tint: rgb(255 255 255 / 0.96);
-  --sheet-tint: rgb(255 255 255 / 0.94);
+  --glass-thin-tint: rgb(252 252 248 / 0.74);
+  --glass-regular-tint: rgb(252 252 248 / 0.78);
+  --glass-thick-tint: rgb(252 252 248 / 0.90);
+  --glass-thin-fallback: #eeeee8;
+  --glass-regular-fallback: #f4f4ee;
+  --glass-thick-fallback: #fafaf5;
+  --glass-brightness: 100%;
+  --glass-rim: rgb(49 49 38 / 0.16);
+  --glass-light: rgb(255 255 255 / 0.82);
+  --glass-soft-light: rgb(255 255 255 / 0.16);
+  --glass-press-light: rgb(255 255 255 / 0.98);
+  --glass-edge: rgb(49 49 38 / 0.045);
+  --glass-contact: rgb(31 31 20 / 0.14);
+  --glass-ambient: rgb(31 31 20 / 0.10);
+  --glass-muted: #41413b;
+  --glass-control-line: #5c5c54;
+  --glass-control-fill: rgb(255 255 255 / 0.32);
+  --glass-control-hover: rgb(17 17 12 / 0.07);
+  --glass-interactive-sheen: rgb(255 255 255 / 0.30);
   --scrim: rgb(17 17 17 / 0.36);
   --pool-yellow: rgb(255 240 0 / 0.24);
   --pool-neutral: rgb(17 17 17 / 0.07);
   --pool-core: rgb(255 240 0 / 0.1);
-  --sheen: 0.5;
   color-scheme: light;
 }
 
@@ -272,35 +309,115 @@
     var(--canvas);
 }
 
-/* ---------- Glass ----------
-   Panes are frosted: tint, sheen and a lit rim. A live blur is kept for surfaces that open over
-   moving content (the spine and sheets); on large panes it costs a filter pass per frame for a change
-   the soft room behind them barely shows (docs/tauri-migration-plan.md 6.2). */
+/* ---------- Material recipes ----------
+   `.glass` retains the existing geometry API. `.glass-surface` provides the same material for
+   components that own their position and curvature. Reset recipe variables ON EACH surface so a
+   nested regular panel does not accidentally inherit a thick parent's recipe or elevation. */
+:where(.glass, .glass-surface) {
+  --glass-fill: var(--glass-regular-tint);
+  --glass-fallback: var(--glass-regular-fallback);
+  --glass-filter: blur(var(--glass-regular-blur)) saturate(var(--glass-regular-saturation)) brightness(var(--glass-brightness));
+  --glass-elevation: var(--glass-shadow-small);
+  --glass-material-background: var(--glass-sheen), var(--glass-fallback);
+  --glass-material-shadow: var(--glass-lighting), var(--glass-elevation);
+  --muted: var(--glass-muted);
+  background: var(--glass-material-background);
+  border-color: var(--glass-rim);
+  box-shadow: var(--glass-material-shadow);
+}
 @utility glass {
   position: relative;
-  background: var(--glass-sheen), var(--glass-tint);
   border: 1px solid var(--glass-rim);
   border-radius: var(--radius-pane);
-  box-shadow: var(--glass-shadow), var(--glass-highlight);
 }
-@utility glass-live {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+.glass-thin {
+  --glass-fill: var(--glass-thin-tint);
+  --glass-fallback: var(--glass-thin-fallback);
+  --glass-filter: blur(var(--glass-thin-blur)) saturate(var(--glass-thin-saturation)) brightness(var(--glass-brightness));
 }
-@utility glass-dense {
-  background: var(--glass-sheen), var(--dense-tint);
+.glass-regular {
+  --glass-fill: var(--glass-regular-tint);
+  --glass-fallback: var(--glass-regular-fallback);
+  --glass-filter: blur(var(--glass-regular-blur)) saturate(var(--glass-regular-saturation)) brightness(var(--glass-brightness));
 }
-/* Full glass: a live blur behind the large panes only. Small glass (labels, toasts, the title bar's
-   dense strip) gains nothing visible from it and would add a filter pass each. */
-.full-glass .glass:not(.glass-dense):not(.label):not(.sheet) {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+.glass-thick {
+  --glass-fill: var(--glass-thick-tint);
+  --glass-fallback: var(--glass-thick-fallback);
+  --glass-filter: blur(var(--glass-thick-blur)) saturate(var(--glass-thick-saturation)) brightness(var(--glass-brightness));
 }
-.reduce-transparency .glass,
-.reduce-transparency .glass-live {
-  background: var(--raised);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+.glass-elevated { --glass-elevation: var(--glass-shadow); }
+.glass-floating { --glass-elevation: var(--glass-shadow-floating); }
+
+/* Readable solid base above, transmission only where filtering is supported. Large page panels
+   keep the existing Full glass opt-in: the smooth room needs no extra GPU filter by default. Small
+   controls/labels share their parent's diffusion and never acquire a backdrop-filter of their own. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :where(.glass, .glass-surface) {
+    --glass-material-background: var(--glass-sheen), var(--glass-fill);
+  }
+  .glass-live,
+  .full-glass :is(.glass, .glass-panel):not(.glass-thin, .glass-thick, .glass-opaque) {
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+  /* One filter per nested panel. Popups opt in explicitly because they cross panel boundaries. */
+  .full-glass .glass .glass:not(.glass-live) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.glass-opaque,
+.reduce-transparency :is(.glass, .glass-surface) {
+  --glass-material-background: var(--glass-sheen), var(--glass-fallback);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(.glass, .glass-surface) {
+    --glass-material-background: var(--glass-sheen), var(--glass-fallback);
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* Interactive recipe: no new blur layer or geometry. The sheen is clipped to its own curved box;
+   the control itself stays overflow-visible for keyboard rings and anchored menus. */
+:where(.glass-interactive, .pill, .round, .field) {
+  position: relative;
+  transition: background-color var(--glass-hover-duration) var(--glass-ease),
+    border-color var(--glass-hover-duration) var(--glass-ease),
+    transform var(--glass-press-duration) var(--glass-ease);
+}
+:where(button.glass-interactive, button.pill:not(.pill-accent, .pill-quiet, .on-color), button.round:not(.on-color)) {
+  isolation: isolate;
+}
+:where(button.glass-interactive, button.pill:not(.pill-accent, .pill-quiet, .on-color), button.round:not(.on-color))::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, var(--glass-interactive-sheen), transparent 65%);
+  opacity: 0;
+  transform: translate3d(-1px, -1px, 0);
+  pointer-events: none;
+  transition: opacity var(--glass-hover-duration) var(--glass-ease), transform var(--glass-hover-duration) var(--glass-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(.glass-interactive:not(.glass, .glass-surface), .pill:not(.pill-accent, .pill-quiet, .on-color), .round:not(.on-color)):not(:disabled, [aria-disabled="true"]):hover {
+    background-color: var(--glass-control-hover);
+  }
+  :where(button.glass-interactive, button.pill, button.round):not(:disabled, [aria-disabled="true"]):hover::after {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+:where(.glass-interactive, .pill, .round):not(:disabled, [aria-disabled="true"]):active {
+  box-shadow: var(--glass-pressed-shadow);
+}
+:where(.glass-interactive):is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ---------- Controls ----------
@@ -313,8 +430,9 @@
   min-height: var(--control-height);
   padding-inline: 16px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--tint);
+  border: 1px solid var(--glass-control-line);
+  background: var(--glass-control-fill);
+  box-shadow: var(--glass-control-shadow);
   font-size: var(--text-control);
   font-weight: 500;
   white-space: nowrap;
@@ -323,9 +441,6 @@
     background-color var(--dur-hover) var(--ease-out),
     border-color var(--dur-hover) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
-  &:hover {
-    background-color: var(--tint-strong);
-  }
   &:active {
     transform: scale(0.97);
   }
@@ -341,15 +456,16 @@
   border-color: transparent;
   font-weight: 600;
   box-shadow: var(--glass-shadow-small); /* the yellow fill is the emphasis; no colored glow */
-  &:hover {
-    background-color: var(--accent-hover);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) { background-color: var(--accent-hover); }
   }
 }
 @utility pill-quiet {
   background: transparent;
   border-color: transparent;
-  &:hover {
-    background-color: var(--tint);
+  box-shadow: none;
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) { background-color: var(--tint); }
   }
 }
 @utility round {
@@ -359,15 +475,13 @@
   height: var(--control-height);
   padding: 0;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--tint);
+  border: 1px solid var(--glass-control-line);
+  background: var(--glass-control-fill);
+  box-shadow: var(--glass-control-shadow);
   cursor: pointer;
   transition:
     background-color var(--dur-hover) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
-  &:hover {
-    background-color: var(--tint-strong);
-  }
   &:active {
     transform: scale(0.94);
   }
@@ -382,19 +496,21 @@
   min-height: 44px;
   padding-inline: 16px;
   border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--tint);
+  border: 1px solid var(--glass-control-line);
+  background: var(--glass-control-fill);
+  box-shadow: inset 1px 1px 0 var(--glass-light), inset 0 1px 3px var(--glass-contact);
   outline: none;
   transition:
     border-color var(--dur-hover) var(--ease-out),
     background-color var(--dur-hover) var(--ease-out);
-  &:hover {
-    border-color: var(--glass-rim);
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) { border-color: var(--ink); }
   }
   &:focus {
     border-color: var(--accent-stroke);
-    background-color: transparent;
   }
+  &[aria-invalid="true"] { border-color: var(--danger); }
+  &:disabled { opacity: 0.45; cursor: default; }
   &:focus-visible {
     --focus-offset: 1px;
   }
@@ -487,6 +603,52 @@ html.hand-cursor input::file-selector-button {
   cursor: none !important;
 }
 @media (forced-colors: active) {
+  :is(.glass, .glass-surface) {
+    --glass-material-background: Canvas;
+    --glass-material-shadow: none;
+    --muted: CanvasText;
+    background: Canvas !important;
+    color: CanvasText;
+    border-color: CanvasText !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :is(.pill, .round, .field, .choice, .toggle .track, .switch) {
+    background: ButtonFace !important;
+    color: ButtonText !important;
+    border-color: ButtonText !important;
+    box-shadow: none !important;
+  }
+  :is(.pill, .round, .glass-interactive)::after { display: none; }
+  :is(.pill-accent, .choice button.on, .toggle input:checked + .track, .spine .marker.active) {
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  /* These selected surfaces already use the user's system palette. Chromium otherwise paints
+     automatic text backplates over their HighlightText, hiding labels inside nested spans. */
+  :is(.pill-accent, .choice button.on, .spine .row.active, .spine .marker.active, .toggle input:checked + .track),
+  :is(.pill-accent, .choice button.on, .spine .row.active, .spine .marker.active, .toggle input:checked + .track) * {
+    forced-color-adjust: none !important;
+    color: HighlightText !important;
+    -webkit-text-fill-color: HighlightText !important;
+  }
+  .spine .row.active { color: HighlightText !important; }
+  .toggle .thumb { background: ButtonText !important; }
+  .toggle input:checked + .track .thumb { background: HighlightText !important; }
+  .switch .thumb {
+    background: ButtonText !important;
+    outline: 1px solid ButtonFace;
+    box-shadow: none;
+  }
+  :root.keyboard :focus-visible,
+  :root.keyboard input:focus-visible + .track {
+    outline-color: Highlight !important;
+  }
+  :disabled, :disabled * {
+    color: GrayText !important;
+    -webkit-text-fill-color: GrayText !important;
+  }
   html.hand-cursor,
   html.hand-cursor * {
     cursor: auto !important;

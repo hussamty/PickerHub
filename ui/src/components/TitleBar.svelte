@@ -25,7 +25,7 @@
 <!-- The bar follows the reading direction like the rest of the window: in Arabic the name and the
      eyedropper sit on the right and the window buttons on the left, as Windows, GTK and macOS lay out
      a right-to-left window. -->
-<header class="bar glass glass-dense" data-tauri-drag-region>
+<header class="bar glass glass-thin glass-elevated" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
     <img src={mascot} alt="" width="26" height="26" />
     <span class="word" data-tauri-drag-region>PickerHub</span>

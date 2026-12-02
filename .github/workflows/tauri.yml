@@ -39,6 +39,7 @@ jobs:
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/tray_state.py
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --pages
+          xvfb-run -a -s '-screen 0 1400x1000x24' python3 tests/glass_material.py
           # The accessibility audit runs on its own build: axe-core in the interface, prototypes unfrozen.
           VITE_QA=1 npm --prefix ui run build
           TAURI_CONFIG='{"app":{"security":{"freezePrototype":false}}}' cargo build --locked -p pickerhub-app --features custom-protocol,qa
@@ -55,6 +56,8 @@ jobs:
             target/release/bundle/nsis/*.exe
             target/release/bundle/dmg/*.dmg
             dist/qa-tauri/*.png
+            dist/qa-glass/*.png
+            dist/qa-glass/contrast.json
   supply-chain:
     runs-on: ubuntu-24.04
     steps:

@@ -74,7 +74,7 @@
 <!-- The menu lives in the window's top layer, outside the page's landmarks: a named region holds it. -->
 <section class="region" aria-labelledby={id}>
 <div
-  class="menu glass glass-dense"
+  class="menu glass glass-thick glass-live glass-elevated"
   class:anchored={!!anchor}
   class:above={place && !place.below}
   class:measuring={!!anchor && !place}
@@ -118,6 +118,8 @@
     animation: fade-in var(--dur-menu) var(--ease-out);
   }
   .menu {
+    --menu-radius: 18px;
+    --menu-inset: 6px;
     position: fixed;
     z-index: var(--z-sheet);
     box-sizing: border-box;
@@ -128,8 +130,8 @@
     max-width: min(360px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
     overflow-y: auto;
-    padding: 6px;
-    border-radius: 18px;
+    padding: var(--menu-inset);
+    border-radius: var(--menu-radius);
     outline: none;
     scrollbar-width: thin;
     animation: menu-in var(--dur-menu) var(--ease-out);
@@ -187,16 +189,23 @@
     gap: 16px;
     min-height: 36px;
     padding: 6px 12px;
-    border-radius: 12px;
+    border-radius: calc(var(--menu-radius) - var(--menu-inset));
     font-size: var(--text-control);
     font-weight: 500;
     cursor: pointer;
     --focus-offset: -2px;
     transition: background-color var(--dur-hover) var(--ease-out);
   }
-  button:hover,
+  @media (hover: hover) and (pointer: fine) {
+    button:hover {
+      background-color: var(--glass-control-hover);
+    }
+  }
   :global(:root.keyboard) button:focus-visible {
-    background-color: var(--tint-strong);
+    background-color: var(--glass-control-hover);
+  }
+  button:active {
+    box-shadow: var(--glass-pressed-shadow);
   }
   .label {
     overflow: hidden;

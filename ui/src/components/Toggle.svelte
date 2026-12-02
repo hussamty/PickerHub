@@ -40,8 +40,9 @@
     width: 44px;
     height: 26px;
     border-radius: 999px;
-    background: var(--tint-strong);
-    border: 1px solid var(--line);
+    background: var(--glass-sheen), var(--glass-control-fill);
+    border: 1px solid var(--glass-control-line);
+    box-shadow: var(--glass-control-shadow);
     transition: background-color var(--dur-hover) var(--ease-out);
   }
   .thumb {
@@ -56,6 +57,14 @@
   }
   input:checked + .track {
     background: var(--color-brand);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .toggle:hover input:not(:checked) + .track {
+      background-color: var(--glass-control-hover);
+    }
+  }
+  .toggle:active .track {
+    box-shadow: var(--glass-pressed-shadow);
   }
   input:checked + .track .thumb {
     transform: translateX(18px);

@@ -95,7 +95,7 @@
   onfocusin={focusIn}
   onfocusout={focusOut}
 >
-  <div class="body" aria-hidden="true"></div>
+  <div class="body glass-surface glass-regular glass-elevated glass-panel" aria-hidden="true"></div>
   <div class="layers" bind:this={list} style:--row="{rowH}px">
     <span class="marker active" class:shown={currentShown} class:instant={currentInstant} style:transform="translate3d(0, {currentY}px, 0)"></span>
     <span class="marker hover" class:shown={hoverShown} class:instant={hoverInstant} class:squash style:transform="translate3d(0, {hoverY}px, 0) scale({squash ? '0.97, 0.86' : '1, 1'})"></span>
@@ -121,6 +121,8 @@
      Arabic the panel hides toward the right and is cut from the left, in English the opposite.
      --cut is how much is hidden: the whole difference closed, nothing open. */
   .spine {
+    /* The painted body is a sibling, so its protected text token must reach the rows here. */
+    --muted: var(--glass-muted);
     --rtl: 1;
     --ltr: 0;
     --cut: var(--shift);
@@ -154,23 +156,11 @@
     border-inline-start: 0;
     border-start-end-radius: 22px;
     border-end-end-radius: 22px;
-    background: var(--glass-sheen), var(--dense-tint);
-    box-shadow: var(--glass-shadow), var(--glass-highlight);
     transform: translate3d(calc(var(--shift) * var(--toward-edge)), 0, 0);
     transition: transform var(--dur-spine) var(--ease-spine);
   }
   .spine.open .body {
     transform: translate3d(0, 0, 0);
-  }
-  :global(.full-glass) .body {
-    background: var(--glass-sheen), var(--glass-tint);
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-  }
-  :global(.reduce-transparency) .body {
-    background: var(--raised);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
   /* The rows are laid out open at all times; the clip shows the icon column when closed and follows
      the panel's edge as it opens, so no label is ever seen before the glass is under it. */

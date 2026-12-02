@@ -185,7 +185,7 @@
           onclick={() => card.d === 0 && turn()}
         >
           {#if card.d === 0 && flipped}
-            <div class="reverse" dir={arabic ? "rtl" : "ltr"}>
+            <div class="reverse glass-surface glass-thick glass-opaque glass-elevated" dir={arabic ? "rtl" : "ltr"}>
               <div class="rhead" dir="ltr">
                 <span class="code muted caption">no. {String(card.i + 1).padStart(2, "0")} / {(back?.english ?? "").toLowerCase()}</span>
                 <span class="dot" style:background={item.hex}></span>
@@ -238,7 +238,7 @@
   </div>
 
   <div class="side">
-    <section class="glass sheet">
+    <section class="glass glass-regular glass-panel sheet">
       <header>
         <h2 dir="auto">{title}</h2>
         {@render extra?.()}
@@ -350,11 +350,9 @@
     border-radius: 26px;
     /* Dense enough that the card beneath never reads through: WebKit does not blur the backdrop of
        an element inside a transformed card, which 1.x's frosted reverse relied on. */
-    background:
-      var(--glass-sheen),
-      color-mix(in srgb, var(--raised) 96%, transparent);
     border: 1px solid var(--glass-rim);
-    box-shadow: 0 18px 40px rgb(0 0 0 / 0.28);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     color: var(--ink);
     display: flex;
     flex-direction: column;

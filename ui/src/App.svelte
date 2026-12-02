@@ -203,7 +203,7 @@
   {/if}
 </div>
 {#if app.saveFailure}
-  <div class="recovery glass glass-dense" role="alert">
+  <div class="recovery glass glass-thick glass-elevated" role="alert">
     <strong>{t("تعذّر حفظ المكتبة")}</strong>
     <button class="pill pill-accent" onclick={() => app.recoverSave()}>{t("إعادة المحاولة")}</button>
     <button class="pill" onclick={() => ipc.backupExport().catch((e) => app.fail(e))}>{t("تنزيل نسخة احتياطية")}</button>

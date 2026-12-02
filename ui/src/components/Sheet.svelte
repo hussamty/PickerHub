@@ -39,7 +39,7 @@
 
 <div class="scrim" onclick={onclose} aria-hidden="true"></div>
 <div
-  class="sheet glass"
+  class="sheet glass glass-thick glass-live glass-floating"
   role="dialog"
   aria-modal="true"
   aria-labelledby={id}
@@ -74,7 +74,6 @@
     max-height: calc(100vh - 80px);
     display: flex;
     flex-direction: column;
-    background: var(--glass-sheen), var(--canvas);
     outline: none;
     animation: sheet-in var(--dur-enter) var(--ease-out);
   }
