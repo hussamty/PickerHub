@@ -188,6 +188,11 @@ def specimen_script(theme):
 """.replace("THEME", json.dumps(theme))
 
 
+def specimen_shown(img):
+    """The specimen's black and white grounds are on screen, not the workbench they cover."""
+    return [img.getpixel(p) for p in ((16,16),(376,16),(16,496),(376,496))]==[(0,0,0),(255,255,255)]*2
+
+
 def luminance(rgb):
     def linear(v):
         v /= 255
@@ -204,7 +209,7 @@ def composite_contrast():
     results = []
     for theme in ("dark", "light"):
         shot = OUT / f"contrast-{theme}.png"
-        sized_run(specimen_script(theme), shot)
+        sized_run(specimen_script(theme), shot, wait=9000, ready=specimen_shown)
         img = Image.open(shot).convert("RGB")
         for row, tier in enumerate(("thin", "regular", "thick")):
             for col, ground in enumerate(("black", "white", "busy")):
@@ -256,35 +261,64 @@ def resize_xvfb(width, height, stop):
         lib.XSetErrorHandler(previous_handler)
 
 
-def native_capture(shot, errors):
-    """WebKit's snapshot API omits composited backdrop filters; capture displayed X11 pixels."""
+def window_image():
+    """The fixture window's pixels on the X screen, or None while the app has no window yet."""
+    tree=subprocess.check_output(['xwininfo','-root','-tree'],text=True)
+    window=re.search(r'(0x[0-9a-f]+) "PickerHub"',tree)
+    if not window:return None
+    info=subprocess.check_output(['xwininfo','-id',window[1]],text=True)
+    x=int(re.search(r'Absolute upper-left X:\s+(-?\d+)',info)[1])
+    y=int(re.search(r'Absolute upper-left Y:\s+(-?\d+)',info)[1])
+    width=int(re.search(r'Width:\s+(\d+)',info)[1])
+    height=int(re.search(r'Height:\s+(\d+)',info)[1])
+    return ImageGrab.grab(xdisplay=os.environ['DISPLAY']).crop((x,y,x+width,y+height))
+
+
+def native_capture(shot, errors, ready=None, within=None):
+    """WebKit's snapshot API omits composited backdrop filters; capture displayed X11 pixels.
+
+    With ready, the capture waits until ready(image) holds and the picture has stopped changing,
+    instead of a fixed 4.8 s: a slow runner can still be applying the script's settings then.
+    """
     try:
-        time.sleep(4.8)  # QA script starts at 2.5s; capture after state changes and paint settle.
-        tree=subprocess.check_output(['xwininfo','-root','-tree'],text=True)
-        window=re.search(r'(0x[0-9a-f]+) "PickerHub"',tree)
-        if not window:raise RuntimeError('Fixture window not found for native capture')
-        info=subprocess.check_output(['xwininfo','-id',window[1]],text=True)
-        x=int(re.search(r'Absolute upper-left X:\s+(-?\d+)',info)[1])
-        y=int(re.search(r'Absolute upper-left Y:\s+(-?\d+)',info)[1])
-        width=int(re.search(r'Width:\s+(\d+)',info)[1])
-        height=int(re.search(r'Height:\s+(\d+)',info)[1])
-        ImageGrab.grab(xdisplay=os.environ['DISPLAY']).crop((x,y,x+width,y+height)).save(shot)
+        if ready is None:
+            time.sleep(4.8)  # QA script starts at 2.5s; capture after state changes and paint settle.
+            image=window_image()
+            if image is None:raise RuntimeError('Fixture window not found for native capture')
+            image.save(shot)
+            return
+        deadline=time.monotonic()+within
+        time.sleep(2.5)
+        last=None
+        while True:
+            image=window_image()
+            image=image.convert('RGB') if image is not None else None
+            shown=image is not None and ready(image)
+            if shown and last is not None and image.tobytes()==last.tobytes():
+                image.save(shot)
+                return
+            last=image if shown else None
+            if time.monotonic()>deadline:
+                raise RuntimeError(f'{shot.name}: ' + ('the page never settled on what the capture waits for' if image is not None else 'fixture window not found for native capture'))
+            time.sleep(.3)
     except Exception as error:
         errors.append(error)
 
 
-def sized_run(script, shot=None, mobile=False, wait=1600):
+def sized_run(script, shot=None, mobile=False, wait=1600, ready=None):
     stop = threading.Event()
     resize = threading.Thread(target=resize_xvfb,args=(390,844,stop),daemon=True) if mobile else None
     if resize:resize.start()
     errors=[]
-    capture=threading.Thread(target=native_capture,args=(shot,errors),daemon=True) if shot else None
+    wait=max(wait,3500) if shot else wait
+    # The app quits wait ms after the script, which starts at 2.5 s; a waiting capture gives up 1 s earlier.
+    capture=threading.Thread(target=native_capture,args=(shot,errors,ready,1.5+wait/1000),daemon=True) if shot else None
     if capture:capture.start()
     try:
         # Keep the API snapshot as evidence of its missing compositor layer; the unsuffixed PNG is
         # the actual displayed image used for visual review and composite-contrast measurements.
         api_shot=shot.with_stem(shot.stem+'-webview') if shot else None
-        output=run(script,api_shot,wait=max(wait,3500) if shot else wait)
+        output=run(script,api_shot,wait=wait)
         if capture:capture.join(timeout=3)
         if errors:raise errors[0]
         if mobile and shot and Image.open(shot).width!=390:
