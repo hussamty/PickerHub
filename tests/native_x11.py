@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 import time
 
+from processes import helpers, settle
+
 ROOT = Path(__file__).resolve().parents[1]
 LIVE = os.environ.get("PICKERHUB_TEST_LIVE") == "1"
 RESULT = os.environ.get("PICKERHUB_PORTAL_RESULT", "0")
@@ -36,13 +38,17 @@ with tempfile.TemporaryDirectory() as tmp:
              XDG_CACHE_HOME=tmp+"/cache",XDG_CONFIG_HOME=tmp+"/config",
              GDK_BACKEND="x11", XDG_SESSION_TYPE="wayland",PICKERHUB_EVAL=script)
     process=subprocess.Popen([ROOT/"target/debug/pickerhub"],env=env,stdout=subprocess.PIPE,text=True)
+    started=set()
     try:
         deadline=time.monotonic()+35
         while process.poll() is None and time.monotonic()<deadline:
+            started|=helpers(process.pid)
             if LIVE and '"PickerHub Magnifier"' in subprocess.check_output(["xwininfo","-root","-tree"],text=True):
                 time.sleep(.3)
                 click_overlay()
             time.sleep(.15)
+        # WebKit's helpers inherit the app's stdout and quit a moment after it, so wait for them.
+        if process.poll() is not None: settle(started)
         output=process.communicate(timeout=1)[0]
         assert process.returncode == 0 and output.strip(), (process.returncode, output)
         result=json.loads(output.strip().splitlines()[-1])
@@ -57,3 +63,4 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         if process.poll() is None: process.kill()
         process.wait()
+        settle(started)
