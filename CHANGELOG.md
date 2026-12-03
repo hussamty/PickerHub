@@ -1,3 +1,11 @@
+# 2.0.0-beta.14 — a mark of its own and a quicker start
+
+- Give PickerHub a mark of its own: a yellow P drawn in one even stroke, whose bowl is a square lens holding a single white pixel, the color you picked, and whose stem ends in a 45-degree cut, the point that picks. Each size is drawn for its own pixels, from the hand-placed 16-pixel icon to the macOS icon, which now sits on Apple's icon grid. The title bar shows it drawn for each screen density, the tray has its own image (on macOS a template that follows the menu bar), and the envelope's seal carries it. The wordmark stays Latin in both languages.
+- Open the workbench sooner: from launch to the first painted workbench, 14 to 17 percent faster in our measurements. The window shows as soon as the page is laid out and its fonts are in, instead of after a fixed 120 ms wait; the first requests to Rust go out while the shell is still being built, and the fonts load alongside the script. Everything on screen looks and behaves as before.
+- Give the window the theme's canvas color as its own background, so any area the page has not painted yet, while starting or resizing, shows that color instead of the web view's default white.
+- Load only the lens in the eyedropper's windows: a pick loads 116 KB of script instead of the whole workbench's 356 KB.
+- Spend less on each page change and edit. Icons are prepared once for the app instead of once per icon shown; text that depends only on the language is not worked out again whenever the library changes; History asks for its color names, and Palette of the day checks its contrast, only when their colors change; the title bar asks for the window's state one question at a time while it is resized; and the buttons' hover sheen no longer takes a compositor layer each in WebView2. Remove an unused animation helper and two unused icons.
+
 # 2.0.0-beta.13 — a shared glass material system
 
 - Give glass surfaces four shared recipes: thin for compact surfaces, regular for panels, thick for overlays, and interactive for controls. Tune the tint, diffusion and top-left lighting separately for light and dark themes, with visible background color and sharper edges.

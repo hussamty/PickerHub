@@ -88,6 +88,13 @@ pub fn run_pick(app: &AppHandle, quick: bool, copy: bool, event: &'static str) {
     });
 }
 
+/// The tray's own image, drawn for its size (scripts/icons.py): the 32 px icon on Windows and Linux,
+/// and on macOS the P alone in black, a template image the menu bar tints to match itself.
+#[cfg(target_os = "macos")]
+const TRAY_ICON: &[u8] = include_bytes!("../icons/tray-template.png");
+#[cfg(not(target_os = "macos"))]
+const TRAY_ICON: &[u8] = include_bytes!("../icons/tray.png");
+
 /// The tray: one pick, the window (show or hide, settings) and quit. On Windows a double click
 /// opens the window and the menu is on the right button; macOS keeps its click-to-open menu, and
 /// Linux trays (AppIndicator) send no clicks, so there the menu's Show item reopens the window.
@@ -115,7 +122,8 @@ pub fn tray(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     TrayIconBuilder::with_id("main")
-        .icon(app.default_window_icon().cloned().expect("bundled icon"))
+        .icon(tauri::image::Image::from_bytes(TRAY_ICON)?)
+        .icon_as_template(cfg!(target_os = "macos"))
         .tooltip("PickerHub")
         .menu(&menu)
         .show_menu_on_left_click(cfg!(target_os = "macos"))
@@ -301,6 +309,16 @@ pub fn closes_to_tray(app: &AppHandle) -> bool {
 #[tauri::command]
 pub fn show_window(app: AppHandle) {
     show(&app);
+}
+
+/// The interface sends its canvas color, and the window paints it wherever the page has not drawn
+/// yet: before the first frame and in the strip a resize uncovers, which would otherwise be white.
+#[tauri::command]
+pub fn window_canvas(app: AppHandle, color: String) {
+    let (Some(w), Some(c)) = (main_window(&app), pickerhub_store::model::parse_hex(&color)) else {
+        return;
+    };
+    let _ = w.set_background_color(Some(tauri::window::Color(c.0, c.1, c.2, 255)));
 }
 
 /// The interface sends the tray's words in its language whenever the language changes.

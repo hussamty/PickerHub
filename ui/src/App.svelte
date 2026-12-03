@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { app } from "./lib/app.svelte";
   import { ipc } from "./lib/ipc";
   import { t } from "./lib/i18n";
@@ -28,12 +28,24 @@
   const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily];
   let ready = $state(false);
 
+  // The first questions go out while the shell is still being built, so Rust answers them while
+  // Svelte lays out the title bar and the navigation instead of after.
+  const booting = ipc.boot();
+  ipc
+    .capturePortal()
+    .then((v) => (app.portal = v))
+    .catch(() => {});
+  ipc
+    .sharing()
+    .then((v) => (app.sharing = v))
+    .catch(() => {});
+
   onMount(async () => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     app.systemDark = media.matches;
     media.addEventListener("change", (e) => (app.systemDark = e.matches));
     try {
-      const boot = await ipc.boot();
+      const boot = await booting;
       app.set(boot);
       app.platform = boot.platform;
       app.session = boot.session;
@@ -47,14 +59,6 @@
     }
     ready = true;
     app.timed("launch-to-workbench", 0, true);
-    ipc
-      .capturePortal()
-      .then((v) => (app.portal = v))
-      .catch(() => {});
-    ipc
-      .sharing()
-      .then((v) => (app.sharing = v))
-      .catch(() => {});
     // Picks started from the tray or the global shortcut report back here.
     type Picked = { hex: string; copied: string | null; snapshot: Snapshot };
     listen<Picked>("picked", (e) => {
@@ -69,8 +73,9 @@
     listen("save-failed", (e) => app.fail(e.payload));
     listen("pick-failed", (e) => app.fail(e.payload));
     listen("open-settings", () => (app.settingsOpen = true));
-    // Show the window once the first frame is laid out, so there is no white flash. WebKitGTK runs no
-    // animation frames for a window that is not shown yet, so a short timeout shows it regardless.
+    // Show the window as soon as the workbench is laid out and its fonts are in, so the first frame
+    // is the finished page. (Waiting for an animation frame instead cost a fixed 120 ms: WebKitGTK
+    // runs none for a window that is not shown yet.) The timeout stays as a backstop.
     // Rust shows it (show_window), so the tray's Show/Hide item learns of it in the same step; the
     // tray's words follow once it is up, and again whenever the language changes (below).
     let shown = false;
@@ -83,8 +88,12 @@
           .finally(() => (windowShown = true));
       }
     };
-    requestAnimationFrame(show);
     setTimeout(show, 120);
+    await tick();
+    // Laying the page out now starts loading the fonts it uses; fonts.ready waits for them.
+    void document.body.offsetHeight;
+    await document.fonts.ready;
+    show();
   });
 
   // The document follows the library's language and appearance.
@@ -98,6 +107,14 @@
     root.classList.toggle("follow-motion", true);
     root.classList.toggle("reduce-transparency", !!app.ws?.reduceTransparency);
     root.classList.toggle("full-glass", !!app.ws?.fullGlass);
+  });
+  // The window itself is painted the canvas color, wherever the page has not drawn yet: before the
+  // first frame and in the strip a resize uncovers. Otherwise it is the web view's default white.
+  $effect(() => {
+    void app.theme;
+    if (!ready) return;
+    const canvas = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim();
+    untrack(() => ipc.windowCanvas(canvas).catch(() => {}));
   });
 
   // The tray speaks the interface's language. Keyed on the language alone: every library edit
@@ -115,11 +132,12 @@
   });
   // The global shortcut follows its settings; a refused binding is reported, not fatal.
   // Keyed on the three settings alone: every edit replaces the library snapshot, and re-binding
-  // on each one would ask the Wayland portal for consent again and again.
+  // on each one would ask the Wayland portal for consent again and again. Bound once the window is
+  // up, so it stays out of the way of the first frame.
   const shortcutKey = $derived(app.ws ? `${app.ws.globalShortcut}|${app.ws.shortcut}|${app.ws.quickPick}` : "");
   $effect(() => {
     const key = shortcutKey;
-    if (!ready || !key) return;
+    if (!ready || !windowShown || !key) return;
     const [enabled, shortcut, quick] = key.split("|");
     ipc.applyShortcut(enabled === "true", shortcut, quick === "true").catch((e) => app.fail(e));
   });

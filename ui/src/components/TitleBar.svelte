@@ -5,14 +5,38 @@
   import { t } from "../lib/i18n";
   import Icon from "./Icon.svelte";
   import ThemeSwitch from "./ThemeSwitch.svelte";
-  import mascot from "../assets/mascot.png";
+  // The mark as pixels drawn for each screen density (scripts/icons.py), not as an SVG image:
+  // WebKitGTK builds a whole page for an SVG <img>, which held up the first frame by about a second.
+  import mark1x from "../assets/mark@1x.png";
+  import mark2x from "../assets/mark@2x.png";
+  import mark3x from "../assets/mark@3x.png";
 
   let { onpick }: { onpick: () => void } = $props();
   import { onMount } from "svelte";
   let maximized = $state(false);
   const win = getCurrentWindow();
   onMount(() => {
-    const sync = () => win.isMaximized().then((value) => (maximized = value));
+    // A drag resizes the window many times a second: ask one question at a time, and once more after
+    // it if the window changed meanwhile, so the last answer always wins.
+    let asking = false;
+    let again = false;
+    const sync = async () => {
+      if (asking) {
+        again = true;
+        return;
+      }
+      asking = true;
+      try {
+        do {
+          again = false;
+          maximized = await win.isMaximized();
+        } while (again);
+      } catch {
+        // The window is closing.
+      } finally {
+        asking = false;
+      }
+    };
     void sync();
     const registration = win.onResized(sync);
     return () => {
@@ -27,7 +51,7 @@
      a right-to-left window. -->
 <header class="bar glass glass-thin glass-elevated" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
-    <img src={mascot} alt="" width="26" height="26" />
+    <img src={mark1x} srcset="{mark2x} 2x, {mark3x} 3x" alt="" width="26" height="26" />
     <span class="word" data-tauri-drag-region>PickerHub</span>
   </div>
   <button class="pill pill-accent pick" onclick={onpick} title={t("القطّارة") + " · F8"}>

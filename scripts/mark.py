@@ -1,139 +1,168 @@
-"""Write src-tauri/icons/icon.svg: the PickerHub mark, an eyedropper written as one broad-nib stroke in the shape of a P.
+"""Write the PickerHub mark: a monoline P whose counter is a lens holding one picked pixel, and whose
+stem ends in a 45-degree cut, the point that picks.
 
-The centreline leaves the bulb's neck, runs along the bottom of the bowl, round a superellipse to the
-top, turns down into the stem and narrows into the dropper's tip. A broad-nib pen held at a slight angle
-sets the width everywhere, so verticals are full, horizontals light and the change between them smooth.
-Run it after changing the geometry, then scripts/icons.py to render every size.
+One 24-unit grid draws every size: stroke 3, counter 6 x 6, pixel 2, corners 4.5 outside and 1.5
+inside. Where the grid lands decides the rest:
+
+  icon.svg         the app icon from 48 px up: the grid's box at 640/1024 on a plate drawn to Apple's
+                   icon grid (824/1024, corners 185), so it sits with its neighbours in a dock
+  icon-small.svg   24 px: the box over the whole tile, so every stroke lands on a whole pixel
+  titlebar.svg     the title bar's 26 px: the same 1:1 grid, a pixel in from each edge (scripts/icons.py
+                   renders it at 1x, 2x and 3x for ui/src/assets)
+  icon-32.svg      32 px: the same P drawn in that size's own pixels (stroke 4, pixel 4)
+  PIXELS_16        16 px: drawn pixel by pixel; scripts/icons.py paints it
+  glyph.svg        the P alone in one color, for the macOS menu bar (a template image)
+
+The envelope's seal (ui/src/components/DailyStage.svelte) reads #body and #pixel from icon.svg, so
+both are written in plain 1024 units, with no transform. Run scripts/icons.py afterwards.
 """
-import math
+from pathlib import Path
 
-NECK = (488, 618)            # where the stroke leaves the bulb
-BOWL = (556, 415, 168, 203)  # superellipse centre and semi-axes: right edge 724, top 212, bottom 618
-POWER = 2.7                  # 2 is an ellipse; higher is squarer
-TOP_TURN = 104               # centreline radius where the top turns into the stem
-STEM_X, TIP_Y, TAPER_Y = 310, 836, 666
-PEN_THIN, PEN_FULL, PEN_ANGLE = 80, 100, math.radians(-14)
-
-def centreline(step=1.5):
-    pts = []
-    def line(a, b):
-        n = max(1, int(math.dist(a, b) / step))
-        for i in range(n): pts.append((a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n))
-    cx, cy, ax, by = BOWL
-    line(NECK, (cx, cy + by))
-    # the bowl: a superellipse from its bottom, round the right, to its top
-    n = 900
-    for i in range(n):
-        th = math.pi / 2 - math.pi * i / n
-        c, s = math.cos(th), math.sin(th)
-        pts.append((cx + ax * math.copysign(abs(c) ** (2 / POWER), c), cy + by * math.copysign(abs(s) ** (2 / POWER), s)))
-    top = cy - by
-    line((cx, top), (STEM_X + TOP_TURN, top))
-    # a quarter circle turns the top into the stem
-    for i in range(int(TOP_TURN * math.pi / 2 / step)):
-        a = -math.pi / 2 - (math.pi / 2) * i / int(TOP_TURN * math.pi / 2 / step)
-        pts.append((STEM_X + TOP_TURN + TOP_TURN * math.cos(a), top + TOP_TURN + TOP_TURN * math.sin(a)))
-    line((STEM_X, top + TOP_TURN), (STEM_X, TIP_Y))
-    pts.append((STEM_X, TIP_Y))
-    return pts
-
-def smoothstep(t): t = min(1, max(0, t)); return t * t * (3 - 2 * t)
-
-def outline():
-    pts = centreline()
-    lengths = [0.0]
-    for a, b in zip(pts, pts[1:]): lengths.append(lengths[-1] + math.dist(a, b))
-    left, right = [], []
-    for i, p in enumerate(pts):
-        q0, q1 = pts[max(0, i - 3)], pts[min(len(pts) - 1, i + 3)]
-        phi = math.atan2(q1[1] - q0[1], q1[0] - q0[0])
-        w = PEN_THIN + (PEN_FULL - PEN_THIN) * abs(math.sin(phi - PEN_ANGLE))
-        # the neck: slim where it leaves the bulb, full by the time it reaches the bowl's bottom
-        w = 58 + (w - 58) * smoothstep(lengths[i] / 70)
-        if p[0] < STEM_X + 1 and p[1] > TAPER_Y:
-            t = (p[1] - TAPER_Y) / (TIP_Y - TAPER_Y)
-            w = w * (1 - t) ** 1.6 * (1 + 1.6 * t) + 3 * t      # flat where it starts, fine at the point
-        nx, ny = -math.sin(phi), math.cos(phi)
-        left.append((p[0] + nx * w / 2, p[1] + ny * w / 2)); right.append((p[0] - nx * w / 2, p[1] - ny * w / 2))
-    return left, right
-
-def bezier(points):
-    out = [f"M{points[0][0]:.1f} {points[0][1]:.1f}"]
-    for i in range(len(points) - 1):
-        p0, p1, p2, p3 = points[max(0, i - 1)], points[i], points[i + 1], points[min(len(points) - 1, i + 2)]
-        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
-        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
-        out.append(f"C{c1[0]:.1f} {c1[1]:.1f} {c2[0]:.1f} {c2[1]:.1f} {p2[0]:.1f} {p2[1]:.1f}")
-    return out
-
-def thin(points, spacing):
-    keep = [points[0]]
-    for p in points[1:-1]:
-        if math.dist(p, keep[-1]) >= spacing: keep.append(p)
-    keep.append(points[-1]); return keep
-
-def body(spacing=14):
-    left, right = outline()
-    a, b = thin(left, spacing), thin(right, spacing)[::-1]
-    d = bezier(a) + [f"A1.5 1.5 0 0 1 {b[0][0]:.1f} {b[0][1]:.1f}"] + bezier(b)[1:] + ["Z"]
-    return " ".join(d)
-
-def counter(spacing=14):
-    """The lens: the inside edge of the bowl, closed straight across from the neck to the stem."""
-    left, right = outline()
-    pts = centreline()
-    # the inside of the bowl is the left-hand offset while the stroke runs anticlockwise round it
-    inner = [q for q in right if q[1] < 600]
-    inner = thin(inner, spacing)
-    return " ".join(bezier(inner) + ["Z"])
+ROOT = Path(__file__).resolve().parents[1]
+YELLOW, WHITE, PLATE = "#FFF000", "#FFFFFF", "#111111"
 
 
-BULB = "M507 590 C480 590 471 561 432 561 A58 58 0 0 0 432 677 C471 677 480 648 507 648 Z"
-DROP = "M310 852 C314 862 327 868 327 880 A17 17 0 0 1 293 880 C293 868 306 862 310 852 Z"
-TONES = ["#2B2B28", "#3A3A36", "#2B2B28", "#3A3A36", "#FFFFFF", "#4A4A45", "#2B2B28", "#4A4A45", "#3A3A36"]
+def num(v):
+    return ("%.2f" % v).rstrip("0").rstrip(".")
+
+
+class Pen:
+    """Writes path data in grid units, mapped to the target's units by a scale and an offset."""
+
+    def __init__(self, scale=1.0, ox=0.0, oy=0.0):
+        self.s, self.ox, self.oy = scale, ox, oy
+
+    def p(self, x, y):
+        return f"{num(self.ox + x * self.s)} {num(self.oy + y * self.s)}"
+
+    def r(self, r):
+        return num(r * self.s)
+
+    def rect(self, x, y, w, h, tl=0, tr=0, br=0, bl=0):
+        """Clockwise, its own radius at each corner."""
+        d = [f"M{self.p(x + tl, y)}", f"L{self.p(x + w - tr, y)}"]
+        if tr: d.append(f"A{self.r(tr)} {self.r(tr)} 0 0 1 {self.p(x + w, y + tr)}")
+        d.append(f"L{self.p(x + w, y + h - br)}")
+        if br: d.append(f"A{self.r(br)} {self.r(br)} 0 0 1 {self.p(x + w - br, y + h)}")
+        d.append(f"L{self.p(x + bl, y + h)}")
+        if bl: d.append(f"A{self.r(bl)} {self.r(bl)} 0 0 1 {self.p(x, y + h - bl)}")
+        d.append(f"L{self.p(x, y + tl)}")
+        if tl: d.append(f"A{self.r(tl)} {self.r(tl)} 0 0 1 {self.p(x + tl, y)}")
+        return "".join(d) + "Z"
+
+    def hole(self, x, y, w, h, r):
+        """Anticlockwise, so it cuts the outline around it under the default nonzero rule."""
+        return (f"M{self.p(x + r, y)}A{self.r(r)} {self.r(r)} 0 0 0 {self.p(x, y + r)}L{self.p(x, y + h - r)}"
+                f"A{self.r(r)} {self.r(r)} 0 0 0 {self.p(x + r, y + h)}L{self.p(x + w - r, y + h)}"
+                f"A{self.r(r)} {self.r(r)} 0 0 0 {self.p(x + w, y + h - r)}L{self.p(x + w, y + r)}"
+                f"A{self.r(r)} {self.r(r)} 0 0 0 {self.p(x + w - r, y)}Z")
+
+    def body(self):
+        """The P: the bowl with its lens cut out, and the stem down to its 45-degree point."""
+        return (self.rect(6, 3, 12, 12, 4.5, 4.5, 4.5, 0) + self.hole(9, 6, 6, 6, 1.5)
+                + f"M{self.p(6, 14.5)}L{self.p(9, 14.5)}L{self.p(9, 18)}L{self.p(6, 21)}Z")
+
+    def pixel(self):
+        return self.ox + 11 * self.s, self.oy + 8 * self.s, 2 * self.s, 0.3 * self.s
+
+
+def svg(inner, comment, size=1024):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" width="{size}" height="{size}">\n'
+            f"  <!-- {comment} Generated by scripts/mark.py. -->\n{inner}</svg>\n")
+
+
+def pixel_rect(pen, element_id=None):
+    x, y, w, rx = pen.pixel()
+    ident = f' id="{element_id}"' if element_id else ""
+    return f'<rect{ident} x="{num(x)}" y="{num(y)}" width="{num(w)}" height="{num(w)}" rx="{num(rx)}" fill="{WHITE}"/>'
 
 
 def icon():
-    cells = "\n".join(f'        <rect x="{379 + (i % 3) * 96}" y="{277 + (i // 3) * 96}" width="84" height="84" rx="14" fill="{tone}"/>' for i, tone in enumerate(TONES))
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- PickerHub mark: an eyedropper written as one broad-nib stroke in the shape of a P. The rubber bulb
-       grows out of a slim neck where the bowl meets the stem, the glass body sweeps round the lens, and the
-       stem narrows into the dropper's tip, from which a drop of the picked colour falls. The lens shows the
-       pixels under the eyedropper, the picked one white at its centre. Generated by scripts/mark.py. -->
-  <defs>
-    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#232321"/>
-      <stop offset="1" stop-color="#0C0C0C"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".28"/>
-      <stop offset=".5" stop-color="#FFFFFF" stop-opacity=".05"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity=".10"/>
-    </linearGradient>
-    <clipPath id="tile"><rect width="1024" height="1024" rx="232"/></clipPath>
-    <clipPath id="lens"><path d="{counter()}"/></clipPath>
-  </defs>
-  <g clip-path="url(#tile)">
-    <rect width="1024" height="1024" fill="url(#ground)"/>
-    <g id="mark">
-      <!-- The pixels seen through the lens; dropped at small sizes, where the picked pixel stands alone. -->
-      <g id="detail" clip-path="url(#lens)">
-        <rect x="300" y="200" width="420" height="420" fill="#141413"/>
-{cells}
-      </g>
-      <rect id="pixel" x="447" y="345" width="140" height="140" rx="30" fill="#FFFFFF" display="none"/>
-      <path id="body" fill="#FFF000" d="{body()}"/>
-      <path id="bulb" fill="#FFF000" d="{BULB}"/>
-      <path id="drop" fill="#FFFFFF" d="{DROP}"/>
-    </g>
-  </g>
-  <rect x="3" y="3" width="1018" height="1018" rx="229" fill="none" stroke="url(#rim)" stroke-width="6"/>
-</svg>
-'''
+    """The app icon: the plate on Apple's icon grid, the grid's box at 640/1024 inside it."""
+    pen = Pen(640 / 24, 192, 192)
+    plate = Pen().rect(100, 100, 824, 824, 185, 185, 185, 185)
+    inner = (f'  <path d="{plate}" fill="{PLATE}"/>\n'
+             f'  <path d="{plate}" fill="none" stroke="#FFFFFF" stroke-opacity=".1" stroke-width="4"/>\n'
+             f'  <path id="body" d="{pen.body()}" fill="{YELLOW}"/>\n'
+             f'  {pixel_rect(pen, "pixel")}\n')
+    return svg(inner, "PickerHub: a monoline P whose lens holds one picked pixel, its stem cut at 45 degrees to the point that picks.")
+
+
+def small():
+    """24 px: the box over the whole tile, one grid unit to one pixel."""
+    pen = Pen(1024 / 24)
+    tile = Pen().rect(0, 0, 1024, 1024, 212, 212, 212, 212)
+    inner = (f'  <path d="{tile}" fill="{PLATE}"/>\n'
+             f'  <path d="{pen.body()}" fill="{YELLOW}"/>\n'
+             f'  {pixel_rect(pen)}\n')
+    return svg(inner, "PickerHub app icon for 24 px and the title bar: one grid unit to one pixel at 24 px.")
+
+
+def titlebar():
+    """The title bar's 26 px: the 24-unit box one pixel in from each edge, one unit to one pixel, so the
+    strokes stay on whole pixels at 1x and 2x."""
+    pen = Pen(1024 / 26, 1024 / 26, 1024 / 26)
+    tile = Pen().rect(0, 0, 1024, 1024, 212, 212, 212, 212)
+    inner = (f'  <path d="{tile}" fill="{PLATE}"/>\n'
+             f'  <path d="{pen.body()}" fill="{YELLOW}"/>\n'
+             f'  {pixel_rect(pen)}\n')
+    return svg(inner, "PickerHub mark for the title bar, drawn for 26 px.")
+
+
+def icon32():
+    """32 px in its own pixels: stroke 4, lens 8, pixel 4, corners 6 and 2, the cut over 4."""
+    k = 1024 / 32
+    p = Pen(k)
+    tile = Pen().rect(0, 0, 1024, 1024, 7 * k, 7 * k, 7 * k, 7 * k)
+    body = (p.rect(8, 4, 16, 16, 6, 6, 6, 0) + p.hole(12, 8, 8, 8, 2)
+            + f"M{p.p(8, 19)}L{p.p(12, 19)}L{p.p(12, 24)}L{p.p(8, 28)}Z")
+    pixel = f'<rect x="{num(14 * k)}" y="{num(10 * k)}" width="{num(4 * k)}" height="{num(4 * k)}" rx="{num(0.6 * k)}" fill="{WHITE}"/>'
+    inner = f'  <path d="{tile}" fill="{PLATE}"/>\n  <path d="{body}" fill="{YELLOW}"/>\n  {pixel}\n'
+    return svg(inner, "PickerHub app icon for 32 px, drawn in that size's own pixels.")
+
+
+def glyph():
+    """The P alone, black on clear: macOS draws a template image in the menu bar's own color."""
+    pen = Pen(1024 / 24)
+    inner = f'  <path d="{pen.body()}" fill="#000000"/>\n  {pixel_rect(pen).replace(WHITE, "#000000")}\n'
+    return svg(inner, "PickerHub menu bar glyph (a macOS template image): the P in one color.")
+
+
+# 16 px, pixel by pixel on a full tile: '#' the P, 'W' the picked pixel, '.' the tile.
+PIXELS_16 = [
+    "................",
+    "....########....",
+    "...##########...",
+    "...##......##...",
+    "...##......##...",
+    "...##..WW..##...",
+    "...##..WW..##...",
+    "...##......##...",
+    "...##......##...",
+    "...##########...",
+    "...#########....",
+    "...##...........",
+    "...##...........",
+    "...##...........",
+    "...#............",
+    "................",
+]
+
+
+def main():
+    icons = ROOT / "src-tauri" / "icons"
+    outputs = {
+        icons / "icon.svg": icon(),
+        icons / "icon-small.svg": small(),
+        icons / "icon-32.svg": icon32(),
+        icons / "glyph.svg": glyph(),
+        ROOT / "ui" / "src" / "assets" / "icon.svg": icon(),
+        icons / "titlebar.svg": titlebar(),
+    }
+    for path, text in outputs.items():
+        path.write_text(text, encoding="utf-8")
+        print(f"{path.relative_to(ROOT)}  {path.stat().st_size}")
 
 
 if __name__ == "__main__":
-    from pathlib import Path
-    target = Path(__file__).resolve().parents[1] / "src-tauri" / "icons" / "icon.svg"
-    target.write_text(icon(), encoding="utf-8")
-    print(target, target.stat().st_size)
+    main()

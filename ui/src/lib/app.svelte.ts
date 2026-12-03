@@ -159,14 +159,15 @@ class App {
   /** The capture-mode sheet; `collect` names the palette a multiple pick was meant for. */
   captureMenu = $state<null | { collect?: string }>(null);
 
-  get language(): "ar" | "en" {
-    return this.ws?.language ?? "ar";
-  }
-  get theme(): "dark" | "light" {
+  // Derived, not getters: every edit replaces the library snapshot, and with a getter every piece of
+  // text read through t() would be worked out again each time. A derived value tells its readers
+  // only when it actually changes.
+  language = $derived<"ar" | "en">(this.ws?.language ?? "ar");
+  theme = $derived.by<"dark" | "light">(() => {
     if (!this.ws) return "dark";
     if (this.ws.followSystemTheme) return this.systemDark ? "dark" : "light";
     return this.ws.theme;
-  }
+  });
   get palette() {
     const ws = this.ws;
     if (!ws) return null;

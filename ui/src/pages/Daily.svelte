@@ -1,7 +1,7 @@
 <script lang="ts">
   // Palette of the day. The Rust core owns the catalog, the choice, the cooldown and the state file;
   // this page only shows what it returns and reports what the user did with it.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
@@ -83,9 +83,14 @@
   };
   const themes = $derived(p ? { light: withLocks(roleMap(p.light)), dark: withLocks(roleMap(p.dark)) } : null);
   let allAA = $state(true);
+  // Checked again only when the roles change: every edit replaces the library snapshot, and with it
+  // the themes object.
+  const themesKey = $derived(JSON.stringify(themes));
   $effect(() => {
-    if (!themes) return;
-    Promise.all([ipc.contrastChecks(themes.light), ipc.contrastChecks(themes.dark)]).then(([a, b]) => (allAA = [...a, ...b].every((c) => c.aa)));
+    void themesKey;
+    const current = untrack(() => themes);
+    if (!current) return;
+    Promise.all([ipc.contrastChecks(current.light), ipc.contrastChecks(current.dark)]).then(([a, b]) => (allAA = [...a, ...b].every((c) => c.aa)));
   });
 
   function remember(pal: DailyPalette) {

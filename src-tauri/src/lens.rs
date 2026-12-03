@@ -59,7 +59,7 @@ pub async fn native(
 ) -> Outcome {
     let height = if multiple { HEIGHT_MULTIPLE } else { HEIGHT };
     let started = crate::support::start();
-    let lens = WebviewWindowBuilder::new(app, "lens", WebviewUrl::App("index.html#lens".into()))
+    let lens = WebviewWindowBuilder::new(app, "lens", WebviewUrl::App("lens.html#lens".into()))
         .title("PickerHub Magnifier")
         .inner_size(WIDTH, height)
         .decorations(false)
@@ -251,7 +251,7 @@ pub async fn shared(app: &AppHandle, multiple: bool) -> Outcome {
     *lens.multiple.lock().unwrap() = multiple;
     let mut windows = Vec::new();
     for (i, (label, monitor)) in surfaces.iter().enumerate() {
-        let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html#overlay".into()))
+        let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App("lens.html#overlay".into()))
             .title("PickerHub Magnifier")
             .decorations(false)
             .always_on_top(true)

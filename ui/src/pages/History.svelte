@@ -1,5 +1,6 @@
 <script lang="ts">
   // The history as a deck of cards beside a sheet of every color.
+  import { untrack } from "svelte";
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
@@ -11,7 +12,12 @@
   let index = $state(app.tools.historyIndex);
   let rows = $state<Record<string, NameRow>>({});
   let limit = $state(app.ws!.limit);
-  $effect(() => { ipc.names(app.ws!.history).then((r) => (rows = Object.fromEntries(r.map((x) => [x.hex, x])))).catch((e) => app.fail(e)); });
+  // Asked again only when the history itself changes: every edit replaces the library snapshot.
+  const historyKey = $derived(app.ws!.history.join());
+  $effect(() => {
+    void historyKey;
+    untrack(() => ipc.names(app.ws!.history).then((r) => (rows = Object.fromEntries(r.map((x) => [x.hex, x])))).catch((e) => app.fail(e)));
+  });
   const name = (hex: string) => (rows[hex] ? (app.language === "en" ? rows[hex].english : rows[hex].name) : hex);
   const items = $derived(app.ws!.history.map((hex) => ({ hex, name: name(hex) })));
   const top = $derived(app.ws!.history[index] ?? "");

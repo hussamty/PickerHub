@@ -118,10 +118,8 @@
   const mark: [Path2D, string][] = (() => {
     const doc = new DOMParser().parseFromString(markSource, "image/svg+xml");
     const out: [Path2D, string][] = [];
-    for (const id of ["body", "bulb", "drop"]) {
-      const e = doc.getElementById(id);
-      if (e) out.push([new Path2D(e.getAttribute("d")!), e.getAttribute("fill")!]);
-    }
+    const body = doc.getElementById("body");
+    if (body) out.push([new Path2D(body.getAttribute("d")!), body.getAttribute("fill")!]);
     const r = doc.getElementById("pixel");
     if (r) {
       const f = (k: string) => parseFloat(r.getAttribute(k)!);
@@ -209,8 +207,8 @@
     ctx.strokeStyle = argb(0x99fff000); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(x, y, SEAL_R - 3.5, 0, Math.PI * 2); ctx.stroke();
     ctx.save();
-    // The mark is 726 units tall, centred on (518, 534).
-    ctx.translate(x, y); ctx.scale((SEAL_R * 1.1) / 726, (SEAL_R * 1.1) / 726); ctx.translate(-518, -534);
+    // The P is 480 units tall, centred on (512, 512) of the icon (scripts/mark.py).
+    ctx.translate(x, y); ctx.scale((SEAL_R * 1.1) / 480, (SEAL_R * 1.1) / 480); ctx.translate(-512, -512);
     for (const [shape, fill] of mark) { ctx.fillStyle = fill; ctx.fill(shape); }
     ctx.restore();
   }

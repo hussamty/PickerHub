@@ -134,6 +134,7 @@ fn main() {
             lens::capture_portal,
             lens::sharing,
             system::show_window,
+            system::window_canvas,
             system::tray_labels,
             system::tray_available,
             system::apply_shortcut,

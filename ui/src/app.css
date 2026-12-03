@@ -399,7 +399,7 @@
   border-radius: inherit;
   background: linear-gradient(135deg, var(--glass-interactive-sheen), transparent 65%);
   opacity: 0;
-  transform: translate3d(-1px, -1px, 0);
+  transform: translate(-1px, -1px);
   pointer-events: none;
   transition: opacity var(--glass-hover-duration) var(--glass-ease), transform var(--glass-hover-duration) var(--glass-ease);
 }
@@ -409,7 +409,7 @@
   }
   :where(button.glass-interactive, button.pill, button.round):not(:disabled, [aria-disabled="true"]):hover::after {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate(0, 0);
   }
 }
 :where(.glass-interactive, .pill, .round):not(:disabled, [aria-disabled="true"]):active {
