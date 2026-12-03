@@ -24,6 +24,7 @@ import dbus
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
+from processes import stop
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOW, HIDE = "إظهار PickerHub", "إخفاء PickerHub"
@@ -144,12 +145,7 @@ def check(folder: Path):
     try:
         loop.run()
     finally:
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        stop(process)
     if state["error"]:
         raise SystemExit(f"FAIL {state['error']}")
 

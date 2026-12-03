@@ -11,6 +11,7 @@ import dbus
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import GLib
+from processes import stop
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -179,12 +180,7 @@ def check_shortcut(folder, display, x11):
                 + (diagnostics.read_text() if diagnostics.exists() else "")
             ) from failure
     finally:
-        process.terminate()
-        try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        stop(process)
 
 
 if __name__ == "__main__":
