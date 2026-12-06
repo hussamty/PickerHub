@@ -1,6 +1,9 @@
 //! Changes to the library, as small named operations. The interface never sends a whole library:
 //! it says what the user did, and Rust applies it, validates the result and records it for undo.
-use pickerhub_store::model::{MAX_COLORS, MAX_DISCOVERIES, MAX_PALETTES, is_hex, roles_valid};
+use pickerhub::forge::{self, ThemeDocument, rules::SourceColor};
+use pickerhub_store::model::{
+    MAX_COLORS, MAX_DISCOVERIES, MAX_PALETTES, MAX_THEMES, is_hex, roles_valid,
+};
 use pickerhub_store::{Discovery, Gradient, Palette, StoreError, Swatch, Workspace};
 use serde::Deserialize;
 use serde_json::Value;
@@ -93,12 +96,98 @@ pub enum Op {
         role: String,
         hex: Option<String>,
     },
+    // Theme Forge (src/forge). Each names its theme by `id`; the engine checks everything else.
+    /// A new theme from an image's colors. `id` comes from the interface so it can open the theme
+    /// at once; an empty one is made here.
+    CreateTheme {
+        id: String,
+        name: String,
+        source: forge::Source,
+        colors: Vec<SourceColor>,
+    },
+    RenameTheme {
+        id: String,
+        name: String,
+    },
+    DeleteTheme {
+        id: String,
+    },
+    SetThemeRole {
+        id: String,
+        mode: String,
+        role: String,
+        hex: String,
+    },
+    /// Points a role at a primitive, or back at the rule's own choice with an empty `primitive`.
+    AssignThemeRole {
+        id: String,
+        role: String,
+        primitive: String,
+    },
+    LockThemeRole {
+        id: String,
+        mode: String,
+        role: String,
+        value: bool,
+    },
+    ResetThemeRole {
+        id: String,
+        mode: String,
+        role: String,
+    },
+    /// `hex` is the repair the designer saw; a stale one is refused.
+    RepairTheme {
+        id: String,
+        mode: String,
+        pair: String,
+        hex: String,
+    },
+    RepairThemeAll {
+        id: String,
+        mode: Option<String>,
+    },
+    RevertThemeChange {
+        id: String,
+        change: String,
+    },
+    /// Saves a mode's roles as a library palette, its legacy roles assigned, for the other tools.
+    ThemeToPalette {
+        id: String,
+        mode: String,
+    },
+    /// Remembers the last export's format and file name.
+    NoteThemeExport {
+        id: String,
+        format: String,
+        file: String,
+    },
 }
 
 impl Op {
-    /// Preferences and automatic daily discoveries survive content undo.
+    /// Preferences and automatic daily discoveries survive content undo; so does the note of the
+    /// last export, which is no edit to the theme.
     pub fn recorded(&self) -> bool {
-        !matches!(self, Op::Archive { .. } | Op::Setting { .. })
+        !matches!(
+            self,
+            Op::Archive { .. } | Op::Setting { .. } | Op::NoteThemeExport { .. }
+        )
+    }
+    /// The theme an operation changes and nothing else, so its reply can carry just that theme.
+    pub fn theme(&self) -> Option<&str> {
+        match self {
+            Op::CreateTheme { id, .. }
+            | Op::RenameTheme { id, .. }
+            | Op::DeleteTheme { id }
+            | Op::SetThemeRole { id, .. }
+            | Op::AssignThemeRole { id, .. }
+            | Op::LockThemeRole { id, .. }
+            | Op::ResetThemeRole { id, .. }
+            | Op::RepairTheme { id, .. }
+            | Op::RepairThemeAll { id, .. }
+            | Op::RevertThemeChange { id, .. }
+            | Op::NoteThemeExport { id, .. } => Some(id),
+            _ => None,
+        }
     }
 }
 
@@ -114,6 +203,13 @@ fn upper(hex: &str) -> Result<String, StoreError> {
     } else {
         Err(StoreError::invalid("invalid_hex", "أدخل ست خانات HEX."))
     }
+}
+fn theme_mut<'a>(w: &'a mut Workspace, id: &str) -> Result<&'a mut ThemeDocument, StoreError> {
+    w.themes.iter_mut().find(|t| t.id == id).ok_or_else(bad)
+}
+/// Theme timestamps: the same clock the daily palette uses.
+fn now() -> String {
+    pickerhub::daily::iso(pickerhub::daily::now().0)
 }
 fn full(p: &Palette, adding: usize) -> Result<(), StoreError> {
     if p.colors.len() + adding > MAX_COLORS {
@@ -312,6 +408,106 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
                 w.brand_locks.remove(&role);
             }
         },
+        Op::CreateTheme {
+            id,
+            name,
+            source,
+            colors,
+        } => {
+            if w.themes.len() >= MAX_THEMES {
+                return Err(StoreError::invalid(
+                    "too_many_themes",
+                    "وصلت إلى الحد الأقصى للسمات.",
+                ));
+            }
+            let id = if id.is_empty() {
+                pickerhub_store::model::new_id()
+            } else {
+                id
+            };
+            if w.themes.iter().any(|t| t.id == id) {
+                return Err(bad());
+            }
+            let doc = forge::ops::create(&id, &name, &now(), source, &colors)?;
+            w.themes.insert(0, doc);
+        }
+        Op::RenameTheme { id, name } => forge::ops::rename(theme_mut(w, &id)?, &name, &now())?,
+        Op::DeleteTheme { id } => {
+            theme_mut(w, &id)?;
+            w.themes.retain(|t| t.id != id);
+        }
+        Op::SetThemeRole {
+            id,
+            mode,
+            role,
+            hex,
+        } => forge::ops::set_value(theme_mut(w, &id)?, &mode, &role, &hex, &now())?,
+        Op::AssignThemeRole {
+            id,
+            role,
+            primitive,
+        } => forge::ops::assign(theme_mut(w, &id)?, &role, &primitive, &now())?,
+        Op::LockThemeRole {
+            id,
+            mode,
+            role,
+            value,
+        } => forge::ops::lock(theme_mut(w, &id)?, &mode, &role, value, &now())?,
+        Op::ResetThemeRole { id, mode, role } => {
+            forge::ops::reset(theme_mut(w, &id)?, &mode, &role, &now())?
+        }
+        Op::RepairTheme {
+            id,
+            mode,
+            pair,
+            hex,
+        } => forge::ops::repair(theme_mut(w, &id)?, &mode, &pair, &hex, &now())?,
+        Op::RepairThemeAll { id, mode } => {
+            forge::ops::repair_all(theme_mut(w, &id)?, mode.as_deref(), &now())?;
+        }
+        Op::RevertThemeChange { id, change } => {
+            forge::ops::revert(theme_mut(w, &id)?, &change, &now())?
+        }
+        Op::ThemeToPalette { id, mode } => {
+            if w.palettes.len() >= MAX_PALETTES {
+                return Err(StoreError::invalid(
+                    "too_many_palettes",
+                    "وصلت إلى الحد الأقصى للوحات.",
+                ));
+            }
+            let english = w.language == "en";
+            let theme = theme_mut(w, &id)?;
+            let roles = theme.modes.get(&mode).ok_or_else(bad)?;
+            let label = match (mode.as_str(), english) {
+                ("light", true) => "Light",
+                ("dark", true) => "Dark",
+                ("light", false) => "فاتح",
+                _ => "داكن",
+            };
+            let mut colors: Vec<Swatch> = Vec::new();
+            for role in forge::ROLES {
+                let hex = &roles[role].hex;
+                if !colors.iter().any(|c| &c.hex == hex) {
+                    colors.push(Swatch::from_hex(hex));
+                }
+            }
+            let palette = Palette {
+                // Cut as the library measures a name, in UTF-16 units.
+                name: forge::clip(&format!("{} · {label}", theme.name), 100)
+                    .trim()
+                    .to_string(),
+                roles: forge::PALETTE_ROLES
+                    .iter()
+                    .map(|r| (r.to_string(), roles[*r].hex.clone()))
+                    .collect(),
+                colors,
+                ..Palette::default()
+            };
+            w.palettes.push(palette);
+        }
+        Op::NoteThemeExport { id, format, file } => {
+            forge::ops::note_export(theme_mut(w, &id)?, &format, &file, &now())
+        }
     }
     Ok(())
 }
@@ -395,6 +591,144 @@ mod tests {
         )
         .unwrap();
         assert_eq!(w.history, ["#654321"]);
+        w.validate().unwrap();
+    }
+
+    fn create(w: &mut Workspace, id: &str) -> Result<(), StoreError> {
+        let colors = [("#0E1A2B", 52.), ("#E6EEF5", 20.), ("#3B82F6", 12.)]
+            .iter()
+            .map(|(hex, percent)| SourceColor {
+                hex: hex.to_string(),
+                percent: *percent,
+            })
+            .collect();
+        apply(
+            w,
+            Op::CreateTheme {
+                id: id.into(),
+                name: "Night".into(),
+                source: forge::Source::default(),
+                colors,
+            },
+        )
+    }
+
+    #[test]
+    fn theme_operations_keep_the_library_valid() {
+        let mut w = Workspace::default();
+        create(&mut w, "t1").unwrap();
+        assert_eq!(w.themes[0].source.kind, "image");
+        assert!(create(&mut w, "t1").is_err(), "theme ids are unique");
+        create(&mut w, "").unwrap();
+        assert_eq!(w.themes.len(), 2);
+        assert_eq!(w.themes[1].id, "t1", "the newest theme comes first");
+        let refused = apply(
+            &mut w,
+            Op::SetThemeRole {
+                id: "t1".into(),
+                mode: "light".into(),
+                role: "primary".into(),
+                hex: "blue".into(),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(refused.code(), "invalid_hex");
+        assert!(
+            apply(
+                &mut w,
+                Op::RenameTheme {
+                    id: "missing".into(),
+                    name: "x".into()
+                }
+            )
+            .is_err()
+        );
+        apply(
+            &mut w,
+            Op::RepairThemeAll {
+                id: "t1".into(),
+                mode: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(w.themes[1].problems(), 0);
+        w.validate().unwrap();
+
+        // Saved as a palette: every role's color once, the legacy roles assigned.
+        let before = w.palettes.len();
+        apply(
+            &mut w,
+            Op::ThemeToPalette {
+                id: "t1".into(),
+                mode: "dark".into(),
+            },
+        )
+        .unwrap();
+        let p = &w.palettes[before];
+        assert_eq!(p.name, "Night · داكن");
+        assert_eq!(p.roles.len(), 7);
+        assert_eq!(
+            p.roles["background"],
+            w.themes[1].token("dark", "background").unwrap().hex
+        );
+        let mut hexes: Vec<&str> = p.colors.iter().map(|c| c.hex.as_str()).collect();
+        hexes.sort_unstable();
+        hexes.dedup();
+        assert_eq!(hexes.len(), p.colors.len());
+        w.validate().unwrap();
+
+        // A name as long as a theme's may be still makes a palette the library accepts: the cut is
+        // by UTF-16 units, so characters outside the basic plane are not counted as one.
+        let long = "🎨".repeat(50);
+        apply(
+            &mut w,
+            Op::RenameTheme {
+                id: "t1".into(),
+                name: long.clone(),
+            },
+        )
+        .unwrap();
+        apply(
+            &mut w,
+            Op::ThemeToPalette {
+                id: "t1".into(),
+                mode: "light".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(w.palettes.last().unwrap().name, long);
+        w.validate().unwrap();
+
+        // The export note is not an edit to undo.
+        let note = Op::NoteThemeExport {
+            id: "t1".into(),
+            format: "css".into(),
+            file: "Night.css".into(),
+        };
+        assert!(!note.recorded());
+        assert_eq!(note.theme(), Some("t1"));
+        apply(&mut w, note).unwrap();
+        assert_eq!(w.themes[1].export.file, "Night.css");
+        assert_eq!(
+            Op::ThemeToPalette {
+                id: "t1".into(),
+                mode: "dark".into()
+            }
+            .theme(),
+            None,
+            "it changes the palettes too"
+        );
+
+        apply(&mut w, Op::DeleteTheme { id: "t1".into() }).unwrap();
+        assert!(apply(&mut w, Op::DeleteTheme { id: "t1".into() }).is_err());
+        while w.themes.len() < MAX_THEMES {
+            let id = format!("n{}", w.themes.len());
+            create(&mut w, &id).unwrap();
+        }
+        assert_eq!(
+            create(&mut w, "over").unwrap_err().code(),
+            "too_many_themes"
+        );
         w.validate().unwrap();
     }
 }

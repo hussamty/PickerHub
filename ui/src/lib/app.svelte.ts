@@ -1,6 +1,8 @@
 // The interface's live state. The library itself is owned by Rust; this holds the latest snapshot
 // Rust returned, the page on show, and the transient things only the interface knows about.
 import { ipc } from "./ipc";
+import { TOOLS } from "./tools";
+import { forge } from "./forge.svelte";
 import type { AppError, Gradient, Op, Snapshot, Workspace } from "./types";
 
 export interface Toast {
@@ -50,7 +52,7 @@ class App {
     this.sessionKey = "pickerhub-session-v1-" + key;
     try {
       const s = JSON.parse(localStorage.getItem(this.sessionKey) ?? "{}");
-      if (Number.isInteger(s.page) && s.page >= 0 && s.page <= 6) this.page = s.page;
+      if (Number.isInteger(s.page) && s.page >= 0 && s.page < TOOLS.length) this.page = s.page;
       if (this.ws?.palettes.some((p) => p.id === s.paletteId)) this.paletteId = s.paletteId;
       const f = s.libraryFilters;
       if (f && typeof f.query === "string" && typeof f.cardId === "string") {
@@ -95,9 +97,10 @@ class App {
         this.gradientDraft = s.gradient;
         this.gradientBaseline = s.baseline;
       }
+      forge.restore(s.forge);
       if (Array.isArray(s.recentCommands)) this.recentCommands = s.recentCommands.filter((id: unknown) => typeof id === "string").slice(0, 5);
       if (s.scroll && typeof s.scroll === "object")
-        for (let page = 0; page <= 6; page++)
+        for (let page = 0; page < TOOLS.length; page++)
           if (Number.isFinite(s.scroll[page]) && s.scroll[page] >= 0) this.scrollPositions[page] = s.scroll[page];
     } catch {
       /* Invalid or unavailable session storage leaves the default workbench usable. */
@@ -116,6 +119,7 @@ class App {
       baseline: this.gradientBaseline,
       scroll: this.scrollPositions,
       recentCommands: this.recentCommands,
+      forge: forge.session(),
     });
     try {
       localStorage.setItem(this.sessionKey, value);
@@ -204,7 +208,7 @@ class App {
       const reply = await ipc.editChanges(ops, this.revision);
       if ("workspace" in reply) this.set(reply);
       else if (reply.base === this.revision && this.ws) {
-        const { color, history, favorite, settings } = reply.changes;
+        const { color, history, favorite, settings, theme, themeDeleted } = reply.changes;
         if (settings) Object.assign(this.ws, settings);
         if (color) this.ws.color = color;
         if (history && history.join() !== this.ws.history.join()) this.ws.history = history;
@@ -212,6 +216,13 @@ class App {
           const c = this.ws.palettes.find((p) => p.id === favorite.palette)?.colors.find((c) => c.id === favorite.id);
           if (c) c.favorite = favorite.value;
         }
+        if (theme) {
+          const themes = this.ws.themes ?? [];
+          const i = themes.findIndex((d) => d.id === theme.id);
+          // A new theme comes first, as Rust stores it.
+          this.ws.themes = i < 0 ? [theme, ...themes] : themes.map((d, k) => (k === i ? theme : d));
+        }
+        if (themeDeleted) this.ws.themes = (this.ws.themes ?? []).filter((d) => d.id !== themeDeleted);
         this.revision = reply.revision;
         this.canUndo = reply.canUndo;
         this.canRedo = reply.canRedo;

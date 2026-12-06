@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { app } from "../lib/app.svelte";
-  import { ipc } from "../lib/ipc";
+  import { ipc, superseded } from "../lib/ipc";
   import { t } from "../lib/i18n";
   import { addToPalette, exportColors, useInContrast } from "../lib/actions";
   import type { ImageColor, ImageResult } from "../lib/types";
@@ -66,7 +66,7 @@
         app.toast("استُخرجت ألوان الصورة");
       }
     } catch (e) {
-      if (generation === images.generation) app.fail(e);
+      if (generation === images.generation && !superseded(e)) app.fail(e);
     }
     if (generation === images.generation) images.busy = false;
   }

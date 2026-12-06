@@ -122,9 +122,19 @@ fn analyze_pixels(
             "name": if stem.trim().is_empty() { "image" } else { stem },
             "width": w, "height": h,
             "previewWidth": pw, "previewHeight": ph,
+            "fingerprint": fingerprint(rgba.as_raw()),
             "colors": colors,
         }),
     })
+}
+
+/// A short, stable fingerprint of the analyzed pixels (FNV-1a, 64 bits), so a theme can tell
+/// whether two images were the same picture without keeping either one.
+fn fingerprint(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
 }
 
 /// Bytes sent as the raw request body (pasted or dropped images); the name rides in a header.

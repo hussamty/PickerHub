@@ -4,7 +4,8 @@
 //! by PickerHub 1.x opens here and a file written here opens in 1.x. Fields this version does not
 //! know are kept in `extra` and written back unchanged.
 use crate::error::StoreError;
-use serde::{Deserialize, Serialize};
+use pickerhub::forge::{self, ThemeDocument};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
@@ -13,6 +14,7 @@ pub const MAX_PALETTES: usize = 256;
 pub const MAX_COLORS: usize = 2048;
 pub const MAX_GRADIENTS: usize = 512;
 pub const MAX_DISCOVERIES: usize = 90;
+pub const MAX_THEMES: usize = 32;
 pub const ROLES: [&str; 7] = [
     "background",
     "surface",
@@ -183,8 +185,32 @@ pub struct Workspace {
     pub history: Vec<String>,
     pub palettes: Vec<Palette>,
     pub gradients: Vec<Gradient>,
+    /// Theme Forge documents. Left out of the file when there are none, so a library without themes
+    /// is written byte for byte as before; PickerHub 1.x keeps the field as one it does not know.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "read_themes"
+    )]
+    pub themes: Vec<ThemeDocument>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+/// Each stored theme is brought up to the current theme schema as it is read. A theme from a newer
+/// PickerHub is caught before this ([`newer`]), so it is never read, and never written back short.
+fn read_themes<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ThemeDocument>, D::Error> {
+    Vec::<Value>::deserialize(d)?
+        .into_iter()
+        .map(|v| forge::migrate(v).map_err(|_| serde::de::Error::custom("invalid theme")))
+        .collect()
+}
+/// Whether a stored library, or a theme in it, was written by a newer PickerHub.
+pub fn newer(root: &Value) -> bool {
+    root["version"].as_i64().is_some_and(|n| n > SCHEMA)
+        || root["themes"].as_array().is_some_and(|themes| {
+            themes
+                .iter()
+                .any(|t| forge::schema_of(t).is_some_and(|n| n > forge::SCHEMA))
+        })
 }
 impl Default for Workspace {
     fn default() -> Self {
@@ -213,6 +239,7 @@ impl Default for Workspace {
             history: Vec::new(),
             palettes: vec![Palette::default()],
             gradients: Vec::new(),
+            themes: Vec::new(),
             extra: Map::new(),
         }
     }
@@ -277,6 +304,9 @@ impl Workspace {
             .get("nameScheme")
             .and_then(Value::as_i64)
             .is_none_or(|n| n < 1);
+        if newer(&root) {
+            return Err(StoreError::NewerVersion);
+        }
         let mut w: Workspace =
             serde_json::from_value(root).map_err(|_| StoreError::invalid_library())?;
         if w.version == 1 {
@@ -362,7 +392,10 @@ impl Workspace {
                         .iter()
                         .all(|s| is_hex(&s.hex) && (0..=100).contains(&s.pos))
             })
-            && ids_valid(self.gradients.iter().map(|g| g.id.as_str()));
+            && ids_valid(self.gradients.iter().map(|g| g.id.as_str()))
+            && self.themes.len() <= MAX_THEMES
+            && self.themes.iter().all(forge::validate)
+            && ids_valid(self.themes.iter().map(|t| t.id.as_str()));
         if ok {
             Ok(())
         } else {

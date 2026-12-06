@@ -193,6 +193,9 @@ pub async fn edit_changes(
         crate::support::follow(state.workspace().diagnostics_enabled, state.folder());
         return Ok(reply);
     }
+    if ops.len() == 1 && ops[0].theme().is_some() {
+        return state.edit_theme(ops.into_iter().next().unwrap(), base);
+    }
     let record = ops.iter().any(Op::recorded);
     state.change(
         record,
@@ -387,6 +390,26 @@ pub fn semantic(kind: String, themes: export::Themes) -> Result<(String, String)
     })
 }
 
+/// A theme as CSS, Tailwind or design tokens: the file name to suggest, and the text.
+#[tauri::command]
+pub fn theme_export(
+    state: State<'_, AppState>,
+    id: String,
+    format: String,
+    modes: Vec<String>,
+) -> Result<(String, String), AppError> {
+    let w = state.workspace();
+    let doc = w
+        .themes
+        .iter()
+        .find(|t| t.id == id)
+        .ok_or_else(pickerhub_store::StoreError::invalid_library)?;
+    Ok((
+        pickerhub_store::theme_export::file_name(doc, &format),
+        pickerhub_store::theme_export::render(doc, &format, &modes)?,
+    ))
+}
+
 #[tauri::command]
 pub fn contrast_checks(roles: std::collections::BTreeMap<String, String>) -> Vec<Value> {
     export::contrast_checks(&roles)
@@ -505,6 +528,7 @@ pub async fn support_report(
             "palettes": w.palettes.len(),
             "colors": w.palettes.iter().map(|p| p.colors.len()).sum::<usize>(),
             "gradients": w.gradients.len(),
+            "themes": w.themes.len(),
             "history": w.history.len(),
             "discoveries": w.discoveries.len(),
         },

@@ -8,6 +8,10 @@ function readImage(buffer: ArrayBuffer): ImageResult {
   return { ...info, preview: URL.createObjectURL(new Blob([buffer.slice(4 + length)], { type: "image/png" })) };
 }
 
+/** Whether an image read was refused only because a newer one replaced it, on this page or on
+ *  another: Rust reads one image at a time (src-tauri/src/images.rs). Nothing to report. */
+export const superseded = (e: unknown) => (e as { code?: string } | null)?.code === "superseded";
+
 export const ipc = {
   boot: () => invoke<Boot>("boot"),
   describe: (hex: string) => invoke<ColorInfo>("describe", { hex }),
@@ -24,6 +28,8 @@ export const ipc = {
   exportColors: (name: string, colors: [string, string][], format: string) =>
     invoke<string | null>("export_colors", { name, colors, format }),
   exportText: (name: string, text: string) => invoke<string | null>("export_text", { name, text }),
+  /** A theme written out as "css", "tailwind" or "tokens", for the modes given: [file name, text]. */
+  themeExport: (id: string, format: string, modes: string[]) => invoke<[string, string]>("theme_export", { id, format, modes }),
   semantic: (kind: "css" | "tokens" | "report" | "tailwind", themes: Record<string, Record<string, string>>) =>
     invoke<[string, string]>("semantic", { kind, themes }),
   contrastChecks: (roles: Record<string, string>) =>

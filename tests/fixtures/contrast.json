@@ -1,0 +1,101 @@
+{
+  "about": "Contrast reference values from ui/src/lib/color-tools.ts (WCAG 2.x ratio and APCA 0.0.98G-4g Lc). Rust (src/color.rs) and TypeScript tests both check against this file.",
+  "pairs": [
+    {
+      "background": "#FFFFFF",
+      "foreground": "#172D46",
+      "wcag": 13.997896,
+      "apca": 100.533781
+    },
+    {
+      "background": "#172D46",
+      "foreground": "#FFFFFF",
+      "wcag": 13.997896,
+      "apca": -103.569178
+    },
+    {
+      "background": "#FFFFFF",
+      "foreground": "#000000",
+      "wcag": 21,
+      "apca": 106.040673
+    },
+    {
+      "background": "#000000",
+      "foreground": "#FFFFFF",
+      "wcag": 21,
+      "apca": -107.884733
+    },
+    {
+      "background": "#FFFFFF",
+      "foreground": "#767676",
+      "wcag": 4.542225,
+      "apca": 71.572391
+    },
+    {
+      "background": "#F4F3EE",
+      "foreground": "#55554F",
+      "wcag": 6.753993,
+      "apca": 78.870033
+    },
+    {
+      "background": "#111111",
+      "foreground": "#B1B1A9",
+      "wcag": 8.750224,
+      "apca": -59.282307
+    },
+    {
+      "background": "#FFFFFF",
+      "foreground": "#3B82F6",
+      "wcag": 3.677901,
+      "apca": 63.89421
+    },
+    {
+      "background": "#FFF000",
+      "foreground": "#111111",
+      "wcag": 15.930142,
+      "apca": 94.13618
+    },
+    {
+      "background": "#121417",
+      "foreground": "#9FC5FF",
+      "wcag": 10.459642,
+      "apca": -69.668802
+    },
+    {
+      "background": "#F7F8FA",
+      "foreground": "#D97706",
+      "wcag": 2.998044,
+      "apca": 54.267604
+    },
+    {
+      "background": "#1E1E1E",
+      "foreground": "#1F1F1F",
+      "wcag": 1.011417,
+      "apca": 0
+    },
+    {
+      "background": "#888888",
+      "foreground": "#999999",
+      "wcag": 1.244244,
+      "apca": -7.849648
+    },
+    {
+      "background": "#FAFAFA",
+      "foreground": "#E11D48",
+      "wcag": 4.500162,
+      "apca": 67.509208
+    },
+    {
+      "background": "#0B1020",
+      "foreground": "#22C55E",
+      "wcag": 8.308803,
+      "apca": -57.280699
+    },
+    {
+      "background": "#EFEAE0",
+      "foreground": "#7A5C3E",
+      "wcag": 5.109678,
+      "apca": 68.299408
+    }
+  ]
+}

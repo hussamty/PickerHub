@@ -122,9 +122,7 @@ impl Store {
             Err(StoreError::NewerVersion) => Err(StoreError::NewerVersion),
             Err(StoreError::Invalid { .. }) => {
                 if let Ok(v) = serde_json::from_str::<Value>(&text)
-                    && v["version"]
-                        .as_i64()
-                        .is_some_and(|n| n > crate::model::SCHEMA)
+                    && crate::model::newer(&v)
                 {
                     return Err(StoreError::NewerVersion);
                 }

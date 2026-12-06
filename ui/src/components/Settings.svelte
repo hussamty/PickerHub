@@ -7,6 +7,7 @@
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { ipc } from "../lib/ipc";
+  import { TOOLS } from "../lib/tools";
   import Sheet from "./Sheet.svelte";
   import Toggle from "./Toggle.svelte";
   import Choice from "./Choice.svelte";
@@ -176,7 +177,7 @@
           <dl>
             <div><dt>{t("القطّارة")}</dt><dd><kbd>F8</kbd></dd></div>
             <div><dt>{t("الأوامر")}</dt><dd><kbd>{mac ? "⌘ K" : "Ctrl+K"}</kbd></dd></div>
-            <div><dt>{t("فتح أداة")}</dt><dd><kbd>{mac ? "⌘ 1…7" : "Ctrl+1…7"}</kbd></dd></div>
+            <div><dt>{t("فتح أداة")}</dt><dd><kbd>{mac ? `⌘ 1…${TOOLS.length}` : `Ctrl+1…${TOOLS.length}`}</kbd></dd></div>
             <div><dt>{t("الإعدادات")}</dt><dd><kbd>{mac ? "⌘ ," : "Ctrl+,"}</kbd></dd></div>
             <div><dt>{t("تراجع")}</dt><dd><kbd>{mac ? "⌘ Z" : "Ctrl+Z"}</kbd></dd></div>
             <div><dt>{t("إعادة")}</dt><dd><kbd>{mac ? "⇧ ⌘ Z" : "Ctrl+Shift+Z"}</kbd></dd></div>

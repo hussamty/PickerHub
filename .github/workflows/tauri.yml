@@ -35,6 +35,7 @@ jobs:
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/e2e_pick.sh
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/workbench_regressions.py
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/save_recovery.py
+          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/run_portal_test.sh
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/tray_state.py

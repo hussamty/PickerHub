@@ -1,6 +1,22 @@
 //! Opaque sRGB colors. Hue is expressed in degrees, saturation and lightness in 0..1.
 use serde_json::{Value, json};
 
+/// The steps of an OKLCH lightness scale, 50 (lightest) to 950: the `scale.css` export and Theme
+/// Forge's shades both use these, so a shade in a theme is a shade in the exported scale.
+pub const TONE_STEPS: [(u16, f64); 11] = [
+    (50, 0.97),
+    (100, 0.94),
+    (200, 0.88),
+    (300, 0.80),
+    (400, 0.72),
+    (500, 0.63),
+    (600, 0.54),
+    (700, 0.45),
+    (800, 0.36),
+    (900, 0.27),
+    (950, 0.18),
+];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Color(pub u8, pub u8, pub u8);
 
@@ -81,17 +97,22 @@ impl Color {
             0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766 * s,
         ]
     }
-    /// The sRGB color nearest to OKLab coordinates, clipping anything outside sRGB.
-    pub fn from_oklab([l, a, b]: [f64; 3]) -> Self {
+    /// Linear-light sRGB channels for OKLab coordinates, before any clipping: a channel outside
+    /// 0..1 means the color lies outside sRGB.
+    fn oklab_linear([l, a, b]: [f64; 3]) -> [f64; 3] {
         let l_ = l + 0.396_337_777_4 * a + 0.215_803_757_3 * b;
         let m_ = l - 0.105_561_345_8 * a - 0.063_854_172_8 * b;
         let s_ = l - 0.089_484_177_5 * a - 1.291_485_548 * b;
         let (l3, m3, s3) = (l_.powi(3), m_.powi(3), s_.powi(3));
-        let linear = [
+        [
             4.076_741_662_1 * l3 - 3.307_711_591_3 * m3 + 0.230_969_929_2 * s3,
             -1.268_438_004_6 * l3 + 2.609_757_401_1 * m3 - 0.341_319_396_5 * s3,
             -0.004_196_086_3 * l3 - 0.703_418_614_7 * m3 + 1.707_614_701 * s3,
-        ];
+        ]
+    }
+    /// The sRGB color nearest to OKLab coordinates, clipping anything outside sRGB.
+    pub fn from_oklab(lab: [f64; 3]) -> Self {
+        let linear = Self::oklab_linear(lab);
         let [r, g, b] = linear.map(|v| {
             let v = v.clamp(0., 1.);
             let srgb = if v <= 0.003_130_8 {
@@ -106,6 +127,65 @@ impl Color {
     pub fn from_oklch(l: f64, c: f64, h: f64) -> Self {
         let (s, co) = h.to_radians().sin_cos();
         Self::from_oklab([l, c * co, c * s])
+    }
+    /// The sRGB color for OKLCH coordinates, keeping lightness and hue and giving up only as much
+    /// chroma as sRGB requires (the CSS Color 4 reduction), where `from_oklch` would clip channels
+    /// and shift the hue.
+    pub fn from_oklch_mapped(l: f64, c: f64, h: f64) -> Self {
+        let l = l.clamp(0., 1.);
+        let c = c.max(0.);
+        let (s, co) = h.to_radians().sin_cos();
+        let inside = |c: f64| {
+            Self::oklab_linear([l, c * co, c * s])
+                .iter()
+                .all(|v| (-1e-6..=1. + 1e-6).contains(v))
+        };
+        if inside(c) {
+            return Self::from_oklch(l, c, h);
+        }
+        let (mut low, mut high) = (0., c);
+        for _ in 0..24 {
+            let mid = (low + high) / 2.;
+            if inside(mid) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        Self::from_oklch(l, low, h)
+    }
+    /// How different two colors look: the distance between them in OKLab. About 0.02 is the
+    /// smallest difference a person notices side by side.
+    pub fn delta_e(self, other: Self) -> f64 {
+        let (a, b) = (self.oklab(), other.oklab());
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    }
+    /// APCA W3 0.0.98G-4g lightness contrast (Lc) of text `fg` on background `bg`: positive for dark
+    /// text on a light background, negative for light text on a dark one. The same constants as the
+    /// interface's `contrastAPCA` (ui/src/lib/color-tools.ts); tests/fixtures/contrast.json keeps them in step.
+    pub fn apca(bg: Self, fg: Self) -> f64 {
+        let screen = |c: Self| {
+            let [r, g, b] = c.channels().map(|v| v.powf(2.4));
+            let y = r * 0.212_672_9 + g * 0.715_152_2 + b * 0.072_175;
+            if y >= 0.022 {
+                y
+            } else {
+                y + (0.022 - y).powf(1.414)
+            }
+        };
+        let (back, text) = (screen(bg), screen(fg));
+        if (back - text).abs() < 0.0005 {
+            return 0.;
+        }
+        let c = if back > text {
+            (back.powf(0.56) - text.powf(0.57)) * 1.14
+        } else {
+            (back.powf(0.65) - text.powf(0.62)) * 1.14
+        };
+        if c.abs() < 0.1 {
+            return 0.;
+        }
+        (if c > 0. { c - 0.027 } else { c + 0.027 }) * 100.
     }
     pub fn ratio(self, other: Self) -> f64 {
         let a = self.luminance();
@@ -181,5 +261,67 @@ impl Color {
             _ => vec![self, self.ink(), self.suggestion(self)],
         };
         colors.into_iter().map(|c| c.hex()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn hex(s: &str) -> Color {
+        Color::unpack(u32::from_str_radix(&s[1..], 16).unwrap())
+    }
+    #[test]
+    fn contrast_matches_the_interface_reference() {
+        // The same table the interface's tests read (ui/src/lib/color-tools.test.ts).
+        let table: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/contrast.json")).unwrap();
+        for row in table["pairs"].as_array().unwrap() {
+            let (bg, fg) = (
+                hex(row["background"].as_str().unwrap()),
+                hex(row["foreground"].as_str().unwrap()),
+            );
+            let wcag = row["wcag"].as_f64().unwrap();
+            let lc = row["apca"].as_f64().unwrap();
+            assert!(
+                (bg.ratio(fg) - wcag).abs() < 1e-5,
+                "{row}: WCAG {}",
+                bg.ratio(fg)
+            );
+            assert!(
+                (Color::apca(bg, fg) - lc).abs() < 1e-5,
+                "{row}: APCA {}",
+                Color::apca(bg, fg)
+            );
+        }
+    }
+    #[test]
+    fn mapped_oklch_keeps_lightness_and_hue_inside_srgb() {
+        for h in (0..360).step_by(15) {
+            for l in [0.15, 0.3, 0.55, 0.8, 0.97] {
+                let c = Color::from_oklch_mapped(l, 0.4, h as f64);
+                let (ml, mc, mh) = crate::names::oklch(c);
+                // An 8-bit result moves lightness by well under 0.01.
+                assert!((ml - l).abs() < 0.012, "lightness {l} at hue {h}: {ml}");
+                if mc > 0.03 {
+                    let turn = (mh - h as f64).rem_euclid(360.);
+                    assert!(turn.min(360. - turn) < 4., "hue {h} at {l} became {mh}");
+                }
+            }
+        }
+        // Colors already inside sRGB are untouched.
+        let sky = hex("#87CEEB");
+        let (l, c, h) = crate::names::oklch(sky);
+        assert_eq!(Color::from_oklch_mapped(l, c, h), sky);
+        assert_eq!(
+            Color::from_oklch_mapped(1.2, 0.3, 40.),
+            Color(255, 255, 255)
+        );
+    }
+    #[test]
+    fn delta_e_is_a_distance() {
+        let (a, b) = (hex("#336699"), hex("#336699"));
+        assert_eq!(a.delta_e(b), 0.);
+        assert!((Color(0, 0, 0).delta_e(Color(255, 255, 255)) - 1.).abs() < 1e-3);
+        assert!(hex("#336699").delta_e(hex("#33669A")) < 0.01);
     }
 }

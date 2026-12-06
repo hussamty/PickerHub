@@ -1,6 +1,7 @@
 //! PickerHub core. See docs/architecture.md.
 pub mod color;
 pub mod daily;
+pub mod forge;
 pub mod names;
 pub mod vision;
 use color::Color;

@@ -127,7 +127,7 @@
   <details>
     <summary>{t("اختصارات لوحة المفاتيح")}</summary>
     <dl>
-      {#each [["الأوامر", app.platform === "macos" ? "⌘ K" : "Ctrl+K"], ["القطّارة", "F8"], ["فتح أداة", app.platform === "macos" ? "⌘ 1…7" : "Ctrl+1…7"], ["الإعدادات", app.platform === "macos" ? "⌘ ," : "Ctrl+,"], ["تراجع", app.platform === "macos" ? "⌘ Z" : "Ctrl+Z"], ["إعادة", app.platform === "macos" ? "⇧ ⌘ Z" : "Ctrl+Shift+Z / Ctrl+Y"], ["إغلاق", "Esc"]] as [label, key]}
+      {#each [["الأوامر", app.platform === "macos" ? "⌘ K" : "Ctrl+K"], ["القطّارة", "F8"], ["فتح أداة", app.platform === "macos" ? `⌘ 1…${TOOLS.length}` : `Ctrl+1…${TOOLS.length}`], ["الإعدادات", app.platform === "macos" ? "⌘ ," : "Ctrl+,"], ["تراجع", app.platform === "macos" ? "⌘ Z" : "Ctrl+Z"], ["إعادة", app.platform === "macos" ? "⇧ ⌘ Z" : "Ctrl+Shift+Z / Ctrl+Y"], ["إغلاق", "Esc"]] as [label, key]}
         <div><dt>{t(label)}</dt><dd><kbd>{key}</kbd></dd></div>
       {/each}
     </dl>

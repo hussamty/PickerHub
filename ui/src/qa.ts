@@ -4,16 +4,20 @@
 // the Vite dev server, so release packages neither load nor expose it.
 import { app } from "./lib/app.svelte";
 import { images } from "./lib/images.svelte";
+import { forge } from "./lib/forge.svelte";
 import { ipc } from "./lib/ipc";
+import { TOOLS } from "./lib/tools";
 
 export function install(violations: string[]) {
   (window as unknown as { __pickerhub: unknown }).__pickerhub = {
     violations: () => [...violations],
-    /** An accessibility audit of what is on screen (axe-core). Only QA builds (VITE_QA=1) carry it. */
+    /** An accessibility audit of what is on screen (axe-core). Only QA builds (VITE_QA=1) carry it.
+     *  Specimens are left out: they show the user's own colors as they are, failing pairs included
+     *  (Theme Forge's preview), and are hidden from assistive technology. */
     axe: async () => {
       if (import.meta.env.VITE_QA !== "1") return null;
       const axe = (await import("axe-core")).default;
-      const r = await axe.run(document, { resultTypes: ["violations"] });
+      const r = await axe.run({ include: document, exclude: "[data-specimen]" }, { resultTypes: ["violations"] });
       return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map((n) => n.target.join(" ")), count: v.nodes.length }));
     },
     page: (i: number) => (app.page = i),
@@ -27,6 +31,16 @@ export function install(violations: string[]) {
     },
     report: (text: string) => ipc.qaReport(text),
     app,
+    /** Theme Forge's interface state (lib/forge.svelte.ts). */
+    forge,
+    /** Drops a PNG on the window the way a file manager does, through components/DropImage. */
+    drop: (url: string, name = "test.png") => {
+      const bytes = Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], name, { type: "image/png" }));
+      for (const type of ["dragenter", "dragover", "drop"])
+        window.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+    },
     /** Frame times: idle with the room at rest, then the hue slider moved on every frame. */
     bench: async () => {
       const measure = (ms: number, step?: () => void) => new Promise<number[]>((done) => {
@@ -81,12 +95,12 @@ export function install(violations: string[]) {
         out.push(stats(`${glass ? "full" : "normal"} hover`, await measure(3000, (i) => { rows.forEach((r, k) => (r.style.background = k === i % rows.length ? "rgba(255,255,255,0.12)" : "")); })));
         rows.forEach((r) => (r.style.background = ""));
         // Moving from page to page, as the spine does.
-        out.push(stats(`${glass ? "full" : "normal"} pages`, await measure(4200, (i) => { if (i % 30 === 0) app.page = (app.page + 1) % 7; })));
+        out.push(stats(`${glass ? "full" : "normal"} pages`, await measure(4200, (i) => { if (i % 30 === 0) app.page = (app.page + 1) % TOOLS.length; })));
         const t0 = performance.now(); app.page = 1; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         out.push(`${glass ? "full" : "normal"} palettes page shown in ${(performance.now() - t0).toFixed(0)} ms`);
       }
       await ipc.qaReport(out.join("\n"));
     },
-    state: () => ({ page: app.page, theme: app.theme, language: app.language, palettes: app.ws?.palettes.length }),
+    state: () => ({ page: app.page, theme: app.theme, language: app.language, palettes: app.ws?.palettes.length, themes: app.ws?.themes?.length ?? 0 }),
   };
 }

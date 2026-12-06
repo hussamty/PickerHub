@@ -7,4 +7,7 @@ export const TOOLS = [
   { title: "محرّر التدرجات", icon: "color-swatch", about: "امزج الألوان واصنع تدرجك" },
   { title: "السجل", icon: "history", about: "الألوان التي التقطتها مؤخراً" },
   { title: "باقة اليوم", icon: "sparkles", about: "باقة ألوان من الطبيعة كل 24 ساعة" },
+  { title: "صانع السمات", icon: "wand", about: "حوّل صورة إلى نظام ألوان جاهز للإنتاج" },
 ] as const;
+/** Theme Forge's place in the navigation: an image dropped while it is open is read there. */
+export const FORGE_PAGE = 7;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { composite, contrastAPCA, contrastWCAG21, deltaEOK, oklch, parseColor, repairPair } from "./color-tools";
+// The reference both implementations are held to: src/color.rs reads the same file.
+import reference from "../../../tests/fixtures/contrast.json";
 
 describe("sRGB workbench", () => {
   it("accepts picker formats and retains alpha", () => {
@@ -25,5 +27,15 @@ describe("sRGB workbench", () => {
       expect(contrastWCAG21(role === "bg" ? value! : "#888888", role === "fg" ? value! : "#777777")).toBeGreaterThanOrEqual(4.5);
     }
     expect(repairPair("#FFFFFF", "#FFFFFF", 0, 7, "fg")).toBeNull();
+  });
+});
+
+describe("contrast reference shared with Rust", () => {
+  it("gives the same WCAG ratio and APCA Lc as the Theme Forge engine", () => {
+    expect(reference.pairs.length).toBeGreaterThan(10);
+    for (const pair of reference.pairs) {
+      expect(contrastWCAG21(pair.foreground, pair.background)).toBeCloseTo(pair.wcag, 5);
+      expect(contrastAPCA(pair.background, pair.foreground)).toBeCloseTo(pair.apca, 5);
+    }
   });
 });

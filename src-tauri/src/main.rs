@@ -109,6 +109,7 @@ fn main() {
             commands::export_text,
             commands::semantic,
             commands::contrast_checks,
+            commands::theme_export,
             commands::import_palette,
             commands::backup_export,
             commands::backup_restore,

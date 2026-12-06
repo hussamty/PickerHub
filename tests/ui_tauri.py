@@ -20,24 +20,32 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = ROOT / "target/debug/pickerhub"
 FIXTURE = ROOT / "crates/store/tests/fixtures/v12-escaped.json"
+# The tools in the spine (ui/src/lib/tools.ts): Theme Forge is the eighth.
+PAGES = 8
 
 
-def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout: int = 60) -> str:
-    with tempfile.TemporaryDirectory() as data:
-        (pathlib.Path(data) / "PickerHub").mkdir()
-        shutil.copy(FIXTURE, pathlib.Path(data) / "PickerHub/workspace.json")
-        # X11 only: under a Wayland session GTK would open the app on the real desktop, not on Xvfb.
-        # Its own config, cache and data folders: the window state and WebKit's files of the PickerHub
-        # installed on this machine (same identifier) are never read or overwritten by a test.
-        home = pathlib.Path(data) / "xdg"
-        env = dict(os.environ, PICKERHUB_DATA_DIR=data, PICKERHUB_EVAL=script, PICKERHUB_WAIT=str(wait), GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
-                   XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"), XDG_DATA_HOME=str(home / "data"))
-        env.pop("WAYLAND_DISPLAY", None)
-        if shot:
-            env["PICKERHUB_SHOT"] = str(shot)
-        # A private session bus: the single-instance guard never sees (or raises) a PickerHub the user has open.
-        out = subprocess.run(["dbus-run-session", "--", str(APP)], env=env, capture_output=True, text=True, timeout=timeout)
-        return out.stdout
+def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout: int = 60, data: pathlib.Path | None = None) -> str:
+    """Opens the app on a copy of the fixture library, runs `script` and returns what it reported.
+    Give `data` to keep the library (and WebView storage) for another run: the app reopened."""
+    if data is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            return run(script, shot, wait, timeout, pathlib.Path(tmp))
+    library = data / "PickerHub"
+    if not (library / "workspace.json").exists():
+        library.mkdir(parents=True, exist_ok=True)
+        shutil.copy(FIXTURE, library / "workspace.json")
+    # X11 only: under a Wayland session GTK would open the app on the real desktop, not on Xvfb.
+    # Its own config, cache and data folders: the window state and WebKit's files of the PickerHub
+    # installed on this machine (same identifier) are never read or overwritten by a test.
+    home = data / "xdg"
+    env = dict(os.environ, PICKERHUB_DATA_DIR=str(data), PICKERHUB_EVAL=script, PICKERHUB_WAIT=str(wait), GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
+               XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"), XDG_DATA_HOME=str(home / "data"))
+    env.pop("WAYLAND_DISPLAY", None)
+    if shot:
+        env["PICKERHUB_SHOT"] = str(shot)
+    # A private session bus: the single-instance guard never sees (or raises) a PickerHub the user has open.
+    out = subprocess.run(["dbus-run-session", "--", str(APP)], env=env, capture_output=True, text=True, timeout=timeout)
+    return out.stdout
 
 
 def differing(a: Image.Image, b: Image.Image) -> int:
@@ -71,11 +79,11 @@ def pages(out: pathlib.Path) -> bool:
     out.mkdir(parents=True, exist_ok=True)
     for lang in ("ar", "en"):
         for theme in ("dark", "light"):
-            for page in range(7):
+            for page in range(PAGES):
                 path = out / f"{lang}-{theme}-{page}.png"
                 run(f'__pickerhub.language("{lang}"); __pickerhub.theme("{theme}"); __pickerhub.page({page});', path, wait=1800)
                 print(("ok   " if path.exists() else "FAIL ") + str(path.relative_to(ROOT)))
-    return all((out / f"{l}-{t}-{p}.png").exists() for l in ("ar", "en") for t in ("dark", "light") for p in range(7))
+    return all((out / f"{l}-{t}-{p}.png").exists() for l in ("ar", "en") for t in ("dark", "light") for p in range(PAGES))
 
 
 # Walks every page in both themes and both languages, opens the sheets, menus and dialogs, plays the
@@ -86,7 +94,7 @@ CSP_SWEEP = """
   await h.setting("reduceMotion", false);
   for (const lang of ["ar", "en"]) for (const theme of ["dark", "light"]) {
     await h.language(lang); await h.theme(theme);
-    for (let p = 0; p < 7; p++) {
+    for (let p = 0; p < 8; p++) {
       h.page(p); await wait(250);
       const select = document.querySelector(".select button, button[aria-haspopup]");
       if (select) { select.click(); await wait(150); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); }
@@ -98,6 +106,12 @@ CSP_SWEEP = """
   const c = document.createElement("canvas"); c.width = 64; c.height = 48;
   const g = c.getContext("2d"); g.fillStyle = "#d33"; g.fillRect(0, 0, 32, 48); g.fillStyle = "#3a6"; g.fillRect(32, 0, 32, 48);
   h.page(3); await h.image(c.toDataURL("image/png")); await wait(900);
+  // Theme Forge: an image dropped, a theme made from it, each panel and the export sheet.
+  h.page(7); await wait(250);
+  h.drop(c.toDataURL("image/png"), "sweep.png"); for (let i = 0; i < 100 && !h.forge.draft; i++) await wait(50);
+  document.querySelector(".draft .pill-accent")?.click(); for (let i = 0; i < 100 && !h.forge.themeId; i++) await wait(50);
+  for (const panel of [1, 2, 0]) { h.forge.panel = panel; await wait(200); }
+  document.querySelector(".theme-bar .pill-accent")?.click(); await wait(600);
   h.page(6); await wait(400);
   [...document.querySelectorAll("button.open")][0]?.click(); await wait(3200);
   h.report(JSON.stringify(h.violations()));
@@ -122,12 +136,18 @@ A11Y_SWEEP = """
   const add = (where, list) => { for (const v of list || []) { const k = v.id; (out[k] ??= { impact: v.impact, help: v.help, where: [], nodes: new Set() }); out[k].where.push(where); v.nodes.forEach((n) => out[k].nodes.add(n)); } };
   for (const [lang, theme] of [["ar", "dark"], ["en", "light"]]) {
     await h.language(lang); await h.theme(theme);
-    for (let p = 0; p < 7; p++) { h.page(p); await wait(400); add(`${lang}-${theme}-${p}`, await h.axe()); }
+    for (let p = 0; p < 8; p++) { h.page(p); await wait(400); add(`${lang}-${theme}-${p}`, await h.axe()); }
     h.app.settingsOpen = true; await wait(500); add(`${lang}-${theme}-settings`, await h.axe()); h.app.settingsOpen = false; await wait(300);
     h.app.captureMenu = {}; await wait(400); add(`${lang}-${theme}-capture`, await h.axe()); h.app.captureMenu = null; await wait(300);
   }
   const c = document.createElement("canvas"); c.width = 64; c.height = 48; const g = c.getContext("2d"); g.fillStyle = "#d33"; g.fillRect(0,0,32,48); g.fillStyle = "#3a6"; g.fillRect(32,0,32,48);
   h.page(3); await h.image(c.toDataURL("image/png")); await wait(1500); add("image-result", await h.axe());
+  h.page(7); await wait(300);
+  h.drop(c.toDataURL("image/png"), "audit.png"); for (let i = 0; i < 100 && !h.forge.draft; i++) await wait(50); await wait(400); add("forge-draft", await h.axe());
+  document.querySelector(".draft .pill-accent")?.click(); for (let i = 0; i < 100 && !h.forge.themeId; i++) await wait(50); await wait(600);
+  for (const panel of [0, 1, 2]) { h.forge.panel = panel; await wait(500); add(`forge-panel-${panel}`, await h.axe()); }
+  document.querySelector(".theme-bar .pill-accent")?.click(); await wait(900); add("forge-export", await h.axe());
+  document.querySelector(".sheet")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
   h.page(6); await wait(300); [...document.querySelectorAll("button.open")][0]?.click(); await wait(4000); add("daily-open", await h.axe());
   h.report(JSON.stringify(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { ...v, nodes: [...v.nodes].slice(0, 8), where: [...new Set(v.where)] }]))));
 })().catch((e) => __pickerhub.report("ERR " + e));

@@ -91,20 +91,8 @@ pub fn palette(p: &Palette, format: &str) -> Result<String, StoreError> {
                 let [_, a, b] = crate::model::parse_hex(&c.hex).unwrap().oklab();
                 let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
                 let chroma = a.hypot(b);
-                [
-                    (50, 0.97),
-                    (100, 0.94),
-                    (200, 0.88),
-                    (300, 0.80),
-                    (400, 0.72),
-                    (500, 0.63),
-                    (600, 0.54),
-                    (700, 0.45),
-                    (800, 0.36),
-                    (900, 0.27),
-                    (950, 0.18),
-                ]
-                .iter()
+                pickerhub::color::TONE_STEPS
+                    .iter()
                 .map(|(step, l)| format!("  --{}-{step}: oklch({l} {chroma:.4} {hue:.2});", token(c, i)))
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -259,7 +247,28 @@ pub fn import_file(file: &str, bytes: &[u8]) -> Result<Palette, StoreError> {
             if root.get("colors").is_some() {
                 return parse_palette(bytes);
             }
-            fn walk(group: &Value, prefix: &str, pairs: &mut Vec<(String, String)>) {
+            /// A token's value, following aliases (`{group.token}`) a few links deep.
+            fn resolve<'a>(root: &'a Value, value: &'a Value) -> &'a Value {
+                let mut value = value;
+                for _ in 0..8 {
+                    let Some(path) = value
+                        .as_str()
+                        .and_then(|s| s.strip_prefix('{')?.strip_suffix('}'))
+                    else {
+                        break;
+                    };
+                    match path
+                        .split('.')
+                        .try_fold(root, |node, key| node.get(key))
+                        .and_then(|target| target.get("$value"))
+                    {
+                        Some(next) => value = next,
+                        None => break,
+                    }
+                }
+                value
+            }
+            fn walk(root: &Value, group: &Value, prefix: &str, pairs: &mut Vec<(String, String)>) {
                 if let Some(entries) = group.as_object() {
                     for (key, value) in entries {
                         if key.starts_with('$') {
@@ -270,7 +279,7 @@ pub fn import_file(file: &str, bytes: &[u8]) -> Result<Palette, StoreError> {
                         } else {
                             format!("{prefix}-{key}")
                         };
-                        if let Some(token) = value.get("$value") {
+                        if let Some(token) = value.get("$value").map(|v| resolve(root, v)) {
                             if let Some(hex) = token
                                 .as_str()
                                 .or_else(|| token.get("hex").and_then(Value::as_str))
@@ -291,12 +300,12 @@ pub fn import_file(file: &str, bytes: &[u8]) -> Result<Palette, StoreError> {
                                 ));
                             }
                         } else {
-                            walk(value, &name, pairs);
+                            walk(root, value, &name, pairs);
                         }
                     }
                 }
             }
-            walk(&root, "", &mut pairs);
+            walk(&root, &root, "", &mut pairs);
         }
         _ => return Err(invalid()),
     }
@@ -461,6 +470,16 @@ pub fn semantic_css(themes: &Themes) -> Result<String, StoreError> {
     Ok(css)
 }
 
+/// A DTCG color value (Color Module 2025.10): sRGB components with the hex fallback.
+pub(crate) fn dtcg_color(hex: &str) -> Value {
+    let v = u32::from_str_radix(&hex[1..], 16).unwrap_or(0);
+    let comps: Vec<f64> = [v >> 16, (v >> 8) & 255, v & 255]
+        .iter()
+        .map(|c| *c as f64 / 255.0)
+        .collect();
+    json!({"colorSpace": "srgb", "components": comps, "alpha": 1, "hex": hex.to_ascii_lowercase()})
+}
+
 /// Typed DTCG color tokens (Color Module 2025.10).
 pub fn semantic_tokens(themes: &Themes) -> Result<String, StoreError> {
     validate(themes)?;
@@ -468,14 +487,9 @@ pub fn semantic_tokens(themes: &Themes) -> Result<String, StoreError> {
     for (mode, roles) in ordered(themes) {
         let mut group = serde_json::Map::new();
         for (role, hex) in roles {
-            let v = u32::from_str_radix(&hex[1..], 16).unwrap();
-            let comps: Vec<f64> = [v >> 16, (v >> 8) & 255, v & 255]
-                .iter()
-                .map(|c| *c as f64 / 255.0)
-                .collect();
             group.insert(
                 role.clone(),
-                json!({"$type": "color", "$value": {"colorSpace": "srgb", "components": comps, "alpha": 1, "hex": hex.to_ascii_lowercase()}}),
+                json!({"$type": "color", "$value": dtcg_color(hex)}),
             );
         }
         out.push((mode.clone(), Value::Object(group)));

@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Theme Forge end to end, through the controls of the real Tauri WebView, on a fixture library.
+
+    cargo build -p pickerhub-app --features custom-protocol,qa
+    xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
+
+1. In English: drop an image (after a larger one, still being read, that it replaces) → keep its
+   colors → generate a theme → switch to Dark → find a failing pair in the contrast matrix by
+   keyboard → repair it (focus goes back to the matrix), undo and redo the repair → edit a role →
+   undo the edit → lock a role in Dark and find its source color held in Light → paste text, which
+   leaves the theme open → export CSS, Design Tokens and Tailwind → revert the repair from the
+   change log and undo that.
+2. The app reopened on the same library, in Arabic: the theme is back as it was saved, the layout
+   and the matrix's arrow keys run right to left, and a second theme is repaired by "Fix the safe ones".
+3. The library file on disk holds both themes as they were left.
+"""
+import json
+import pathlib
+import sys
+import tempfile
+
+from ui_tauri import APP, run
+
+# Shared by both runs: waiting, checking, keys, and a moodboard to drop (a cream page, dark ink,
+# terracotta, mustard, sage and dusty blue; terracotta is too light for text on the cream page).
+COMMON = r"""
+  const h = __pickerhub, { app, forge } = h;
+  const invoke = window.__TAURI_INTERNALS__.invoke;
+  const pause = (ms = 35) => new Promise((r) => setTimeout(r, ms));
+  async function until(test, what) {
+    for (let i = 0; i < 300; i++) { try { if (test()) return; } catch {} await pause(); }
+    throw new Error("timed out waiting for " + what);
+  }
+  const results = [];
+  function check(name, ok, detail = "") { if (!ok) throw new Error(name + (detail ? ": " + detail : "")); results.push(name); }
+  const button = (text, root = document) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim().includes(text));
+  const press = (target, key, more = {}) => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }));
+  const undo = () => { document.activeElement?.blur(); press(window, "z", { ctrlKey: true }); };
+  const redo = () => { document.activeElement?.blur(); press(window, "y", { ctrlKey: true }); };
+  function moodboard(width = 480, height = 320, noise = false) {
+    const c = document.createElement("canvas"); c.width = width; c.height = height;
+    const g = c.getContext("2d"), sx = width / 480, sy = height / 320;
+    for (const [color, x, y, w, hh] of [["#F3EBDD", 0, 0, 480, 320], ["#2B211C", 0, 0, 480, 60], ["#C8553D", 24, 84, 200, 120], ["#E8B04B", 240, 84, 100, 120], ["#7A9E7E", 356, 84, 100, 120], ["#4F6D9A", 24, 228, 140, 68]]) {
+      g.fillStyle = color; g.fillRect(x * sx, y * sy, w * sx, hh * sy);
+    }
+    if (noise) {
+      // Grain everywhere: a picture that takes a while to read.
+      const img = g.getImageData(0, 0, width, height);
+      for (let i = 0; i < img.data.length; i += 4) for (let k = 0; k < 3; k++) img.data[i + k] = Math.min(255, Math.max(0, img.data[i + k] + (Math.random() * 40 - 20)));
+      g.putImageData(img, 0, 0);
+    }
+    return c.toDataURL("image/png");
+  }
+  const theme = () => app.ws.themes?.find((d) => d.id === forge.themeId);
+  const finding = (mode, pair) => theme().findings.find((f) => f.mode === mode && f.pair === pair);
+  const failing = (doc = theme()) => doc.findings.filter((f) => !f.passes);
+  const pairs = () => [...new Set(theme().findings.map((f) => f.pair))];
+  const panels = () => [...document.querySelector(".inspector [role=radiogroup]").querySelectorAll("[role=radio]")];
+  const modeRadios = () => [...document.querySelector(".stage-head [role=radiogroup]").querySelectorAll("[role=radio]")];
+  const figure = () => document.querySelector(".stage figure");
+  async function generate(name) {
+    h.drop(moodboard(), name);
+    // Image analysis names a result after the file, without its extension.
+    await until(() => forge.draft?.result.name === name.replace(/\.[^.]+$/, "") && !forge.busy, "the draft of " + name);
+    document.querySelector(".draft .pill-accent").click();
+    await until(() => forge.themeId && !forge.draft && theme(), "the theme from " + name);
+    return theme();
+  }
+"""
+
+FIRST = r"""
+(async () => {
+""" + COMMON + r"""
+  try {
+    await h.setting("reduceMotion", true);
+    await h.language("en"); await h.theme("light");
+    h.page(7);
+    await until(() => button("Choose image"), "the start screen");
+    check("Theme Forge opens on its one first step", document.querySelector("#forge-start-title")?.textContent.trim() === "Drop an image → Generate theme");
+
+    // A large, grainy picture and then the one the designer means: only the latest is kept,
+    // whichever analysis finishes first.
+    h.drop(moodboard(1800, 1200, true), "first.png");
+    await until(() => forge.busy || forge.draft, "the first analysis");
+    h.drop(moodboard(), "sunset.png");
+    await until(() => forge.draft && !forge.busy, "the draft");
+    await pause(1500);
+    check("Only the latest dropped image becomes the draft", forge.draft?.result.name === "sunset", forge.draft?.result.name);
+
+    const colors = forge.draft.result.colors.map((c) => c.hex);
+    check("The image's palette is extracted", colors.length === 6 && ["#F3EBDD", "#2B211C", "#C8553D"].every((x) => colors.includes(x)), colors.join(" "));
+    const toggles = () => [...document.querySelectorAll(".draft button.color")];
+    check("Every color can be kept or left out", toggles().length === colors.length && toggles().every((b) => b.getAttribute("aria-pressed") === "true"));
+    toggles().at(-1).click();
+    await until(() => toggles().at(-1).getAttribute("aria-pressed") === "false", "a color left out");
+    toggles().at(-1).click();
+    await until(() => toggles().at(-1).getAttribute("aria-pressed") === "true", "the color kept again");
+
+    button("Generate theme").click();
+    await until(() => forge.themeId && !forge.draft && theme(), "the theme");
+    const made = theme();
+    check("Generating saves a theme named after the image", made.name === "sunset" && (await invoke("boot")).workspace.themes.some((d) => d.id === made.id));
+    check("The image's colors are kept exactly as extracted", made.primitives.length === 6 && made.primitives.every((p) => colors.includes(p.hex)));
+    check("Every role has a color in both modes", ["light", "dark"].every((m) => Object.keys(made.modes[m]).length === 13));
+    check("The preview shows the light roles", figure().style.getPropertyValue("--t-background").trim() === made.modes.light.background.hex);
+    const other = document.querySelector(".stage .card.other");
+    check("The preview includes Arabic text read right to left", other?.dir === "rtl" && /[\u0600-\u06FF]/.test(other.textContent));
+
+    modeRadios()[1].click();
+    await until(() => forge.mode === "dark" && figure().style.getPropertyValue("--t-background").trim() === made.modes.dark.background.hex, "dark mode");
+    check("Switching to Dark shows the dark roles", figure().style.colorScheme === "dark");
+    modeRadios()[0].click();
+    await until(() => forge.mode === "light", "light mode");
+
+    // Contrast: every pair in both modes, a failure said in words and an icon, never by color alone.
+    panels()[1].click();
+    await until(() => document.querySelector(".matrix"), "the contrast matrix");
+    const cells = [...document.querySelectorAll(".matrix button.cell")];
+    check("The matrix shows every pair in both modes", cells.length === 28 && made.findings.length === 28);
+    const fails = failing(made);
+    const failCells = cells.filter((c) => c.classList.contains("fail"));
+    check("The theme has a pair that needs repair", fails.some((f) => f.mode === "light"), JSON.stringify(fails.map((f) => f.pair)));
+    check("A failing pair is shown by an icon and words, not by color alone",
+      failCells.length === fails.length && failCells.every((c) => c.querySelector("svg") && c.getAttribute("aria-label").includes("Below")));
+
+    // The arrow keys move through the matrix; Home and End switch the mode column.
+    const start = document.querySelector(".matrix button.cell[tabindex='0']");
+    start.focus();
+    const [row] = start.dataset.cell.split("-").map(Number);
+    press(start, row + 1 < pairs().length ? "ArrowDown" : "ArrowUp");
+    const next = row + 1 < pairs().length ? row + 1 : row - 1;
+    await until(() => document.activeElement?.dataset.cell === `${next}-0` && forge.pair === pairs()[next], "the arrow key in the matrix");
+    press(document.activeElement, "End");
+    await until(() => document.activeElement?.dataset.cell === `${next}-1` && forge.mode === "dark", "End in the matrix");
+    press(document.activeElement, "ArrowRight");
+    await pause(100);
+    check("The matrix's keys move by row and by mode and stop at the edge", document.activeElement?.dataset.cell === `${next}-1`);
+    press(document.activeElement, "Home");
+    await until(() => document.activeElement?.dataset.cell === `${next}-0` && forge.mode === "light", "Home in the matrix");
+
+    // Repair: the inspector says what is wrong, and Apply fixes it without touching the image's colors.
+    const target = fails.find((f) => f.mode === "light" && f.suggestions.some((s) => !s.breaks.length));
+    document.querySelector(`.matrix [data-cell="${pairs().indexOf(target.pair)}-0"]`).click();
+    await until(() => forge.pair === target.pair && document.querySelector(".inspect h3")?.textContent.length, "the inspector");
+    const inspect = document.querySelector(".inspect");
+    check("The inspector explains the failure in words", inspect.textContent.includes("needs at least 4.50:1"));
+    // Apply goes away with the failure; focus moves to the matrix, not to the top of the window.
+    const apply = button("Apply", inspect);
+    apply.focus();
+    apply.click();
+    await until(() => finding("light", target.pair).passes, "the repair");
+    await until(() => document.activeElement?.matches(".matrix .cell[tabindex='0']"), "focus back in the matrix");
+    check("After a repair, focus goes back to the matrix", !document.body.contains(apply));
+    const repaired = theme(), change = repaired.changes.at(-1);
+    check("A repair makes the pair pass and is recorded with its ratios",
+      change.kind === "repair" && change.pair === target.pair && change.ratioBefore < 4.5 && change.ratioAfter >= 4.5 && repaired.modes.light[change.role].origin === "repaired");
+    check("A repair leaves the image's colors as they were", JSON.stringify(repaired.primitives) === JSON.stringify(made.primitives));
+    undo();
+    await until(() => !finding("light", target.pair).passes, "undoing the repair");
+    redo();
+    await until(() => finding("light", target.pair).passes, "redoing the repair");
+    check("A repair can be undone and redone", theme().changes.length === 1);
+
+    // Edit a role by hand, then undo it; the repair stays.
+    panels()[0].click();
+    await until(() => document.querySelector("[data-role=background]"), "the roles");
+    const first = document.querySelector("[data-role=background]");
+    first.focus();
+    press(first, "End");
+    await until(() => document.activeElement?.dataset.role === "danger", "End in the roles");
+    press(document.activeElement, "Home");
+    await until(() => document.activeElement?.dataset.role === "background", "Home in the roles");
+    press(document.activeElement, "ArrowDown");
+    await until(() => document.activeElement?.dataset.role === "surface", "ArrowDown in the roles");
+    check("Arrow keys, Home and End move through the roles", true);
+    const accent = document.querySelector("[data-role=accent]");
+    if (accent.getAttribute("aria-expanded") !== "true") accent.click();
+    await until(() => document.querySelector("#role-accent .hex-field input"), "the accent editor");
+    const before = theme().modes.light.accent.hex;
+    const field = document.querySelector("#role-accent .hex-field input");
+    field.value = "#2E7D6B";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => theme().modes.light.accent.hex === "#2E7D6B", "the edit");
+    check("Editing a role marks it as set by hand", theme().modes.light.accent.origin === "edited" && theme().changes.at(-1).kind === "edit");
+    undo();
+    await until(() => theme().modes.light.accent.hex === before, "undoing the edit");
+    check("Undo takes the edit back and keeps the repair", theme().modes.light.accent.origin !== "edited" && finding("light", target.pair).passes && theme().changes.length === 1);
+
+    // A source color covers both modes, so a lock in either one holds it, and the page says so.
+    modeRadios()[1].click();
+    await until(() => forge.mode === "dark" && document.querySelector("#role-accent input[role=switch]"), "the accent in Dark");
+    document.querySelector("#role-accent input[role=switch]").click();
+    await until(() => theme().modes.dark.accent.locked, "the lock");
+    modeRadios()[0].click();
+    const sources = () => [...document.querySelectorAll("#role-accent .sources button")];
+    await until(() => forge.mode === "light" && sources().length && sources().every((b) => b.disabled), "the held source colors");
+    check("A lock in the other mode holds the source color, and says why",
+      document.querySelector("#sources-held-accent")?.textContent.includes("Dark mode") && !document.querySelector("#role-accent .hex-field input").disabled);
+    undo();
+    await until(() => !theme().modes.dark.accent.locked && sources().every((b) => !b.disabled), "undoing the lock");
+
+    // Copied text that names no file is not a picture: the theme on show stays.
+    const clip = new DataTransfer();
+    clip.setData("text/plain", "#C8553D");
+    const pasted = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasted, "clipboardData", { value: clip });
+    document.body.dispatchEvent(pasted);
+    await pause(300);
+    check("Pasting text keeps the theme open", !pasted.defaultPrevented && !forge.busy && forge.themeId === made.id && document.querySelector(".theme-bar"));
+
+    // Export: what the sheet shows is exactly the file Rust writes.
+    button("Export", document.querySelector(".theme-bar")).click();
+    const pre = () => document.querySelector(".sheet pre")?.textContent ?? "";
+    await until(() => pre().includes(":root"), "the CSS preview");
+    const now = theme(), css = pre();
+    check("The CSS has each mode and follows the system's dark setting",
+      css.includes(`--color-primary: ${now.modes.light.primary.hex};`) && css.includes('[data-theme="dark"]') && css.includes("@media (prefers-color-scheme: dark)"));
+    const [file, text] = await invoke("theme_export", { id: now.id, format: "css", modes: ["light", "dark"] });
+    check("The CSS preview is the file Rust writes", text === css && file === "sunset.css" && document.querySelector(".sheet").textContent.includes("sunset.css"));
+    const formats = () => [...document.querySelector(".sheet [role=radiogroup]").querySelectorAll("[role=radio]")];
+    formats()[1].click();
+    await until(() => pre().trim().startsWith("{"), "the tokens preview");
+    const tokens = JSON.parse(pre());
+    check("Design Tokens point roles at the image's colors", tokens.light?.background?.$type === "color" && Object.keys(tokens.primitive ?? {}).length === 6 && Object.keys(tokens.dark ?? {}).length === 13);
+    formats()[2].click();
+    await until(() => pre().includes("@theme"), "the Tailwind preview");
+    check("Tailwind puts the roles in @theme and Dark in the base layer", pre().includes("--color-on-primary:") && pre().includes("@layer base"));
+    formats()[0].click();
+    await until(() => pre().includes(":root, [data-theme=\"light\"]"), "the CSS preview again");
+    const dark = [...document.querySelectorAll(".sheet .modes input[role=switch]")][1];
+    dark.click();
+    await until(() => !pre().includes('[data-theme="dark"]'), "Dark left out");
+    check("A mode can be left out of the file", !pre().includes("prefers-color-scheme"));
+    dark.click();
+    await until(() => pre().includes('[data-theme="dark"]'), "Dark back in");
+    press(document.querySelector(".sheet"), "Escape");
+    await until(() => !document.querySelector(".sheet"), "the sheet to close");
+
+    // The change log: the repair can be reverted on its own, and the revert undone.
+    panels()[2].click();
+    await until(() => document.querySelector(".log"), "the change log");
+    button("Revert", document.querySelector(".log")).click();
+    await until(() => theme().changes.at(-1)?.kind === "revert", "the revert");
+    check("Reverting the repair from the log brings the pair's colors back", !finding("light", target.pair).passes && theme().changes.find((c) => c.kind === "repair").reverted);
+    undo();
+    await until(() => finding("light", target.pair).passes && theme().changes.length === 1, "undoing the revert");
+    check("No content policy refusals", h.violations().length === 0, JSON.stringify(h.violations()));
+    await h.report(JSON.stringify({ results, id: forge.themeId, primary: theme().modes.light.primary.hex, pair: target.pair }));
+  } catch (e) { await h.report(JSON.stringify({ results, error: String(e) })); }
+})();
+"""
+
+SECOND = r"""
+(async () => {
+""" + COMMON + r"""
+  try {
+    const saved = __SAVED__;
+    await h.setting("reduceMotion", true);
+    await h.language("ar"); await h.theme("dark");
+    h.page(7);
+    await until(() => document.querySelector(".theme-bar h2"), "the saved theme");
+    check("Reopened, the theme that was open is shown again", forge.themeId === saved.id && document.querySelector(".theme-bar h2").textContent === "sunset");
+    check("The saved theme kept its repair and its log", theme().modes.light.primary.hex === saved.primary && finding("light", saved.pair).passes && theme().changes.length === 1);
+    check("The interface reads right to left", document.documentElement.dir === "rtl" && getComputedStyle(document.querySelector(".workspace")).direction === "rtl");
+    const stage = document.querySelector(".stage").getBoundingClientRect(), aside = document.querySelector(".inspector").getBoundingClientRect();
+    check("Right to left, the inspector sits left of the preview", aside.right <= stage.left + 1, `${aside.right} ${stage.left}`);
+    const other = document.querySelector(".stage .card.other");
+    check("The preview includes English text read left to right", other?.dir === "ltr" && other.textContent.includes("Project summary"));
+
+    panels()[1].click();
+    await until(() => document.querySelector(".matrix"), "the contrast matrix");
+    const cell = document.querySelector(".matrix button.cell[tabindex='0']");
+    cell.focus();
+    press(cell, "Home");
+    await until(() => document.activeElement?.dataset.cell?.endsWith("-0") && forge.mode === "light", "Home in the matrix");
+    press(document.activeElement, "ArrowLeft");
+    await until(() => document.activeElement?.dataset.cell?.endsWith("-1") && forge.mode === "dark", "the left arrow");
+    check("Right to left, the left arrow moves to the next column", true);
+    check("The labels are in Arabic", document.querySelector(".matrix th").textContent.trim() === "الزوج");
+
+    // A second theme from the same picture, repaired in one go by "Fix the safe ones".
+    button("سمة جديدة").click();
+    await until(() => document.querySelector("#forge-start-title"), "the start screen");
+    check("The start screen lists the saved theme", [...document.querySelectorAll("button.theme")].some((b) => b.textContent.includes("sunset")));
+    const second = await generate("second.png");
+    const before = failing(second).length;
+    check("The second theme has pairs to repair", before > 0);
+    panels()[1].click();
+    await until(() => button("إصلاح الآمن منها"), "Fix the safe ones");
+    button("إصلاح الآمن منها").click();
+    await until(() => failing().length < before, "the safe repairs");
+    check("Fix the safe ones repairs what it can and logs each repair", failing().length === 0 && theme().changes.every((c) => c.kind === "repair") && theme().changes.length > 0);
+    check("Two themes, and a way to switch between them", app.ws.themes.length === 2 && document.querySelector(".theme-bar .select, .theme-bar [aria-haspopup]"));
+    check("No content policy refusals", h.violations().length === 0, JSON.stringify(h.violations()));
+    await h.report(JSON.stringify({ results, second: theme().id }));
+  } catch (e) { await h.report(JSON.stringify({ results, error: String(e) })); }
+})();
+"""
+
+
+def report(output: str) -> dict:
+    lines = output.strip().splitlines()
+    if not lines:
+        raise AssertionError("the app reported nothing")
+    result = json.loads(lines[-1])
+    for name in result["results"]:
+        print("PASS", name)
+    if "error" in result:
+        raise AssertionError(result["error"])
+    return result
+
+
+if __name__ == "__main__":
+    if not APP.exists():
+        sys.exit("build first: cargo build -p pickerhub-app --features custom-protocol,qa")
+    with tempfile.TemporaryDirectory() as tmp:
+        data = pathlib.Path(tmp)
+        first = report(run(FIRST, wait=0, timeout=120, data=data))
+        saved = {k: first[k] for k in ("id", "primary", "pair")}
+        second = report(run(SECOND.replace("__SAVED__", json.dumps(saved)), wait=0, timeout=120, data=data))
+        library = json.loads((data / "PickerHub/workspace.json").read_text())
+        themes = {d["id"]: d for d in library.get("themes", [])}
+        assert set(themes) == {saved["id"], second["second"]}, list(themes)
+        assert themes[saved["id"]]["modes"]["light"]["primary"]["hex"] == saved["primary"]
+        assert [c["kind"] for c in themes[saved["id"]]["changes"]] == ["repair"]
+        assert all(c["kind"] == "repair" for c in themes[second["second"]]["changes"])
+        print("PASS the library on disk holds both themes as they were left")

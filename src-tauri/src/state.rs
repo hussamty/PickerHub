@@ -233,6 +233,26 @@ impl AppState {
             fields.unwrap_or_else(|| serde_json::json!({"color":w.color,"history":w.history}));
         Ok(self.edit_reply(&w, base, before_revision, Some(changes)))
     }
+    /// A Theme Forge operation replies with just the theme it changed, or that the theme is gone,
+    /// so a repair never ships every palette back; a stale client gets the full snapshot.
+    pub fn edit_theme(&self, op: crate::edit::Op, base: u64) -> Result<Value, AppError> {
+        let id = op
+            .theme()
+            .map(str::to_owned)
+            .ok_or_else(StoreError::invalid_library)?;
+        let record = op.recorded();
+        self.change(
+            record,
+            |w| crate::edit::apply(w, op),
+            |w, before| {
+                let changes = match w.themes.iter().find(|t| t.id == id) {
+                    Some(theme) => serde_json::json!({ "theme": theme }),
+                    None => serde_json::json!({ "themeDeleted": id }),
+                };
+                self.edit_reply(w, base, before, Some(changes))
+            },
+        )
+    }
     /// Settings change one field each (and the history, when the limit trims it). A client at
     /// `base` gets back only those fields, so a theme switch never ships every palette back; a
     /// stale client gets the full snapshot as for any other edit.
@@ -321,6 +341,12 @@ impl AppState {
                 restored.quick_pick.clone_from(&w.quick_pick);
                 restored.shortcut.clone_from(&w.shortcut);
                 restored.theme.clone_from(&w.theme);
+                // So does the note of a theme's last export, which is no edit to the theme.
+                for theme in &mut restored.themes {
+                    if let Some(current) = w.themes.iter().find(|t| t.id == theme.id) {
+                        theme.export.clone_from(&current.export);
+                    }
+                }
                 restored.history.truncate(restored.limit as usize);
                 self.publish(&mut w, restored, Change::Travel(forward))?;
             }
@@ -449,6 +475,155 @@ mod persistence_tests {
                 .is_err()
         );
         assert_eq!(state.snapshot().workspace.theme, "dark");
+        drop(state);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_theme_is_made_repaired_edited_undone_and_reopened() {
+        use crate::edit::Op;
+        use pickerhub::forge::{Source, rules::SourceColor};
+        let dir = std::env::temp_dir().join(pickerhub_store::model::new_id());
+        let state = AppState::open(dir.clone(), false).unwrap();
+        let colors = [
+            ("#F3EBDD", 46.),
+            ("#2B211C", 18.),
+            ("#C8553D", 14.),
+            ("#E8B04B", 9.),
+        ]
+        .iter()
+        .map(|(hex, percent)| SourceColor {
+            hex: hex.to_string(),
+            percent: *percent,
+        })
+        .collect();
+        let source = Source {
+            kind: "image".into(),
+            label: "sunset".into(),
+            ..Default::default()
+        };
+        let base = state.snapshot().revision;
+        let reply = state
+            .edit_theme(
+                Op::CreateTheme {
+                    id: "t1".into(),
+                    name: "غروب".into(),
+                    source,
+                    colors,
+                },
+                base,
+            )
+            .unwrap();
+        // Only the theme comes back, not the library.
+        assert_eq!(reply["changes"]["theme"]["id"], "t1");
+        assert!(reply.get("workspace").is_none());
+        assert!(reply["canUndo"].as_bool().unwrap());
+        let made = state.snapshot().workspace.themes[0].clone();
+
+        // A repair the designer saw is applied; the same one again is stale and changes nothing.
+        let hex = made
+            .findings
+            .iter()
+            .find(|f| f.mode == "light" && f.pair == "primary/background")
+            .unwrap()
+            .suggestions[0]
+            .after
+            .clone();
+        let repair = || Op::RepairTheme {
+            id: "t1".into(),
+            mode: "light".into(),
+            pair: "primary/background".into(),
+            hex: hex.clone(),
+        };
+        let base = reply["revision"].as_u64().unwrap();
+        let reply = state.edit_theme(repair(), base).unwrap();
+        assert_eq!(
+            reply["changes"]["theme"]["modes"]["light"]["primary"]["hex"],
+            hex
+        );
+        let base = reply["revision"].as_u64().unwrap();
+        assert_eq!(
+            state.edit_theme(repair(), base).unwrap_err().code,
+            "repair_stale"
+        );
+        assert_eq!(state.snapshot().revision, base);
+
+        // An edit, then undo: the theme is back as it was before the edit.
+        let reply = state
+            .edit_theme(
+                Op::SetThemeRole {
+                    id: "t1".into(),
+                    mode: "dark".into(),
+                    role: "accent".into(),
+                    hex: "#ffaa00".into(),
+                },
+                base,
+            )
+            .unwrap();
+        assert_eq!(
+            reply["changes"]["theme"]["modes"]["dark"]["accent"]["origin"],
+            "edited"
+        );
+        // Noting an export is no edit: it adds no undo step and survives the undo.
+        let base = reply["revision"].as_u64().unwrap();
+        state
+            .edit_theme(
+                Op::NoteThemeExport {
+                    id: "t1".into(),
+                    format: "css".into(),
+                    file: "sunset.css".into(),
+                },
+                base,
+            )
+            .unwrap();
+        let undone = state.travel(false).unwrap().workspace;
+        assert_eq!(
+            undone.themes[0].token("dark", "accent"),
+            made.token("dark", "accent")
+        );
+        assert_eq!(undone.themes[0].export.file, "sunset.css");
+        assert_eq!(undone.themes[0].token("light", "primary").unwrap().hex, hex);
+
+        // A client that missed an edit gets the whole library.
+        let stale = state
+            .edit_theme(
+                Op::RenameTheme {
+                    id: "t1".into(),
+                    name: "Sunset".into(),
+                },
+                0,
+            )
+            .unwrap();
+        assert_eq!(stale["workspace"]["themes"][0]["name"], "Sunset");
+
+        // A failed save keeps the last saved theme, and can be discarded.
+        let path = dir.join("workspace.json");
+        let saved = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let base = state.snapshot().revision;
+        assert!(
+            state
+                .edit_theme(Op::DeleteTheme { id: "t1".into() }, base)
+                .is_err()
+        );
+        assert_eq!(state.snapshot().workspace.themes.len(), 1);
+        state.recover(true).unwrap();
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, &saved).unwrap();
+        drop(state);
+
+        // Reopened, the theme is exactly as saved.
+        let state = AppState::open(dir.clone(), false).unwrap();
+        let reopened = state.snapshot().workspace;
+        assert_eq!(reopened.themes, Workspace::parse(&saved).unwrap().themes);
+        assert_eq!(reopened.themes[0].name, "Sunset");
+        let base = state.snapshot().revision;
+        let reply = state
+            .edit_theme(Op::DeleteTheme { id: "t1".into() }, base)
+            .unwrap();
+        assert_eq!(reply["changes"]["themeDeleted"], "t1");
+        assert!(state.snapshot().workspace.themes.is_empty());
         drop(state);
         std::fs::remove_dir_all(dir).unwrap();
     }

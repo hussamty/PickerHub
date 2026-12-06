@@ -24,8 +24,10 @@
   import Gradients from "./pages/Gradients.svelte";
   import History from "./pages/History.svelte";
   import Daily from "./pages/Daily.svelte";
+  import ThemeForge from "./pages/ThemeForge.svelte";
+  import { forge } from "./lib/forge.svelte";
 
-  const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily];
+  const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily, ThemeForge];
   let ready = $state(false);
 
   // The first questions go out while the shell is still being built, so Rust answers them while
@@ -145,7 +147,7 @@
   // The session (tool, filters, drafts) is written a moment after it settles, not on every slider step.
   $effect(() => {
     if (!ready) return;
-    void JSON.stringify([app.page, app.paletteId, app.libraryFilters, app.tools, app.contrastFg, app.contrastBg, app.recentCommands]);
+    void JSON.stringify([app.page, app.paletteId, app.libraryFilters, app.tools, app.contrastFg, app.contrastBg, app.recentCommands, forge.session()]);
     const timer = setTimeout(() => app.saveSession(), 300);
     return () => clearTimeout(timer);
   });
@@ -165,7 +167,7 @@
       commandsOpen = !commandsOpen;
       return;
     }
-    // Ctrl+1 … Ctrl+7 open the tools in the order of the navigation; Ctrl+, opens Settings.
+    // Ctrl+1 … Ctrl+8 open the tools in the order of the navigation; Ctrl+, opens Settings.
     const modal = !!app.dialog || app.settingsOpen || commandsOpen || !!app.captureMenu;
     if (command && !e.altKey && !modal) {
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : "");

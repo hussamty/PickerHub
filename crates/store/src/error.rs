@@ -55,6 +55,15 @@ impl fmt::Display for StoreError {
     }
 }
 impl std::error::Error for StoreError {}
+/// A theme refused by Theme Forge carries its own code and message to the interface.
+impl From<pickerhub::forge::ForgeError> for StoreError {
+    fn from(e: pickerhub::forge::ForgeError) -> Self {
+        Self::Invalid {
+            code: e.code,
+            message: e.message,
+        }
+    }
+}
 impl From<std::io::Error> for StoreError {
     fn from(e: std::io::Error) -> Self {
         Self::Io(e)
