@@ -925,6 +925,71 @@ fn a_newer_or_damaged_document_is_refused() {
     assert!(change(assign).is_ok());
 }
 
+/// Where two JSON documents first differ, if they do. Numbers may differ in their last digits and
+/// nothing else may: cube roots, powers and arctangents come from each system's math library, which
+/// is not exact to the last bit, so Windows writes some floats a digit apart from Linux and macOS.
+/// A hex code, a level, a rule or a decision that differs is a difference.
+fn first_difference(a: &serde_json::Value, b: &serde_json::Value, at: &str) -> Option<String> {
+    use serde_json::Value;
+    let short = |v: &Value| v.to_string().chars().take(60).collect::<String>();
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            ((x - y).abs() > 1e-9 * x.abs().max(y.abs()).max(1.))
+                .then(|| format!("{at} ({x} against {y})"))
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => x
+            .iter()
+            .zip(y)
+            .enumerate()
+            .find_map(|(i, (x, y))| first_difference(x, y, &format!("{at}[{i}]"))),
+        (Value::Object(x), Value::Object(y)) => x
+            .keys()
+            .chain(y.keys().filter(|k| !x.contains_key(*k)))
+            .find_map(|k| match (x.get(k), y.get(k)) {
+                (Some(v), Some(w)) => first_difference(v, w, &format!("{at}.{k}")),
+                _ => Some(format!("{at}.{k} (present on one side only)")),
+            }),
+        _ => (a != b).then(|| format!("{at} ({} against {})", short(a), short(b))),
+    }
+}
+
+#[test]
+fn the_fixture_comparison_forgives_float_noise_and_nothing_else() {
+    let base = json!({"hex": "#3A5F8B", "ratio": 4.5, "steps": [0.25, 0.5], "locked": false});
+    let noise = json!({"hex": "#3A5F8B", "ratio": 4.5 * (1. + 4. * f64::EPSILON), "steps": [0.25, 0.5], "locked": false});
+    assert_eq!(first_difference(&base, &noise, "$"), None);
+    for (changed, at) in [
+        (
+            json!({"hex": "#3A5F8C", "ratio": 4.5, "steps": [0.25, 0.5], "locked": false}),
+            "$.hex",
+        ),
+        (
+            json!({"hex": "#3A5F8B", "ratio": 4.49, "steps": [0.25, 0.5], "locked": false}),
+            "$.ratio",
+        ),
+        (
+            json!({"hex": "#3A5F8B", "ratio": 4.5, "steps": [0.25], "locked": false}),
+            "$.steps",
+        ),
+        (
+            json!({"hex": "#3A5F8B", "ratio": 4.5, "steps": [0.25, 0.5], "locked": true}),
+            "$.locked",
+        ),
+        (
+            json!({"hex": "#3A5F8B", "ratio": 4.5, "steps": [0.25, 0.5]}),
+            "$.locked",
+        ),
+        (
+            json!({"hex": "#3A5F8B", "ratio": 4.5, "steps": [0.25, 0.5], "locked": false, "new": 1}),
+            "$.new",
+        ),
+    ] {
+        let found = first_difference(&base, &changed, "$").unwrap_or_default();
+        assert!(found.starts_with(at), "{found} should name {at}");
+    }
+}
+
 /// The interface's tests read this same document (ui/src/lib/forge.test.ts), so both sides agree
 /// on its shape: a repair, a color set by hand and then reverted, a muted text that fails on the
 /// page, and a locked color. After a deliberate change to what Rust makes, write it again with
@@ -941,22 +1006,24 @@ fn the_interface_fixture_is_what_rust_makes() {
     ops::revert(&mut doc, "c2", LATER).unwrap();
     ops::lock(&mut doc, "dark", "danger", true, LATER).unwrap();
     assert!(!finding(&doc, "light", "muted/background").passes);
-    // Compared as text: reading a float back is not always exact to the last bit.
     let made = serde_json::to_string_pretty(&doc).unwrap() + "\n";
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/theme.json");
     if std::env::var_os("PICKERHUB_UPDATE_FIXTURES").is_some() {
         std::fs::write(path, &made).unwrap();
     }
-    let kept = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
-    assert!(
-        kept == made,
-        "tests/fixtures/theme.json is out of date: run again with PICKERHUB_UPDATE_FIXTURES=1"
-    );
+    let kept = std::fs::read_to_string(path).unwrap();
+    let written: serde_json::Value = serde_json::from_str(&kept).unwrap();
+    if let Some(at) = first_difference(&written, &serde_json::to_value(&doc).unwrap(), "$") {
+        panic!(
+            "tests/fixtures/theme.json is out of date at {at}: run again with PICKERHUB_UPDATE_FIXTURES=1"
+        );
+    }
+    // Read back, the change log is the one written.
+    let read = migrate(serde_json::from_str(&kept).unwrap()).unwrap();
+    let changes = serde_json::to_value(&read.changes).unwrap();
     assert_eq!(
-        migrate(serde_json::from_str(&kept).unwrap())
-            .unwrap()
-            .changes,
-        doc.changes
+        first_difference(&changes, &written["changes"], "$.changes"),
+        None
     );
 }
 
