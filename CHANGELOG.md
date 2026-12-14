@@ -1,4 +1,6 @@
-# 2.0.0-beta.16 — a clearer Theme Forge
+# 2.0.0-beta.17 — a clearer Theme Forge
+
+2.0.0-beta.16 was built but not published: its supply-chain check found new security advisories against serde_json, the library PickerHub reads JSON with. Its changes ship here, with serde_json updated.
 
 - Open a contrast cell's details and repairs right beneath its row, where the eye already is, instead of below the whole matrix, and scroll the inspector to them when they do not fit. Opening a cell shows its mode in the preview, and activating it again closes its details. The arrow keys, Home and End now move between cells without opening them, so the preview no longer flips between Light and Dark as the keyboard passes.
 - Narrow the contrast matrix to the pairs below target. A pair leaves the list as soon as it is repaired and the next one opens; once nothing is below target, every pair shows again. The first repair that breaks nothing else is marked Recommended and carries the accent Apply button: it is the one Fix the safe ones would apply.
@@ -8,6 +10,7 @@
 - Stop fading text to show a state. A color left out of the draft is struck through and tagged Left out, a reverted change is dashed and struck through at full strength, and the chosen source color carries a tick badge, readable on light and dark colors, instead of an outline that looked like the keyboard's focus ring. Tags and pair labels use full-strength ink, and pairs are named in full, such as Text on Background.
 - Show each saved theme on the start screen with a light and a dark half, and a progress bar while a picture is being read.
 - Group the export sheet's mode switches under a label, and line up Use the picker's color with a role's other actions.
+- Update serde_json to 1.0.157, which fixes three advisories about reading untrusted JSON (RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659), and serde to 1.0.230, replacing a yanked release.
 
 # 2.0.0-beta.15 — Theme Forge
 
