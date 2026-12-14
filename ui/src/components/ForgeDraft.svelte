@@ -48,11 +48,14 @@
         <li>
           <button class="color" class:off={!draft.kept[i]} aria-pressed={draft.kept[i]} onclick={() => (draft.kept[i] = !draft.kept[i])}>
             <span class="chip" style:background={c.hex}></span>
-            <span class="name">{colorName(c)}</span>
+            <span class="label">
+              <span class="name">{colorName(c)}</span>
+              {#if !draft.kept[i]}<span class="left-out">{t("خارج السمة")}</span>{/if}
+            </span>
             <span class="code hex">{c.hex}</span>
             <span class="muted code share">{percent(c.percent)}%</span>
             <span class="state" aria-hidden="true"><Icon name={draft.kept[i] ? "check" : "minus"} size={15} /></span>
-            <span class="sr">{draft.kept[i] ? t("ضمن السمة") : t("خارج السمة")}</span>
+            {#if draft.kept[i]}<span class="sr">{t("ضمن السمة")}</span>{/if}
           </button>
         </li>
       {/each}
@@ -67,7 +70,10 @@
     <button class="pill" disabled={busy} onclick={onchoose}><Icon name="upload" size={16} />{t("صورة أخرى")}</button>
     <button class="pill pill-quiet" onclick={ondiscard}>{t("إلغاء")}</button>
     {#if busy}
-      <span class="muted small" role="status">{t("جارٍ استخراج الألوان…")}</span>
+      <span class="busy">
+        <span class="progress" aria-hidden="true"><span></span></span>
+        <span class="muted small" role="status">{t("جارٍ استخراج الألوان…")}</span>
+      </span>
       <button class="pill" onclick={oncancel}>{t("إيقاف")}</button>
     {/if}
   </div>
@@ -155,28 +161,63 @@
       background: var(--tint-strong);
     }
   }
+  /* A color left out says so in words, and its text keeps full contrast: only the swatch fades,
+     behind a stroke across it. */
   .color.off {
     background: transparent;
     border-style: dashed;
+    border-color: var(--glass-control-line);
   }
-  .color.off .chip,
-  .color.off .name,
-  .color.off .hex {
-    opacity: 0.45;
+  .color.off .chip::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--canvas);
+    opacity: 0.6;
+  }
+  .color.off .chip::after {
+    content: "";
+    position: absolute;
+    inset: 13px -2px auto;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px var(--canvas);
+    transform: rotate(-45deg);
   }
   .color.off .name {
     text-decoration: line-through;
+    text-decoration-thickness: 1.5px;
+  }
+  .color.off .hex {
+    color: var(--muted);
   }
   .chip {
+    position: relative;
     width: 28px;
     height: 28px;
     border-radius: 8px;
     box-shadow: inset 0 0 0 1px var(--line);
   }
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
   .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .left-out {
+    flex: none;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-control-line);
+    font-size: var(--text-caption);
+    font-weight: 500;
   }
   .share {
     text-align: end;
@@ -210,5 +251,36 @@
     align-items: center;
     gap: 6px;
     color: var(--danger);
+  }
+  .busy {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  /* Work in progress, not decoration: a segment runs along the track while the image is read.
+     Reduced motion leaves it still, at the start. */
+  .progress {
+    position: relative;
+    width: 96px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--tint-strong);
+    overflow: hidden;
+  }
+  .progress span {
+    position: absolute;
+    inset-block: 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--ink);
+    animation: progress 1.2s var(--ease-out) infinite;
+  }
+  @keyframes progress {
+    from {
+      inset-inline-start: -40%;
+    }
+    to {
+      inset-inline-start: 100%;
+    }
   }
 </style>

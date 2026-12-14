@@ -119,10 +119,19 @@
     gap: 6px;
     padding: 10px 12px;
     border-radius: var(--radius-control);
-    border: 1px solid var(--line);
+    border: 1px solid var(--glass-control-line);
+    background: var(--glass-control-fill);
   }
+  /* A change taken back says so with its tag and a stroke through its values; its words keep their
+     full contrast. */
   .entry.done {
-    opacity: 0.7;
+    border-style: dashed;
+  }
+  .entry.done .values .code {
+    text-decoration: line-through;
+  }
+  .entry.done .swatch {
+    opacity: 0.5;
   }
   .title {
     display: flex;
@@ -164,9 +173,9 @@
     gap: 4px;
     padding: 2px 8px;
     border-radius: 999px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--glass-control-line);
     font-size: var(--text-caption);
-    color: var(--muted);
+    font-weight: 500;
   }
   .sr {
     position: absolute;

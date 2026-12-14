@@ -2,7 +2,7 @@
   // Theme Forge's first screen: one obvious way in (an image), and the themes already made.
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
-  import { health } from "../lib/forge";
+  import { MODES, health } from "../lib/forge";
   import type { ImageResult, ThemeDocument } from "../lib/types";
   import Icon from "./Icon.svelte";
 
@@ -28,7 +28,8 @@
     onopen: (id: string) => void;
   } = $props();
 
-  const STRIP = ["background", "surface", "text", "primary", "accent", "success", "warning", "danger"];
+  /** The colors a theme's card shows on its page in each mode: brand first, then the statuses. */
+  const DOTS = ["primary", "accent", "success", "warning", "danger"];
   const day = (iso: string) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(app.language === "ar" ? "ar" : "en", { dateStyle: "medium" });
@@ -50,6 +51,7 @@
     {/if}
     {#if busy}
       <div class="row center busy">
+        <span class="progress" aria-hidden="true"><span></span></span>
         <span role="status">{t("جارٍ استخراج الألوان…")}</span>
         <button class="pill" onclick={oncancel}>{t("إلغاء")}</button>
       </div>
@@ -71,8 +73,15 @@
         {@const h = health(d)}
         <li>
           <button class="theme" onclick={() => onopen(d.id)}>
-            <span class="strip" aria-hidden="true">
-              {#each STRIP as role}<span style:background={d.modes.light?.[role]?.hex}></span>{/each}
+            <!-- Both modes at a glance: each page with its text and its brand and status colors. -->
+            <span class="thumb" aria-hidden="true" data-specimen>
+              {#each MODES as mode}
+                {@const r = d.modes[mode]}
+                <span class="half" style:background={r?.background?.hex} style:color={r?.text?.hex} style:border-color={r?.border?.hex}>
+                  <span class="aa">Aa</span>
+                  <span class="dots">{#each DOTS as role}<i style:background={r?.[role]?.hex}></i>{/each}</span>
+                </span>
+              {/each}
             </span>
             <span class="name" dir="auto">{d.name}</span>
             <span class="muted small meta"><bdi>{d.source.label}</bdi> · {day(d.updatedAt)}</span>
@@ -138,9 +147,35 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .busy span {
+  .busy [role="status"] {
     color: var(--muted);
     font-size: var(--text-label);
+  }
+  /* Work in progress, not decoration: a segment runs along the track while the image is read.
+     Reduced motion leaves it still, at the start. */
+  .progress {
+    position: relative;
+    width: 96px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--tint-strong);
+    overflow: hidden;
+  }
+  .progress span {
+    position: absolute;
+    inset-block: 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--ink);
+    animation: progress 1.2s var(--ease-out) infinite;
+  }
+  @keyframes progress {
+    from {
+      inset-inline-start: -40%;
+    }
+    to {
+      inset-inline-start: 100%;
+    }
   }
   .privacy {
     display: inline-flex;
@@ -215,15 +250,38 @@
       background: var(--tint-strong);
     }
   }
-  .strip {
-    display: flex;
-    height: 28px;
-    border-radius: 8px;
+  .thumb {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 52px;
+    border-radius: 10px;
     overflow: hidden;
     box-shadow: inset 0 0 0 1px var(--line);
   }
-  .strip span {
-    flex: 1;
+  .half {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-inline: 10px;
+    border: 0 solid;
+  }
+  .half + .half {
+    border-inline-start-width: 1px;
+  }
+  .aa {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .dots {
+    display: flex;
+    gap: 3px;
+  }
+  .dots i {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
   }
   .name {
     font-weight: 600;

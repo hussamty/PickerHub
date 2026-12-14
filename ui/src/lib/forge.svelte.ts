@@ -22,8 +22,15 @@ class Forge {
   panel = $state(0);
   /** The role open in the roles inspector. */
   role = $state("primary");
+  /** The role under the pointer or keyboard focus in the roles list: the preview rings the places
+   *  that use it. Empty when none is. */
+  spot = $state("");
   /** The pair open in the repair inspector. */
   pair = $state("");
+  /** Whether the open pair's details show beneath its row in the matrix. */
+  details = $state(true);
+  /** The matrix shows every pair, or only those below target in either mode. */
+  failingOnly = $state(false);
   /** An image read and waiting for "Generate theme". */
   draft = $state<Draft | null>(null);
   /** An image is being read. */
@@ -33,6 +40,12 @@ class Forge {
   /** An image dropped anywhere in the window while Theme Forge is open (components/DropImage). */
   pending = $state<File | null>(null);
 
+  /** Opens a pair's details in the matrix, in one mode: the preview follows that mode. */
+  inspect(pair: string, mode: string) {
+    this.pair = pair;
+    this.mode = mode === "dark" ? "dark" : "light";
+    this.details = true;
+  }
   /** Drops the image being read, if any, and the one waiting to become a theme. */
   discard() {
     this.extraction.cancel();
@@ -62,4 +75,21 @@ export async function refocus(selector: string) {
   const active = document.activeElement;
   if (active && active !== document.body) return;
   document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: !usingKeyboard() });
+}
+
+/** Brings the open pair's row in the contrast matrix, with its details beneath it, into view. When
+ *  they are not already in view, the inspector's panel scrolls (and only it, never the page) until
+ *  the row sits at its top, with as much of its details as fit beneath it. */
+export async function reveal() {
+  await tick();
+  const row = document.querySelector<HTMLElement>(".matrix tr.open");
+  const panel = row?.closest<HTMLElement>(".inspector-body");
+  if (!row || !panel) return;
+  // A narrow window lays the inspector out in the page, which scrolls instead.
+  if (panel.scrollHeight <= panel.clientHeight) return row.scrollIntoView({ block: "nearest" });
+  const view = panel.getBoundingClientRect();
+  const top = row.getBoundingClientRect().top;
+  const end = (row.nextElementSibling ?? row).getBoundingClientRect().bottom;
+  if (top >= view.top && end <= view.bottom) return;
+  panel.scrollTop += top - view.top - 8;
 }

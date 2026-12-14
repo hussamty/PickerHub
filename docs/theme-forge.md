@@ -21,11 +21,15 @@ no model. The image itself is never stored, only its name, size and a fingerprin
    is named after the file.
 3. **Generate** sends one operation, `createTheme`, with the kept colors. Rust builds the theme,
    saves it with the library, and the page opens it in the mode the image itself looks like.
-4. **The theme** shows the image's colors, a live preview in Light or Dark, and an inspector with
-   three panels: **Roles** (each role's rule in words, its source, a hex field, the image's colors to
-   point it at, a lock, its contrast pairs; a source color covers both modes, so a lock in either one
-   holds it, and the panel says which), **Contrast** (the matrix and the repair inspector) and
-   **Changes** (every repair, edit, reassignment and reset, each with Revert).
+4. **The theme** opens under one header: its name and source, how many pairs pass in each mode (each
+   count opens the matrix), its actions, and the image's colors, each one copyable. Below it are a
+   live preview in Light or Dark, whose mode switch floats above it while it scrolls, and beside it
+   an inspector that stays in view with three panels. **Roles**: each role's rule in words, its
+   source, a hex field, the image's colors to point it at, a lock and its contrast pairs; a source
+   color covers both modes, so a lock in either one holds it, and the panel says which. The role
+   under the pointer or the keyboard is ringed wherever the preview uses it. **Contrast**: the
+   matrix, which can be narrowed to the pairs below target, with a cell's details and repairs opened
+   right beneath its row. **Changes**: every repair, edit, reassignment and reset, each with Revert.
 5. **Export** previews the exact file Rust writes, in the format and modes chosen, and saves or copies
    it.
 
@@ -41,8 +45,8 @@ no model. The image itself is never stored, only its name, size and a fingerprin
 | `crates/store/src/model.rs` | Themes inside the library file (at most 32), and refusing a theme from a newer PickerHub |
 | `crates/store/src/theme_export.rs` | CSS variables, Design Tokens (DTCG 2025.10) and Tailwind v4 |
 | `src-tauri/src/edit.rs`, `state.rs`, `commands.rs` | Theme operations as library edits; `theme_export` |
-| `ui/src/lib/forge.ts` | Names for Rust's codes, and small pure helpers (keyboard movement, ratios, stale requests) |
-| `ui/src/lib/forge.svelte.ts` | The page's state: the open theme, mode, panel, draft, and the session it restores |
+| `ui/src/lib/forge.ts` | Names for Rust's codes, and small pure helpers (keyboard movement, ratios, the pairs below target, which cell is open, stale requests) |
+| `ui/src/lib/forge.svelte.ts` | The page's state: the open theme, mode, panel, draft, the role in hand, the matrix's filter and open cell, and the session it restores |
 | `ui/src/pages/ThemeForge.svelte`, `ui/src/components/Forge*.svelte` | The page, start, draft, theme, preview, roles, contrast, changes and export |
 
 Rust decides everything: rules, contrast, repairs, validation, persistence and exports. The interface
@@ -104,7 +108,16 @@ A repair moves one color of the pair along lightness only, keeping its hue and a
 sRGB allows, until the pair passes. The foreground is tried first, then the background, each in the
 direction that helps. Up to three repairs are offered, those that break no other pair first, then
 the smallest change. Each says how visible it is (OKLab distance, in words), which inks would
-follow, and which passing pairs it would break. Locked colors are never moved.
+follow, and which passing pairs it would break. The first that breaks nothing is marked
+**Recommended** and carries the accent Apply: it is the one "Fix the safe ones" would apply. Locked
+colors are never moved.
+
+A cell's details open right beneath its row, so the pair, its two measures and its repairs sit where
+the eye already is; when they do not fit, the inspector scrolls until the row is at its top (the page
+itself never moves). Opening a cell also shows its mode in the preview. The page opens on the first
+pair below target. Narrowed to the pairs below target, the matrix loses a pair as soon as it is
+repaired and opens the next one, so a designer can work down the list; once nothing is below
+target, the filter goes and every pair shows again.
 
 "Fix the safe ones" applies, for each failing pair, the first repair that breaks nothing else, and is
 one undo step. A repaired color keeps the rule's value in `generated`, so "Rule color" can always
@@ -140,9 +153,14 @@ Each file starts with a summary of the theme and its contrast in each mode: a co
 ## Accessibility and languages
 
 Every state is shown with an icon and words as well as color: failing cells and pairs carry an alert
-icon, a dashed border and a spoken label. The matrix is a grid moved with the arrow keys, Home and
-End; the roles list moves with Up, Down, Home and End; the source picker is a toolbar with one tab
-stop. Left and right follow the reading direction, and spacing uses logical sides, so the layout
+icon, a dashed border and a spoken label; a color left out of the draft is struck through and tagged;
+a reverted change is dashed and struck through; the chosen source color carries a tick badge, unlike
+the keyboard's focus ring. No text is faded to show a state, and the accessibility audit holds the
+text of every panel to WCAG AA. The matrix is a grid: the arrow keys, Home and End move between cells
+and open nothing, and Enter, Space or a click opens a cell's details beneath its row (each cell says
+whether its details are open), and again closes them. The roles list moves with Up, Down, Home and
+End; the source picker is a toolbar with one tab stop. The inspector fits the window and its panel
+scrolls on its own, so its tabs stay in reach, and it starts at the top of each panel. Left and right follow the reading direction, and spacing uses logical sides, so the layout
 mirrors in Arabic. The preview is marked as an illustration for screen readers and described in one
 sentence; it includes a card in the other reading direction (Arabic in an English interface, English
 in an Arabic one). It is marked `data-specimen`, so the app's accessibility audit leaves it out: it
@@ -170,6 +188,9 @@ decoration.
   nothing but the theme's roles, so what it shows is what the files give.
 - **A focused matrix.** Fourteen pairs that occur in an interface, rather than every color against
   every other, which would bury the few failures that matter.
+- **Moving is not opening.** The matrix's keys move freely and Enter opens. Opening each cell as the
+  keyboard passed it switched the preview between Light and Dark at every step and moved the
+  details under the reader; now the preview and the details change only when asked.
 - **Tailwind's dark mode** is written as overrides in `@layer base` rather than a `dark:` variant, so
   utilities switch with `data-theme` or the system setting without changing the markup.
 - **No Figma file.** Figma's variables JSON is not exported; the Design Tokens file imports into
@@ -214,14 +235,17 @@ xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
   aliases, and safe file names.
 - `ui/src/lib/forge.test.ts`: names match Rust's roles, rules, origins, levels and pairs; every
   string has English text with the same placeholders; health and safe repairs on the fixture;
-  ratios cut, never rounded up; keyboard movement in both reading directions; only the latest of
-  overlapping requests shown; new theme ids, names and input.
+  ratios cut, never rounded up; keyboard movement in both reading directions; the pairs below target
+  in Rust's order, and which cell's details open; only the latest of overlapping requests shown; new
+  theme ids, names and input.
 - `tests/theme_forge.py`, in the real app: drop an image (replacing one still being read), keep its
-  colors, generate, switch to Dark, move through the matrix by keyboard, repair a pair (focus goes
-  back to the matrix), undo and redo it, edit a role, undo the edit, lock a role in Dark and find its
-  source color held in Light, paste text and keep the theme open, export CSS, Design Tokens and
-  Tailwind, revert from the log; then
-  reopen the library in Arabic and check the theme, the right-to-left layout and keys, and Fix the
-  safe ones on a second theme; finally the file on disk.
+  colors, generate, switch to Dark, move through the matrix by keyboard without opening anything,
+  open a Dark cell and see Dark in the preview, open a failing pair's details beneath its row, close
+  and reopen them, repair it (focus goes back to the matrix), undo and redo it, ring a role in the
+  preview, edit a role, undo the edit, lock a role in Dark and find its source color held in Light,
+  paste text and keep the theme open, export CSS, Design Tokens and Tailwind, revert from the log;
+  then reopen the library in Arabic and check the theme, the right-to-left layout and keys, narrow a
+  second theme's matrix to the pairs below target and repair them with Fix the safe ones; finally the
+  file on disk.
 - `tests/ui_tauri.py`: Theme Forge in the page screenshots, the content security policy sweep and
   the accessibility audit.

@@ -153,6 +153,8 @@
     // A dark picture opens in its dark mode: the designer sees the mode their image is in first.
     forge.mode = made.source.natural === "dark" ? "dark" : "light";
     forge.pair = "";
+    // The first pair below target, if any, opens in the matrix with its repairs.
+    forge.details = true;
     const failing = health(made).failing;
     if (failing) app.toast("وُلّدت السمة. {0} من الأزواج أقل من التباين المطلوب، وإصلاحها في «التباين».", undefined, [failing]);
     else app.toast("وُلّدت السمة، وكل الأزواج تحقق التباين المطلوب.");

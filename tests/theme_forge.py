@@ -5,13 +5,16 @@
     xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
 
 1. In English: drop an image (after a larger one, still being read, that it replaces) → keep its
-   colors → generate a theme → switch to Dark → find a failing pair in the contrast matrix by
-   keyboard → repair it (focus goes back to the matrix), undo and redo the repair → edit a role →
-   undo the edit → lock a role in Dark and find its source color held in Light → paste text, which
-   leaves the theme open → export CSS, Design Tokens and Tailwind → revert the repair from the
-   change log and undo that.
+   colors → generate a theme → switch to Dark → move through the contrast matrix by keyboard,
+   which opens nothing → open a Dark cell, which shows Dark in the preview → open a failing pair's
+   details beneath its row, close and reopen them → repair it (focus goes back to the matrix), undo
+   and redo the repair → point at roles and see the preview ring where each is used → open a role's
+   pair in the matrix, its row in view → edit a role → undo the edit → lock a role in Dark and find
+   its source color held in Light → paste text, which leaves the theme open → export CSS, Design
+   Tokens and Tailwind → revert the repair from the change log and undo that.
 2. The app reopened on the same library, in Arabic: the theme is back as it was saved, the layout
-   and the matrix's arrow keys run right to left, and a second theme is repaired by "Fix the safe ones".
+   and the matrix's arrow keys run right to left, and a second theme is narrowed to the pairs below
+   target, then repaired by "Fix the safe ones", after which every pair shows again.
 3. The library file on disk holds both themes as they were left.
 """
 import json
@@ -123,25 +126,44 @@ FIRST = r"""
     check("A failing pair is shown by an icon and words, not by color alone",
       failCells.length === fails.length && failCells.every((c) => c.querySelector("svg") && c.getAttribute("aria-label").includes("Below")));
 
-    // The arrow keys move through the matrix; Home and End switch the mode column.
+    // The arrow keys move through the matrix, and Home and End between the mode columns, without
+    // opening anything: what is open and the preview's mode stay as they were.
+    const inspected = () => document.querySelector("#forge-inspect h3")?.textContent ?? "";
+    const opened = inspected();
     const start = document.querySelector(".matrix button.cell[tabindex='0']");
     start.focus();
     const [row] = start.dataset.cell.split("-").map(Number);
     press(start, row + 1 < pairs().length ? "ArrowDown" : "ArrowUp");
     const next = row + 1 < pairs().length ? row + 1 : row - 1;
-    await until(() => document.activeElement?.dataset.cell === `${next}-0` && forge.pair === pairs()[next], "the arrow key in the matrix");
+    await until(() => document.activeElement?.dataset.cell === `${next}-0`, "the arrow key in the matrix");
     press(document.activeElement, "End");
-    await until(() => document.activeElement?.dataset.cell === `${next}-1` && forge.mode === "dark", "End in the matrix");
+    await until(() => document.activeElement?.dataset.cell === `${next}-1`, "End in the matrix");
     press(document.activeElement, "ArrowRight");
     await pause(100);
     check("The matrix's keys move by row and by mode and stop at the edge", document.activeElement?.dataset.cell === `${next}-1`);
+    check("Moving through the matrix opens nothing and keeps the preview's mode",
+      forge.mode === "light" && inspected() === opened && document.activeElement.getAttribute("aria-expanded") === "false");
     press(document.activeElement, "Home");
-    await until(() => document.activeElement?.dataset.cell === `${next}-0` && forge.mode === "light", "Home in the matrix");
+    await until(() => document.activeElement?.dataset.cell === `${next}-0`, "Home in the matrix");
+
+    // Opening a cell in the Dark column shows Dark in the preview.
+    const cellAt = (pair, col) => document.querySelector(`.matrix [data-cell="${pairs().indexOf(pair)}-${col}"]`);
+    cellAt(pairs()[next], 1).click();
+    await until(() => forge.mode === "dark" && cellAt(pairs()[next], 1).getAttribute("aria-expanded") === "true", "a Dark cell opened");
+    check("Opening a Dark cell shows Dark in the preview", figure().style.colorScheme === "dark" && inspected().includes("Dark"));
 
     // Repair: the inspector says what is wrong, and Apply fixes it without touching the image's colors.
     const target = fails.find((f) => f.mode === "light" && f.suggestions.some((s) => !s.breaks.length));
-    document.querySelector(`.matrix [data-cell="${pairs().indexOf(target.pair)}-0"]`).click();
-    await until(() => forge.pair === target.pair && document.querySelector(".inspect h3")?.textContent.length, "the inspector");
+    const targetCell = () => cellAt(target.pair, 0);
+    targetCell().click();
+    await until(() => forge.pair === target.pair && forge.mode === "light" && targetCell().getAttribute("aria-expanded") === "true" && inspected(), "the inspector");
+    check("A cell's details open right beneath its row, in its mode", targetCell().closest("tr").nextElementSibling?.contains(document.querySelector("#forge-inspect")) && figure().style.colorScheme === "light");
+    check("A failing pair's best safe repair is marked as recommended", document.querySelector(".inspect .fix.best .tag")?.textContent.includes("Recommended"));
+    targetCell().click();
+    await until(() => !document.querySelector("#forge-inspect") && targetCell().getAttribute("aria-expanded") === "false", "the details closed");
+    targetCell().click();
+    await until(() => targetCell().getAttribute("aria-expanded") === "true" && inspected(), "the details open again");
+    check("Activating the open cell closes its details, and again opens them", true);
     const inspect = document.querySelector(".inspect");
     check("The inspector explains the failure in words", inspect.textContent.includes("needs at least 4.50:1"));
     // Apply goes away with the failure; focus moves to the matrix, not to the top of the window.
@@ -173,6 +195,26 @@ FIRST = r"""
     press(document.activeElement, "ArrowDown");
     await until(() => document.activeElement?.dataset.role === "surface", "ArrowDown in the roles");
     check("Arrow keys, Home and End move through the roles", true);
+    // The role in hand is ringed wherever the preview uses it, and only while it is in hand.
+    const ringed = () => [...figure().querySelectorAll("[data-uses]")].filter((e) => getComputedStyle(e).boxShadow.includes("rgb(255, 240, 0)"));
+    document.querySelector("[data-role=primary]").focus();
+    await until(() => figure().dataset.spot === "primary" && ringed().length, "the primary role in the preview");
+    check("A role in hand is ringed where the preview uses it", ringed().every((e) => e.dataset.uses.split(" ").includes("primary")) && ringed().some((e) => e.matches(".btn.primary")));
+    document.activeElement.blur();
+    await until(() => !figure().dataset.spot && !ringed().length, "the ring to go");
+    // A pair in a role's editor opens in the matrix, its row and details brought into the panel's view.
+    const danger = document.querySelector("[data-role=danger]");
+    if (danger.getAttribute("aria-expanded") !== "true") danger.click();
+    await until(() => document.querySelector("#role-danger .pairs .pair"), "the danger role's pairs");
+    [...document.querySelectorAll("#role-danger .pairs .pair")].at(-1).click();
+    const inView = () => {
+      const row = document.querySelector(".matrix tr.open")?.getBoundingClientRect(), panel = document.querySelector(".inspector-body").getBoundingClientRect();
+      return row && row.top >= panel.top - 1 && row.bottom <= panel.bottom + 1;
+    };
+    await until(() => forge.panel === 1 && forge.pair.split("/").includes("danger") && document.querySelector("#forge-inspect") && inView(), "the danger pair in the matrix");
+    check("A role's pair opens in the matrix, with its row in view", document.activeElement?.matches(".matrix .cell[aria-expanded=true]"));
+    panels()[0].click();
+    await until(() => document.querySelector("[data-role=accent]"), "the roles again");
     const accent = document.querySelector("[data-role=accent]");
     if (accent.getAttribute("aria-expanded") !== "true") accent.click();
     await until(() => document.querySelector("#role-accent .hex-field input"), "the accent editor");
@@ -273,9 +315,9 @@ SECOND = r"""
     const cell = document.querySelector(".matrix button.cell[tabindex='0']");
     cell.focus();
     press(cell, "Home");
-    await until(() => document.activeElement?.dataset.cell?.endsWith("-0") && forge.mode === "light", "Home in the matrix");
+    await until(() => document.activeElement?.dataset.cell?.endsWith("-0"), "Home in the matrix");
     press(document.activeElement, "ArrowLeft");
-    await until(() => document.activeElement?.dataset.cell?.endsWith("-1") && forge.mode === "dark", "the left arrow");
+    await until(() => document.activeElement?.dataset.cell?.endsWith("-1"), "the left arrow");
     check("Right to left, the left arrow moves to the next column", true);
     check("The labels are in Arabic", document.querySelector(".matrix th").textContent.trim() === "الزوج");
 
@@ -288,9 +330,20 @@ SECOND = r"""
     check("The second theme has pairs to repair", before > 0);
     panels()[1].click();
     await until(() => button("إصلاح الآمن منها"), "Fix the safe ones");
+    // The matrix narrows to the pairs below target, and opens the first of them.
+    const rows = () => document.querySelectorAll(".matrix tbody tr:not(.detail)").length;
+    const filter = () => document.querySelector(".matrix-head [role=radiogroup]");
+    const below = new Set(failing().map((f) => f.pair)).size;
+    check("The matrix starts with every pair", rows() === pairs().length && filter());
+    filter().querySelectorAll("[role=radio]")[1].click();
+    await until(() => rows() === below, "the pairs below target");
+    check("Below target shows only the pairs that need repair, the first one open",
+      [...document.querySelectorAll(".matrix tbody tr:not(.detail) .cell")].some((c) => c.classList.contains("fail")) && document.querySelector("#forge-inspect"));
     button("إصلاح الآمن منها").click();
     await until(() => failing().length < before, "the safe repairs");
     check("Fix the safe ones repairs what it can and logs each repair", failing().length === 0 && theme().changes.every((c) => c.kind === "repair") && theme().changes.length > 0);
+    await until(() => rows() === pairs().length, "every pair again");
+    check("With nothing below target, the filter goes and every pair shows again", !filter());
     check("Two themes, and a way to switch between them", app.ws.themes.length === 2 && document.querySelector(".theme-bar .select, .theme-bar [aria-haspopup]"));
     check("No content policy refusals", h.violations().length === 0, JSON.stringify(h.violations()));
     await h.report(JSON.stringify({ results, second: theme().id }));

@@ -1,10 +1,11 @@
 <script lang="ts">
   // Every role in the mode on show: its color, where that color came from and why, and what can be
   // done with it: type another color, point it at another of the image's colors, lock it, or put the
-  // rule's color back. One role is open at a time; Up and Down move between roles.
+  // rule's color back. One role is open at a time; Up and Down move between roles. The role under
+  // the pointer or keyboard is ringed in the preview wherever it is used.
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
-  import { forge, refocus } from "../lib/forge.svelte";
+  import { forge, refocus, reveal } from "../lib/forge.svelte";
   import { isHex, normalHex } from "../lib/actions";
   import {
     ASSIGNABLE,
@@ -16,6 +17,7 @@
     ROLE_USES,
     RULE_TEXT,
     nextIndex,
+    pairRoles,
     pairsOf,
     ratioText,
     roleName,
@@ -40,6 +42,8 @@
   $effect(() => {
     text = token?.hex ?? "";
   });
+  // Leaving the roles takes their ring off the preview.
+  $effect(() => () => (forge.spot = ""));
 
   function open(role: string) {
     forge.role = forge.role === role ? "" : role;
@@ -50,8 +54,18 @@
     e.preventDefault();
     list.querySelector<HTMLElement>(`[data-role="${order[next]}"]`)?.focus();
   }
+  function spot(role: string) {
+    forge.spot = role;
+  }
+  function unspot(role: string) {
+    if (forge.spot === role) forge.spot = "";
+  }
   const name = (role: string) => t(roleName(role));
   const where = () => t(MODE_NAMES[mode]);
+  function pairName(pair: string) {
+    const [fg, bg] = pairRoles(pair);
+    return t("{0} على {1}", name(fg), name(bg));
+  }
 
   async function setHex(value: string) {
     const role = forge.role;
@@ -100,10 +114,12 @@
     e.preventDefault();
     buttons[next]?.focus();
   }
-  function showPair(pair: string) {
-    forge.pair = pair;
+  /** A pair opens in the contrast matrix, in this mode, with its details beneath it. */
+  async function showPair(pair: string) {
+    forge.inspect(pair, mode);
     forge.panel = 1;
-    refocus(".matrix .cell[tabindex='0']");
+    await refocus(".matrix .cell[tabindex='0']");
+    await reveal();
   }
 </script>
 
@@ -117,7 +133,18 @@
           {@const expanded = forge.role === role}
           {#if tk}
             <li class:open={expanded}>
-              <button class="row" data-role={role} aria-expanded={expanded} aria-controls="role-{role}" onclick={() => open(role)} onkeydown={(e) => key(e, role)}>
+              <button
+                class="role-row"
+                data-role={role}
+                aria-expanded={expanded}
+                aria-controls="role-{role}"
+                onclick={() => open(role)}
+                onkeydown={(e) => key(e, role)}
+                onpointerenter={() => spot(role)}
+                onpointerleave={() => unspot(role)}
+                onfocus={() => spot(role)}
+                onblur={() => unspot(role)}
+              >
                 <span class="chip" style:background={tk.hex}></span>
                 <span class="label">
                   <span class="name">{name(role)}</span>
@@ -126,9 +153,10 @@
                 <span class="marks">
                   {#if tk.locked}<span class="mark" title={t("مقفل")}><Icon name="lock" size={13} /><span class="sr">{t("مقفل")}</span></span>{/if}
                   {#if tk.origin === "repaired" || tk.origin === "edited"}<span class="tag">{t(ORIGIN_NAMES[tk.origin])}</span>{/if}
-                  {#if failing.has(role)}<span class="mark fail" title={t("في زوج أقل من المطلوب")}><Icon name="alert-triangle" size={13} /><span class="sr">{t("في زوج أقل من المطلوب")}</span></span>{/if}
+                  {#if failing.has(role)}<span class="mark fail" title={t("في زوج أقل من المطلوب")}><Icon name="alert-triangle" size={14} /><span class="sr">{t("في زوج أقل من المطلوب")}</span></span>{/if}
                 </span>
                 <span class="code hex">{tk.hex}</span>
+                <span class="chevron" aria-hidden="true"><Icon name="chevron-down" size={15} /></span>
               </button>
               {#if expanded && token}
                 <div class="editor" id="role-{role}">
@@ -149,7 +177,7 @@
                     </span>
                   </label>
                   {#if token.locked}<p class="muted small" id="locked-{role}">{t("افتح القفل لتعديل اللون.")}</p>{/if}
-                  <div class="row">
+                  <div class="actions">
                     <button class="pill" disabled={token.locked || !app.ws} onclick={() => setHex(app.ws!.color)} title={t("لون الملتقط الحالي: {0}", app.ws?.color ?? "")}>
                       <span class="chip small" style:background={app.ws?.color}></span>{t("استخدام لون الملتقط")}
                     </button>
@@ -166,8 +194,8 @@
                       <div class="sources" role="toolbar" aria-labelledby="sources-{role}" aria-describedby={held.length ? `sources-held-${role}` : undefined}>
                         <button class="auto" aria-pressed={!chosen} tabindex={chosen ? -1 : 0} disabled={held.length > 0} onclick={() => assign(role, "")} onkeydown={sources}>{t("اختيار القاعدة")}</button>
                         {#each theme.primitives as p (p.id)}
-                          <button class="source" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title="{p.hex} · {Math.round(p.percent)}%" aria-label={t("{0}، {1}٪ من الصورة", p.hex, Math.round(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
-                            {#if chosen === p.id}<Icon name="check" size={14} />{/if}
+                          <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title="{p.hex} · {Math.round(p.percent)}%" aria-label={t("{0}، {1}٪ من الصورة", p.hex, Math.round(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
+                            {#if chosen === p.id}<span class="tick"><Icon name="check" size={12} /></span>{/if}
                           </button>
                         {/each}
                       </div>
@@ -187,11 +215,10 @@
                       <span class="eyebrow">{t("التباين")}</span>
                       <ul>
                         {#each pairsOf(theme, mode, role) as f (f.pair)}
-                          {@const otherRole = f.foreground === role ? f.background : f.foreground}
                           <li>
                             <button class="pair" class:fail={!f.passes} onclick={() => showPair(f.pair)}>
-                              <span class="sample" style:background={roles[f.background]?.hex} style:color={roles[f.foreground]?.hex}>Aa</span>
-                              <span class="pair-name">{f.foreground === role ? t("على {0}", name(otherRole)) : t("{0} فوقه", name(otherRole))}</span>
+                              <span class="sample" style:background={roles[f.background]?.hex} style:color={roles[f.foreground]?.hex} aria-hidden="true" data-specimen>Aa</span>
+                              <span class="pair-name">{pairName(f.pair)}</span>
                               <span class="code">{ratioText(f.ratio)}</span>
                               <Icon name={f.passes ? "check" : "alert-triangle"} size={14} />
                               <span class="sr">{f.passes ? t("ناجح") : t("أقل من المطلوب")}</span>
@@ -214,7 +241,7 @@
 <style>
   .roles {
     display: grid;
-    gap: 14px;
+    gap: 16px;
   }
   .group {
     display: grid;
@@ -230,29 +257,39 @@
   li.open {
     border-radius: var(--radius-control);
     background: var(--tint);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
-  .row {
+  .role-row {
     all: unset;
     box-sizing: border-box;
     width: 100%;
     display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) auto auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto auto 16px;
     align-items: center;
     gap: 10px;
-    min-height: 44px;
+    min-height: 48px;
     padding: 6px 10px;
     border-radius: var(--radius-control);
     cursor: pointer;
     transition: background-color var(--dur-hover) var(--ease-out);
   }
   @media (hover: hover) and (pointer: fine) {
-    .row:hover {
+    .role-row:hover {
       background: var(--tint);
     }
   }
+  .chevron {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    transition: transform var(--dur-menu) var(--ease-out);
+  }
+  .role-row[aria-expanded="true"] .chevron {
+    transform: rotate(180deg);
+  }
   .chip {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: 8px;
     box-shadow: inset 0 0 0 1px var(--line);
     flex: none;
@@ -295,19 +332,19 @@
     color: var(--danger);
   }
   .tag {
-    padding: 0 6px;
+    padding: 0 7px;
     border-radius: 999px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--glass-control-line);
     font-size: var(--text-caption);
-    color: var(--muted);
+    font-weight: 500;
   }
   .hex {
     font-size: var(--text-label);
   }
   .editor {
     display: grid;
-    gap: 12px;
-    padding: 4px 12px 14px;
+    gap: 14px;
+    padding: 6px 12px 14px;
   }
   .why {
     display: grid;
@@ -346,35 +383,39 @@
   .hex-row input {
     max-width: 150px;
   }
-  .row {
-    font: inherit;
-  }
-  .editor > .row,
-  div.row {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
   .sources-block {
     display: grid;
-    gap: 6px;
+    gap: 8px;
   }
   .sources {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .auto {
     all: unset;
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     min-height: 32px;
     padding: 0 12px;
     border-radius: 999px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--glass-control-line);
     font-size: var(--text-label);
+    font-weight: 500;
     cursor: pointer;
+    transition: background-color var(--dur-hover) var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .auto:not(:disabled, [aria-pressed="true"]):hover {
+      background: var(--glass-control-hover);
+    }
   }
   .auto[aria-pressed="true"] {
     background: var(--color-brand);
@@ -384,6 +425,7 @@
   }
   .source {
     all: unset;
+    position: relative;
     display: inline-grid;
     place-items: center;
     width: 32px;
@@ -391,12 +433,24 @@
     border-radius: 999px;
     box-shadow: inset 0 0 0 1px var(--line);
     cursor: pointer;
-    color: #fff;
-    filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.6));
+    transition: transform var(--dur-press) var(--ease-out);
   }
-  .source[aria-pressed="true"] {
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
+  @media (hover: hover) and (pointer: fine) {
+    .source:not(:disabled):hover {
+      transform: scale(1.08);
+    }
+  }
+  /* The chosen color carries a black disc with a white tick and rim: it reads on any color, and it
+     is never mistaken for the keyboard's focus ring, which is drawn outside. */
+  .tick {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: #111111;
+    color: #ffffff;
+    box-shadow: 0 0 0 1.5px #ffffff;
   }
   .auto:disabled,
   .source:disabled {
@@ -407,7 +461,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 6px 0 0;
   }
   .pairs {
     display: grid;
@@ -418,13 +471,14 @@
     box-sizing: border-box;
     width: 100%;
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) auto auto;
+    grid-template-columns: 36px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 8px;
-    min-height: 36px;
-    padding-block: 2px;
-    padding-inline: 2px 8px;
+    min-height: 38px;
+    padding-block: 3px;
+    padding-inline: 3px 8px;
     border-radius: 10px;
+    border: 1px solid transparent;
     cursor: pointer;
     font-size: var(--text-label);
   }
@@ -432,6 +486,9 @@
     .pair:hover {
       background: var(--tint-strong);
     }
+  }
+  .pair.fail {
+    border: 1px dashed var(--danger);
   }
   .pair.fail :global(.icon) {
     color: var(--danger);

@@ -1,3 +1,14 @@
+# 2.0.0-beta.16 — a clearer Theme Forge
+
+- Open a contrast cell's details and repairs right beneath its row, where the eye already is, instead of below the whole matrix, and scroll the inspector to them when they do not fit. Opening a cell shows its mode in the preview, and activating it again closes its details. The arrow keys, Home and End now move between cells without opening them, so the preview no longer flips between Light and Dark as the keyboard passes.
+- Narrow the contrast matrix to the pairs below target. A pair leaves the list as soon as it is repaired and the next one opens; once nothing is below target, every pair shows again. The first repair that breaks nothing else is marked Recommended and carries the accent Apply button: it is the one Fix the safe ones would apply.
+- Ring every part of the preview that uses a role while the pointer or the keyboard is on that role in the Roles panel, so a role is seen where it lives.
+- Keep the inspector in view beside the preview: it fits the window, its tabs stay at its top, and its panel scrolls on its own, starting at the top of each panel. The Light and Dark switch floats above the preview while it scrolls.
+- Gather the theme's name, how many pairs pass in each mode, its actions and the picture's colors into one header. Each mode's count opens the contrast matrix.
+- Stop fading text to show a state. A color left out of the draft is struck through and tagged Left out, a reverted change is dashed and struck through at full strength, and the chosen source color carries a tick badge, readable on light and dark colors, instead of an outline that looked like the keyboard's focus ring. Tags and pair labels use full-strength ink, and pairs are named in full, such as Text on Background.
+- Show each saved theme on the start screen with a light and a dark half, and a progress bar while a picture is being read.
+- Group the export sheet's mode switches under a label, and line up Use the picker's color with a role's other actions.
+
 # 2.0.0-beta.15 — Theme Forge
 
 - Add Theme Forge, the eighth tool (Ctrl+8), which turns a screenshot, moodboard or any picture into the color foundation of a design system. Drop the picture anywhere in the window, paste it, choose it, take the one open in Image analysis or start from a built-in example, leave out any extracted color you don't want, and generate. The picture's colors are kept exactly as extracted, and thirteen roles (background, surface, border, text, muted text, primary and accent with the text on each, focus, success, warning and danger) each take a color by a fixed rule explained in plain words, so the same picture always gives the same theme. Everything runs on the device, and the picture itself is never stored: only its name, size and a fingerprint of its pixels.

@@ -1,20 +1,25 @@
 <script lang="ts">
   // The pairs that matter, in both modes at once: a focused contrast matrix rather than every color
-  // against every other. A cell opens the repair inspector beneath: the pair as it looks, its WCAG
-  // ratio (which decides) and APCA value (advice), and up to three repairs, each with what it
-  // changes, how visibly, what follows it, and what it would break. Nothing is shown by color alone.
+  // against every other. A cell opens its details right beneath its row, where the eye already is:
+  // the pair as it looks, its WCAG ratio (which decides) and APCA value (advice), and up to three
+  // repairs, each with what it changes, how visibly, what follows it, and what it would break. The
+  // matrix can be narrowed to the pairs below target. Nothing is shown by color alone.
+  //
+  // Keys: the arrows, Home and End move between cells without opening them; Enter, Space or a click
+  // opens a cell's details (and shows its mode in the preview), and again closes them.
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
-  import { forge, refocus } from "../lib/forge.svelte";
+  import { forge, refocus, reveal } from "../lib/forge.svelte";
   import {
     LEVEL_NAMES,
     MODES,
     MODE_NAMES,
     deltaWords,
+    failingPairs,
     finding,
-    findingsIn,
     gridMove,
     health,
+    openFinding,
     pairIds,
     pairRoles,
     ratioText,
@@ -23,15 +28,33 @@
   } from "../lib/forge";
   import type { ThemeDocument, ThemeFinding, ThemeSuggestion } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import Choice from "./Choice.svelte";
 
   let { theme }: { theme: ThemeDocument } = $props();
   const pairs = $derived(pairIds(theme));
-  const selected = $derived(
-    finding(theme, forge.mode, forge.pair) ?? findingsIn(theme, forge.mode).find((f) => !f.passes) ?? findingsIn(theme, forge.mode)[0],
-  );
+  const below = $derived(failingPairs(theme));
+  const filtering = $derived(forge.failingOnly && below.length > 0);
+  const shown = $derived(filtering ? below : pairs);
   const safe = $derived(safeRepairs(theme));
   const failing = $derived(health(theme).failing);
+  /** The cell whose details are open. Narrowed to the pairs below target, a pair that has just been
+   *  repaired leaves the list, and the next one below target opens in its place. */
+  const open = $derived.by(() => {
+    if (!forge.details) return null;
+    const f = openFinding(theme, forge.mode, forge.pair);
+    if (f && shown.includes(f.pair)) return f;
+    return filtering ? openFinding(theme, forge.mode, "") : null;
+  });
   let table: HTMLTableElement;
+  /** The cell the keyboard last stood on: the one Tab comes back to. */
+  let cursor = $state("");
+  const at = (pair: string, mode: string) => `${pair}|${mode}`;
+  const rove = $derived.by(() => {
+    const cells = shown.flatMap((p) => MODES.map((m) => at(p, m)));
+    if (cells.includes(cursor)) return cursor;
+    if (open && cells.includes(at(open.pair, open.mode))) return at(open.pair, open.mode);
+    return cells[0] ?? "";
+  });
 
   const name = (role: string) => t(roleName(role));
   function pairName(pair: string) {
@@ -49,16 +72,22 @@
     const verdict = f.passes ? t("ناجح: {0}", t(LEVEL_NAMES[f.level])) : t("أقل من المطلوب {0}", ratioText(f.target));
     return t("{0}، {1}: {2}، {3}", pairName(f.pair), t(MODE_NAMES[f.mode]), ratioText(f.ratio), verdict);
   }
+  /** The first repair that breaks no other pair: the one "Fix the safe ones" would apply. */
+  const recommended = (f: ThemeFinding) => f.suggestions.findIndex((s) => !s.breaks.length);
 
-  function select(pair: string, mode: string) {
-    forge.pair = pair;
-    forge.mode = mode === "dark" ? "dark" : "light";
+  function activate(pair: string, mode: string) {
+    cursor = at(pair, mode);
+    if (open && open.pair === pair && open.mode === mode) forge.details = false;
+    else {
+      forge.inspect(pair, mode);
+      reveal();
+    }
   }
   function key(e: KeyboardEvent, row: number, col: number) {
-    const to = gridMove(row, col, pairs.length, MODES.length, e.key, getComputedStyle(table).direction === "rtl");
+    const to = gridMove(row, col, shown.length, MODES.length, e.key, getComputedStyle(table).direction === "rtl");
     if (!to) return;
     e.preventDefault();
-    select(pairs[to[0]], MODES[to[1]]);
+    cursor = at(shown[to[0]], MODES[to[1]]);
     table.querySelector<HTMLElement>(`[data-cell="${to[0]}-${to[1]}"]`)?.focus();
   }
   const CELL = ".matrix .cell[tabindex='0']";
@@ -76,6 +105,10 @@
     const left = now ? health(now).failing : before;
     if (!left) app.toast("أُصلحت كل الأزواج ({0})", undefined, [before]);
     else app.toast("أُصلح {0}، وبقي {1} يحتاج إلى قرارك", undefined, [Math.max(0, before - left), left]);
+    refocus(CELL);
+  }
+  function close() {
+    forge.details = false;
     refocus(CELL);
   }
   function openRole(role: string) {
@@ -104,7 +137,18 @@
     {/if}
   </div>
 
-  <h3 class="eyebrow" id="forge-matrix-title">{t("مصفوفة التباين")}</h3>
+  <div class="matrix-head">
+    <h3 class="eyebrow" id="forge-matrix-title">{t("مصفوفة التباين")}</h3>
+    {#if below.length}
+      <Choice
+        options={[t("كل الأزواج ({0})", pairs.length), t("أقل من المطلوب ({0})", below.length)]}
+        raw
+        value={filtering ? 1 : 0}
+        onchange={(i) => (forge.failingOnly = i === 1)}
+        label="الأزواج المعروضة"
+      />
+    {/if}
+  </div>
   <table class="matrix" role="grid" aria-labelledby="forge-matrix-title" aria-describedby="forge-matrix-hint" bind:this={table}>
     <thead>
       <tr>
@@ -113,16 +157,17 @@
       </tr>
     </thead>
     <tbody>
-      {#each pairs as pair, r (pair)}
+      {#each shown as pair, r (pair)}
         {@const kind = finding(theme, "light", pair)?.kind ?? "text"}
-        <tr>
+        {@const [fg, bg] = pairRoles(pair)}
+        <tr class:open={open?.pair === pair}>
           <th scope="row">
-            <span class="pair-name">{pairName(pair)}</span>
-            <span class="muted kind">{kind === "text" ? t("نص · 4.5:1") : t("رسوم · 3:1")}</span>
+            <span class="fg">{name(fg)}</span>
+            <span class="muted bg">{t("على {0}", name(bg))} · <span class="code">{kind === "text" ? "4.5:1" : "3:1"}</span></span>
           </th>
           {#each MODES as mode, c}
             {@const f = finding(theme, mode, pair)}
-            {@const current = selected?.pair === pair && selected?.mode === mode}
+            {@const current = open?.pair === pair && open?.mode === mode}
             <td aria-selected={current}>
               {#if f}
                 <button
@@ -130,96 +175,106 @@
                   class:fail={!f.passes}
                   class:current
                   data-cell="{r}-{c}"
-                  tabindex={current ? 0 : -1}
+                  tabindex={rove === at(pair, mode) ? 0 : -1}
                   aria-label={cellLabel(f)}
-                  onclick={() => select(pair, mode)}
+                  aria-expanded={current}
+                  aria-controls={current ? "forge-inspect" : undefined}
+                  onclick={() => activate(pair, mode)}
                   onkeydown={(e) => key(e, r, c)}
                 >
-                  <span class="aa" style:background={hex(mode, f.background)} style:color={hex(mode, f.foreground)}>Aa</span>
+                  <span class="aa" style:background={hex(mode, f.background)} style:color={hex(mode, f.foreground)} aria-hidden="true" data-specimen>Aa</span>
                   <span class="code ratio">{ratioText(f.ratio).replace(":1", "")}</span>
-                  <Icon name={f.passes ? "check" : "alert-triangle"} size={13} />
+                  <Icon name={f.passes ? "check" : "alert-triangle"} size={14} />
                 </button>
               {/if}
             </td>
           {/each}
         </tr>
+        {#if open && open.pair === pair}
+          {@const f = open}
+          <tr class="detail">
+            <td colspan="3">
+              <section class="inspect" id="forge-inspect" aria-labelledby="forge-inspect-title">
+                <div class="inspect-head">
+                  <h3 id="forge-inspect-title">{pairName(f.pair)} <span class="muted">· {t(MODE_NAMES[f.mode])}</span></h3>
+                  <button class="round small" onclick={close} title={t("إغلاق التفاصيل")} aria-label={t("إغلاق التفاصيل")}><Icon name="x" size={15} /></button>
+                </div>
+                <div class="sample" style:background={hex(f.mode, f.background)} style:color={hex(f.mode, f.foreground)} aria-hidden="true" data-specimen>
+                  {#if f.kind === "text"}
+                    <span class="sample-big">Aa</span><span>{t("نص تجريبي بهذين اللونين")}</span>
+                  {:else}
+                    <span class="ring"></span><Icon name="circle-check" size={22} /><span>{t("حدود وأيقونات بهذين اللونين")}</span>
+                  {/if}
+                </div>
+                <dl class="measures">
+                  <div>
+                    <dt class="muted">{t("نسبة WCAG")}</dt>
+                    <dd><span class="code value">{ratioText(f.ratio)}</span><span class="muted small">{t("المطلوب {0}", ratioText(f.target))}</span></dd>
+                  </div>
+                  <div>
+                    <dt class="muted">APCA</dt>
+                    <dd><span class="code value">Lc {Math.abs(f.apca).toFixed(0)}</span><span class="muted small">{t("يُنصح بـ {0} أو أكثر", f.apcaTarget)}</span></dd>
+                  </div>
+                </dl>
+                <p class="verdict" class:fail={!f.passes}>
+                  <Icon name={f.passes ? "circle-check" : "alert-triangle"} size={16} />
+                  <span>
+                    {#if f.passes}{t("ناجح: {0}", t(LEVEL_NAMES[f.level]))}
+                    {:else}{t("أقل من المطلوب: يحتاج {0} على الأقل {1}.", ratioText(f.target), forKind(f.kind))}{#if f.level === "AA18"}{" "}{t("يكفي للنص الكبير فقط.")}{/if}{/if}
+                  </span>
+                </p>
+                <p class="muted small">{t("WCAG يقرر النجاح، وAPCA نصيحة إضافية لسهولة القراءة.")}</p>
+
+                {#if !f.passes}
+                  {#if f.suggestions.length}
+                    {@const best = recommended(f)}
+                    <h4 class="eyebrow">{t("إصلاحات مقترحة")}</h4>
+                    <ol class="fixes">
+                      {#each f.suggestions as s, i (s.role + s.after)}
+                        <li class="fix" class:best={i === best}>
+                          <div class="fix-head">
+                            <strong>{t(s.lighter ? "تفتيح {0}" : "تغميق {0}", name(s.role))}</strong>
+                            {#if i === best}<span class="tag"><Icon name="check" size={12} />{t("الأنسب")}</span>{/if}
+                          </div>
+                          <p class="muted small">{t(deltaWords(s.delta))} · ΔE <span class="code">{s.delta.toFixed(3)}</span></p>
+                          <div class="change">
+                            <span class="swatch" style:background={s.before}></span><span class="code">{s.before}</span>
+                            <span class="sr">{t("إلى")}</span><Icon name="arrow-narrow-right" size={16} class="flip-rtl" />
+                            <span class="swatch" style:background={s.after}></span><span class="code">{s.after}</span>
+                          </div>
+                          <div class="result">
+                            <span class="after" style:background={after(f, s, f.background)} style:color={after(f, s, f.foreground)} aria-hidden="true" data-specimen>Aa</span>
+                            <span class="code">{ratioText(s.ratio)}</span>
+                            <span class="muted code">Lc {Math.abs(s.apca).toFixed(0)}</span>
+                            <button class="pill apply" class:pill-accent={i === best} onclick={() => apply(f, s)}>{t("تطبيق")}</button>
+                          </div>
+                          {#each s.follows as x}
+                            <p class="muted small note"><Icon name="info-circle" size={13} />{t("ويتبعه {0} من {1} إلى {2}.", name(x.role), x.before, x.after)}</p>
+                          {/each}
+                          {#if s.breaks.length}
+                            <p class="warn small note"><Icon name="alert-triangle" size={13} />{t("لكنه يجعل {0} أقل من المطلوب.", s.breaks.map(pairName).join(t("، ")))}</p>
+                          {/if}
+                        </li>
+                      {/each}
+                    </ol>
+                  {:else}
+                    {@const locked = theme.modes[f.mode]?.[f.foreground]?.locked && theme.modes[f.mode]?.[f.background]?.locked}
+                    <p class="muted small">
+                      {locked
+                        ? t("اللونان مقفلان. افتح قفل أحدهما لتظهر الإصلاحات.")
+                        : t("لا إضاءة لهذين اللونين بدرجتهما تبلغ المطلوب. اختر لأحدهما لوناً آخر.")}
+                    </p>
+                    <button class="pill" onclick={() => openRole(f.foreground)}><Icon name="palette" size={15} />{t("فتح {0} في الأدوار", name(f.foreground))}</button>
+                  {/if}
+                {/if}
+              </section>
+            </td>
+          </tr>
+        {/if}
       {/each}
     </tbody>
   </table>
-  <p class="muted small" id="forge-matrix-hint">{t("الأسهم تتنقل بين الخلايا، والخلية تفتح تفاصيلها أدناه.")}</p>
-
-  {#if selected}
-    {@const f = selected}
-    <section class="inspect" aria-labelledby="forge-inspect-title" aria-live="polite">
-      <h3 id="forge-inspect-title">{pairName(f.pair)} <span class="muted">· {t(MODE_NAMES[f.mode])}</span></h3>
-      <div class="sample" style:background={hex(f.mode, f.background)} style:color={hex(f.mode, f.foreground)}>
-        {#if f.kind === "text"}
-          <span class="sample-big">Aa</span><span>{t("نص تجريبي بهذين اللونين")}</span>
-        {:else}
-          <span class="ring" aria-hidden="true"></span><Icon name="circle-check" size={22} /><span>{t("حدود وأيقونات بهذين اللونين")}</span>
-        {/if}
-      </div>
-      <dl class="measures">
-        <div>
-          <dt class="muted">{t("نسبة WCAG")}</dt>
-          <dd><span class="code value">{ratioText(f.ratio)}</span><span class="muted small">{t("المطلوب {0}", ratioText(f.target))}</span></dd>
-        </div>
-        <div>
-          <dt class="muted">APCA</dt>
-          <dd><span class="code value">Lc {Math.abs(f.apca).toFixed(0)}</span><span class="muted small">{t("يُنصح بـ {0} أو أكثر", f.apcaTarget)}</span></dd>
-        </div>
-      </dl>
-      <p class="verdict" class:fail={!f.passes}>
-        <Icon name={f.passes ? "circle-check" : "alert-triangle"} size={16} />
-        <span>
-          {#if f.passes}{t("ناجح: {0}", t(LEVEL_NAMES[f.level]))}
-          {:else}{t("أقل من المطلوب: يحتاج {0} على الأقل {1}.", ratioText(f.target), forKind(f.kind))}{#if f.level === "AA18"}{" "}{t("يكفي للنص الكبير فقط.")}{/if}{/if}
-        </span>
-      </p>
-      <p class="muted small">{t("WCAG يقرر النجاح، وAPCA نصيحة إضافية لسهولة القراءة.")}</p>
-
-      {#if !f.passes}
-        {#if f.suggestions.length}
-          <h4 class="eyebrow">{t("إصلاحات مقترحة")}</h4>
-          <ol class="fixes">
-            {#each f.suggestions as s, i (s.role + s.after)}
-              <li class="fix">
-                <div class="fix-head">
-                  <strong>{t(s.lighter ? "تفتيح {0}" : "تغميق {0}", name(s.role))}</strong>
-                  <span class="muted small">{t(deltaWords(s.delta))} · ΔE <span class="code">{s.delta.toFixed(3)}</span></span>
-                </div>
-                <div class="change">
-                  <span class="swatch" style:background={s.before}></span><span class="code">{s.before}</span>
-                  <span class="sr">{t("إلى")}</span><Icon name="arrow-narrow-right" size={16} class="flip-rtl" />
-                  <span class="swatch" style:background={s.after}></span><span class="code">{s.after}</span>
-                </div>
-                <div class="after" style:background={after(f, s, f.background)} style:color={after(f, s, f.foreground)}>
-                  <span class="sample-small">Aa</span>
-                  <span class="code">{ratioText(s.ratio)}</span>
-                  <span class="code apca">Lc {Math.abs(s.apca).toFixed(0)}</span>
-                </div>
-                {#each s.follows as x}
-                  <p class="muted small note"><Icon name="info-circle" size={13} />{t("ويتبعه {0} من {1} إلى {2}.", name(x.role), x.before, x.after)}</p>
-                {/each}
-                {#if s.breaks.length}
-                  <p class="warn small note"><Icon name="alert-triangle" size={13} />{t("لكنه يجعل {0} أقل من المطلوب.", s.breaks.map(pairName).join(t("، ")))}</p>
-                {/if}
-                <button class="pill" class:pill-accent={i === 0 && !s.breaks.length} onclick={() => apply(f, s)}>{t("تطبيق")}</button>
-              </li>
-            {/each}
-          </ol>
-        {:else}
-          {@const locked = theme.modes[f.mode]?.[f.foreground]?.locked && theme.modes[f.mode]?.[f.background]?.locked}
-          <p class="muted small">
-            {locked
-              ? t("اللونان مقفلان. افتح قفل أحدهما لتظهر الإصلاحات.")
-              : t("لا إضاءة لهذين اللونين بدرجتهما تبلغ المطلوب. اختر لأحدهما لوناً آخر.")}
-          </p>
-          <button class="pill" onclick={() => openRole(f.foreground)}><Icon name="palette" size={15} />{t("فتح {0} في الأدوار", name(f.foreground))}</button>
-        {/if}
-      {/if}
-    </section>
-  {/if}
+  <p class="muted small" id="forge-matrix-hint">{t("الأسهم تتنقل بين الخلايا، وEnter أو النقر يفتح تفاصيل الخلية تحت صفها.")}</p>
 </div>
 
 <style>
@@ -267,10 +322,19 @@
   h4 {
     margin: 0;
   }
+  .matrix-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
   .matrix {
     width: 100%;
     border-collapse: separate;
-    border-spacing: 0 3px;
+    border-spacing: 0;
     font-size: var(--text-label);
   }
   thead th {
@@ -282,18 +346,22 @@
   tbody th {
     font-weight: 400;
     text-align: start;
-    padding: 2px 6px;
+    padding: 5px 8px;
+    vertical-align: middle;
   }
-  .pair-name {
+  .fg {
     display: block;
-    font-weight: 500;
+    font-weight: 600;
+    line-height: 1.35;
   }
-  .kind {
+  .bg {
+    display: block;
     font-size: var(--text-caption);
+    line-height: 1.35;
   }
   td {
-    padding: 0 2px;
-    width: 92px;
+    padding: 3px 2px;
+    width: 94px;
   }
   .cell {
     all: unset;
@@ -303,7 +371,7 @@
     grid-template-columns: 30px 1fr auto;
     align-items: center;
     gap: 6px;
-    min-height: 36px;
+    min-height: 38px;
     padding-block: 3px;
     padding-inline: 3px 8px;
     border-radius: 10px;
@@ -318,7 +386,8 @@
   }
   .cell.current {
     background: var(--tint-strong);
-    border-color: var(--ink);
+    border: 2px solid var(--ink);
+    padding-inline: 2px 7px;
   }
   .cell.fail {
     border-style: dashed;
@@ -338,23 +407,52 @@
   .ratio {
     font-size: var(--text-label);
   }
+  /* The open pair's row and its details read as one piece. */
+  tr.open th,
+  tr.open td {
+    background: var(--tint);
+  }
+  tr.open th {
+    border-start-start-radius: 12px;
+  }
+  tr.open td:last-child {
+    border-start-end-radius: 12px;
+    padding-inline-end: 6px;
+  }
+  .detail td {
+    width: auto;
+    padding: 0;
+    background: var(--tint);
+    border-end-start-radius: 12px;
+    border-end-end-radius: 12px;
+  }
   .inspect {
     display: grid;
     gap: 10px;
-    padding-top: 12px;
-    border-top: 1px solid var(--line);
+    padding: 4px 10px 12px;
+  }
+  .inspect-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
   .inspect h3 {
-    font-size: var(--text-title);
+    font-size: var(--text-body);
     font-weight: 600;
+  }
+  .round.small {
+    flex: none;
+    width: var(--control-height-small);
+    height: var(--control-height-small);
   }
   .sample {
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 64px;
-    padding: 12px 16px;
-    border-radius: var(--radius-card);
+    min-height: 60px;
+    padding: 10px 14px;
+    border-radius: var(--radius-control);
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .sample-big {
@@ -402,20 +500,37 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 10px;
+    gap: 8px;
   }
   .fix {
     display: grid;
-    gap: 8px;
-    justify-items: start;
-    padding: 12px;
-    border-radius: var(--radius-card);
-    border: 1px solid var(--line);
-    background: var(--tint);
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--glass-control-line);
+    background: var(--glass-control-fill);
+  }
+  .fix.best {
+    border-width: 2px;
+    padding: 9px 11px;
   }
   .fix-head {
-    display: grid;
-    gap: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--color-brand);
+    color: var(--color-brand-ink);
+    font-size: var(--text-caption);
+    font-weight: 600;
   }
   .change {
     display: flex;
@@ -430,18 +545,26 @@
     border-radius: 6px;
     box-shadow: inset 0 0 0 1px var(--line);
   }
-  .after {
+  .result {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    padding: 6px 12px;
-    border-radius: 10px;
-    box-shadow: inset 0 0 0 1px var(--line);
+    gap: 6px 10px;
     font-size: var(--text-label);
   }
-  .sample-small {
-    font-size: 18px;
+  .after {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 32px;
+    border-radius: 8px;
+    font-size: 16px;
     font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .apply {
+    margin-inline-start: auto;
+    min-height: var(--control-height-small);
   }
   .note {
     display: flex;

@@ -25,6 +25,7 @@ import {
   Ticket,
   clip,
   deltaWords,
+  failingPairs,
   finding,
   findingsIn,
   gridMove,
@@ -32,6 +33,7 @@ import {
   kebab,
   newThemeId,
   nextIndex,
+  openFinding,
   pairIds,
   pairRoles,
   pairsOf,
@@ -154,6 +156,25 @@ describe("the fixture theme", () => {
     for (const f of broken.findings) for (const s of f.suggestions) s.breaks = ["text/surface"];
     expect(safeRepairs(broken)).toEqual([]);
     expect(health(broken).failing).toBe(2);
+  });
+  it("narrows the matrix to the pairs below target, in Rust's order", () => {
+    expect(failingPairs(doc)).toEqual(["muted/background", "muted/surface"]);
+    const passing = structuredClone(doc);
+    for (const f of passing.findings) f.passes = true;
+    expect(failingPairs(passing)).toEqual([]);
+  });
+  it("opens the pair chosen, or else the first below target, or none", () => {
+    // Chosen: that pair, in the mode asked for, passing or not.
+    expect(openFinding(doc, "dark", "text/background")).toMatchObject({ mode: "dark", pair: "text/background", passes: true });
+    // Nothing chosen: the first failing pair in the mode on show, then in any mode.
+    expect(openFinding(doc, "light", "")).toMatchObject({ mode: "light", pair: "muted/background" });
+    expect(openFinding(doc, "dark", "")).toMatchObject({ mode: "light", pair: "muted/background" });
+    // A pair the theme does not have counts as nothing chosen.
+    expect(openFinding(doc, "light", "nope/nothing")).toMatchObject({ pair: "muted/background" });
+    const passing = structuredClone(doc);
+    for (const f of passing.findings) f.passes = true;
+    expect(openFinding(passing, "light", "")).toBeNull();
+    expect(openFinding(passing, "light", "primary/surface")?.pair).toBe("primary/surface");
   });
   it("finds the pairs a role takes part in", () => {
     expect(pairsOf(doc, "light", "primary").map((f) => f.pair)).toEqual(["primary/background", "primary/surface", "onPrimary/primary"]);

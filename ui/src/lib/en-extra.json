@@ -413,5 +413,11 @@
   "صيغة التصدير غير معروفة.": "Unknown export format.",
   "{0}، {1}: {2}، {3}": "{0}, {1}: {2}, {3}",
   "مقفل في الوضعين. افتح القفل لتغيير لون المصدر.": "Locked in both modes. Unlock it to change the source color.",
-  "مقفل في الوضع {0}. افتح القفل فيه لتغيير لون المصدر.": "Locked in {0} mode. Unlock it there to change the source color."
+  "مقفل في الوضع {0}. افتح القفل فيه لتغيير لون المصدر.": "Locked in {0} mode. Unlock it there to change the source color.",
+  "كل الأزواج ({0})": "All pairs ({0})",
+  "أقل من المطلوب ({0})": "Below target ({0})",
+  "الأزواج المعروضة": "Pairs shown",
+  "إغلاق التفاصيل": "Close details",
+  "الأنسب": "Recommended",
+  "الأسهم تتنقل بين الخلايا، وEnter أو النقر يفتح تفاصيل الخلية تحت صفها.": "Arrow keys move between cells; Enter or a click opens a cell's details beneath its row."
 }

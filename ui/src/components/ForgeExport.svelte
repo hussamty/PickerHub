@@ -82,7 +82,8 @@
 <Sheet title={t("تصدير السمة")} {onclose} width={680}>
   <Choice options={FORMATS.map((f) => f.name)} value={format} onchange={(i) => (format = i)} label="صيغة التصدير" />
   <p class="muted small">{t(FORMATS[format].about)}</p>
-  <div class="modes" role="group" aria-label={t("الأوضاع المصدّرة")}>
+  <div class="modes" role="group" aria-labelledby="forge-export-modes">
+    <span class="eyebrow" id="forge-export-modes">{t("الأوضاع المصدّرة")}</span>
     {#each MODES as mode}
       <Toggle label={MODE_NAMES[mode]} checked={modes[mode]} onchange={(v) => (modes[mode] = v)} />
     {/each}
@@ -113,9 +114,10 @@
     line-height: 1.6;
   }
   .modes {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 0 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 28px;
   }
   .output {
     margin: 0;

@@ -153,6 +153,15 @@ export function pairIds(doc: ThemeDocument): string[] {
   for (const f of doc.findings) if (!seen.includes(f.pair)) seen.push(f.pair);
   return seen;
 }
+/** The pairs below target in at least one mode, in the order Rust checks them. */
+export const failingPairs = (doc: ThemeDocument) => pairIds(doc).filter((p) => doc.findings.some((f) => f.pair === p && !f.passes));
+/** The pair whose details are open in the matrix: the one chosen, in `mode`, or else the first pair
+ *  below target (in `mode` first, then in any mode). None when nothing was chosen and every pair
+ *  passes: the matrix then opens closed. */
+export function openFinding(doc: ThemeDocument, mode: string, pair: string): ThemeFinding | null {
+  const chosen = pair ? finding(doc, mode, pair) : undefined;
+  return chosen ?? findingsIn(doc, mode).find((f) => !f.passes) ?? doc.findings.find((f) => !f.passes) ?? null;
+}
 /** The newest change that can still be reverted, for "Revert" in the log. */
 export const revertible = (c: ThemeChange) => !c.reverted && c.kind !== "revert";
 

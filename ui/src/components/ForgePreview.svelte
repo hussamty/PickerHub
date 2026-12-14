@@ -4,13 +4,15 @@
   // direction. Every color is one of the theme's roles, as a CSS variable, so the preview is exactly
   // what an export gives. It is a picture of an interface, not one: nothing in it can be clicked or
   // focused, and assistive technology reads its caption instead of a dozen buttons that do nothing.
+  // Each part names the roles it is drawn in (data-uses); the role under the pointer or keyboard in
+  // the roles list (`spot`) rings every part that uses it, so a role is seen where it lives.
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { themeVars } from "../lib/forge";
   import type { ThemeToken } from "../lib/types";
   import Icon from "./Icon.svelte";
 
-  let { roles, mode }: { roles: Record<string, ThemeToken>; mode: string } = $props();
+  let { roles, mode, spot = "" }: { roles: Record<string, ThemeToken>; mode: string; spot?: string } = $props();
   const vars = $derived(themeVars(roles));
   const id = `preview-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -28,40 +30,40 @@
   );
 </script>
 
-<figure class="preview" aria-labelledby={id} style={vars} style:color-scheme={mode} data-mode={mode}>
+<figure class="preview" aria-labelledby={id} style={vars} style:color-scheme={mode} data-mode={mode} data-spot={spot || undefined}>
   <figcaption class="sr" {id}>{t("معاينة السمة في الوضع {0}: شريط تنقل وبطاقات وأزرار بحالاتها وحقول نموذج ورسائل ورسم بياني ونص بالاتجاه الآخر.", t(mode === "dark" ? "داكن" : "فاتح"))}</figcaption>
-  <div class="ui" aria-hidden="true" data-specimen>
-    <div class="nav">
-      <span class="brand"><span class="mark"></span>{t("أطلس")}</span>
+  <div class="ui" aria-hidden="true" data-specimen data-uses="background">
+    <div class="nav" data-uses="surface border">
+      <span class="brand" data-uses="text"><span class="mark" data-uses="primary"></span>{t("أطلس")}</span>
       <span class="links">
-        <span class="link current">{t("نظرة عامة")}</span>
-        <span class="link">{t("المشاريع")}</span>
-        <span class="link">{t("التقارير")}</span>
+        <span class="link current" data-uses="text primary">{t("نظرة عامة")}</span>
+        <span class="link" data-uses="muted">{t("المشاريع")}</span>
+        <span class="link" data-uses="muted">{t("التقارير")}</span>
       </span>
-      <span class="search"><Icon name="search" size={13} />{t("بحث")}</span>
-      <span class="avatar">{t("رن")}</span>
+      <span class="search" data-uses="background border muted"><Icon name="search" size={13} />{t("بحث")}</span>
+      <span class="avatar" data-uses="accent onAccent">{t("رن")}</span>
     </div>
 
     <div class="content">
       <div class="intro">
-        <span class="kicker">{t("الربع الثالث")}</span>
-        <span class="heading">{t("أداء الفريق")}</span>
-        <span class="lead">{t("ارتفعت الإيرادات 12٪ منذ الربع الماضي، وتأخرت مهمتان.")}</span>
+        <span class="kicker" data-uses="muted">{t("الربع الثالث")}</span>
+        <span class="heading" data-uses="text">{t("أداء الفريق")}</span>
+        <span class="lead" data-uses="muted">{t("ارتفعت الإيرادات 12٪ منذ الربع الماضي، وتأخرت مهمتان.")}</span>
         <span class="buttons">
-          <span class="btn primary">{t("تقرير جديد")}</span>
-          <span class="btn outline">{t("مشاركة")}</span>
-          <span class="btn ghost">{t("التفاصيل")}</span>
+          <span class="btn primary" data-uses="primary onPrimary">{t("تقرير جديد")}</span>
+          <span class="btn outline" data-uses="primary">{t("مشاركة")}</span>
+          <span class="btn ghost" data-uses="primary">{t("التفاصيل")}</span>
         </span>
       </div>
 
       <div class="cards">
-        <div class="card">
+        <div class="card" data-uses="surface border">
           <span class="card-head">
-            <span class="card-title">{t("الإيرادات")}</span>
-            <span class="badge success"><Icon name="arrow-up" size={11} />12%</span>
+            <span class="card-title" data-uses="text">{t("الإيرادات")}</span>
+            <span class="badge success" data-uses="success"><Icon name="arrow-up" size={11} />12%</span>
           </span>
-          <span class="number">{revenue}</span>
-          <svg class="chart" viewBox="0 0 240 120">
+          <span class="number" data-uses="text">{revenue}</span>
+          <svg class="chart" viewBox="0 0 240 120" data-uses="primary accent border muted">
             {#each [8, 30, 52, 74, 96] as y}<line class="grid" x1="0" x2="240" y1={y} y2={y} />{/each}
             {#each THIS_YEAR as value, i}
               <rect class="last" x={i * 40 + 8} y={96 - LAST_YEAR[i]} width="11" height={LAST_YEAR[i]} rx="2" />
@@ -69,58 +71,58 @@
               <text class="axis" x={i * 40 + 20} y="114" text-anchor="middle">{months[i]}</text>
             {/each}
           </svg>
-          <span class="legend">
+          <span class="legend" data-uses="muted">
             <span><i class="dot this"></i>{t("هذا العام")}</span>
             <span><i class="dot last"></i>{t("العام الماضي")}</span>
           </span>
         </div>
 
-        <div class="card form">
-          <span class="card-title">{t("الحساب")}</span>
-          <span class="label">{t("البريد الإلكتروني")}</span>
-          <span class="input"><bdi>name@example.com</bdi></span>
-          <span class="label">{t("الفريق")} <small>{t("عند التركيز")}</small></span>
-          <span class="input focused">{t("التصميم")}<i class="caret"></i></span>
-          <span class="label">{t("الموقع")} <small>{t("فيه خطأ")}</small></span>
-          <span class="input invalid"><bdi>example</bdi></span>
-          <span class="error"><Icon name="alert-triangle" size={13} />{t("أدخل عنواناً كاملاً، مثل https://example.com")}</span>
-          <span class="label">{t("الخطة")} <small>{t("معطّل")}</small></span>
-          <span class="input disabled">{t("مجانية")}</span>
+        <div class="card form" data-uses="surface border">
+          <span class="card-title" data-uses="text">{t("الحساب")}</span>
+          <span class="label" data-uses="text">{t("البريد الإلكتروني")}</span>
+          <span class="input" data-uses="background border"><bdi>name@example.com</bdi></span>
+          <span class="label" data-uses="text">{t("الفريق")} <small data-uses="muted">{t("عند التركيز")}</small></span>
+          <span class="input focused" data-uses="background focus">{t("التصميم")}<i class="caret"></i></span>
+          <span class="label" data-uses="text">{t("الموقع")} <small data-uses="muted">{t("فيه خطأ")}</small></span>
+          <span class="input invalid" data-uses="background danger"><bdi>example</bdi></span>
+          <span class="error" data-uses="danger"><Icon name="alert-triangle" size={13} />{t("أدخل عنواناً كاملاً، مثل https://example.com")}</span>
+          <span class="label" data-uses="text">{t("الخطة")} <small data-uses="muted">{t("معطّل")}</small></span>
+          <span class="input disabled" data-uses="surface border muted">{t("مجانية")}</span>
         </div>
 
-        <div class="card">
-          <span class="card-title">{t("حالات الأزرار")}</span>
+        <div class="card" data-uses="surface border">
+          <span class="card-title" data-uses="text">{t("حالات الأزرار")}</span>
           <span class="states">
-            <span class="state"><span class="btn primary">{t("حفظ")}</span><small>{t("عادي")}</small></span>
-            <span class="state"><span class="btn primary hover">{t("حفظ")}</span><small>{t("عند المرور")}</small></span>
-            <span class="state"><span class="btn primary focus">{t("حفظ")}</span><small>{t("عند التركيز")}</small></span>
-            <span class="state"><span class="btn primary disabled">{t("حفظ")}</span><small>{t("معطّل")}</small></span>
+            <span class="state"><span class="btn primary" data-uses="primary onPrimary">{t("حفظ")}</span><small data-uses="muted">{t("عادي")}</small></span>
+            <span class="state"><span class="btn primary hover" data-uses="primary onPrimary text">{t("حفظ")}</span><small data-uses="muted">{t("عند المرور")}</small></span>
+            <span class="state"><span class="btn primary focus" data-uses="primary onPrimary focus">{t("حفظ")}</span><small data-uses="muted">{t("عند التركيز")}</small></span>
+            <span class="state"><span class="btn primary disabled" data-uses="primary onPrimary surface">{t("حفظ")}</span><small data-uses="muted">{t("معطّل")}</small></span>
           </span>
-          <span class="card-title sub">{t("الشارات")}</span>
+          <span class="card-title sub" data-uses="text">{t("الشارات")}</span>
           <span class="badges">
-            <span class="badge success"><Icon name="check" size={11} />{t("نشط")}</span>
-            <span class="badge warning"><Icon name="clock" size={11} />{t("قيد المراجعة")}</span>
-            <span class="badge danger"><Icon name="alert-triangle" size={11} />{t("متأخر")}</span>
-            <span class="badge accent">{t("جديد")}</span>
-            <span class="badge neutral">{t("مسودة")}</span>
+            <span class="badge success" data-uses="success"><Icon name="check" size={11} />{t("نشط")}</span>
+            <span class="badge warning" data-uses="warning"><Icon name="clock" size={11} />{t("قيد المراجعة")}</span>
+            <span class="badge danger" data-uses="danger"><Icon name="alert-triangle" size={11} />{t("متأخر")}</span>
+            <span class="badge accent" data-uses="accent onAccent">{t("جديد")}</span>
+            <span class="badge neutral" data-uses="muted border">{t("مسودة")}</span>
           </span>
         </div>
 
-        <div class="card">
-          <span class="card-title">{t("الرسائل")}</span>
-          <span class="message success"><Icon name="circle-check" size={16} /><span><b>{t("حُفظت التغييرات")}</b>{t("يراها فريقك الآن.")}</span></span>
-          <span class="message warning"><Icon name="alert-triangle" size={16} /><span><b>{t("تنتهي التجربة بعد 3 أيام")}</b>{t("أضف وسيلة دفع لتستمر.")}</span></span>
-          <span class="message danger"><Icon name="x" size={16} /><span><b>{t("تعذّر الدفع")}</b>{t("تحقق من بيانات البطاقة.")}</span></span>
+        <div class="card" data-uses="surface border">
+          <span class="card-title" data-uses="text">{t("الرسائل")}</span>
+          <span class="message success" data-uses="success"><Icon name="circle-check" size={16} /><span><b>{t("حُفظت التغييرات")}</b>{t("يراها فريقك الآن.")}</span></span>
+          <span class="message warning" data-uses="warning"><Icon name="alert-triangle" size={16} /><span><b>{t("تنتهي التجربة بعد 3 أيام")}</b>{t("أضف وسيلة دفع لتستمر.")}</span></span>
+          <span class="message danger" data-uses="danger"><Icon name="x" size={16} /><span><b>{t("تعذّر الدفع")}</b>{t("تحقق من بيانات البطاقة.")}</span></span>
         </div>
 
-        <div class="card other" dir={other.dir} lang={other.lang}>
-          <span class="card-title">{other.title}</span>
-          <span class="body">{other.body}</span>
-          <span class="progress"><span></span></span>
-          <span class="meta">{other.meta}</span>
+        <div class="card other" dir={other.dir} lang={other.lang} data-uses="surface border">
+          <span class="card-title" data-uses="text">{other.title}</span>
+          <span class="body" data-uses="muted">{other.body}</span>
+          <span class="progress" data-uses="border primary"><span></span></span>
+          <span class="meta" data-uses="muted">{other.meta}</span>
           <span class="buttons">
-            <span class="btn primary">{other.go}</span>
-            <span class="btn ghost">{other.more}</span>
+            <span class="btn primary" data-uses="primary onPrimary">{other.go}</span>
+            <span class="btn ghost" data-uses="primary">{other.more}</span>
           </span>
         </div>
       </div>
@@ -145,6 +147,7 @@
   }
   /* Only the theme's colors from here on. */
   .ui {
+    position: relative;
     background: var(--t-background);
     color: var(--t-text);
     font-size: 13px;
@@ -496,5 +499,65 @@
   .meta {
     color: var(--t-muted);
     font-size: 12px;
+  }
+
+  /* Where a role lives: every part drawn in it gets a ring of black inside brand yellow, which reads
+     on any color the theme can have, light or dark. Words keep their shape: text gets a small radius. */
+  .kicker,
+  .heading,
+  .lead,
+  .card-title,
+  .number,
+  .label,
+  .label small,
+  .state small,
+  .error,
+  .legend,
+  .meta,
+  .body,
+  .brand {
+    border-radius: 4px;
+  }
+  .preview [data-uses] {
+    transition: box-shadow var(--dur-hover) var(--ease-out);
+  }
+  .preview[data-spot="surface"] [data-uses~="surface"],
+  .preview[data-spot="border"] [data-uses~="border"],
+  .preview[data-spot="text"] [data-uses~="text"],
+  .preview[data-spot="muted"] [data-uses~="muted"],
+  .preview[data-spot="primary"] [data-uses~="primary"],
+  .preview[data-spot="onPrimary"] [data-uses~="onPrimary"],
+  .preview[data-spot="accent"] [data-uses~="accent"],
+  .preview[data-spot="onAccent"] [data-uses~="onAccent"],
+  .preview[data-spot="focus"] [data-uses~="focus"],
+  .preview[data-spot="success"] [data-uses~="success"],
+  .preview[data-spot="warning"] [data-uses~="warning"],
+  .preview[data-spot="danger"] [data-uses~="danger"] {
+    box-shadow:
+      0 0 0 2px #111111,
+      0 0 0 4px #fff000;
+  }
+  /* The page itself: a ring inside its edge, drawn over the parts that sit on it. */
+  .ui::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-pane);
+    pointer-events: none;
+    box-shadow:
+      inset 0 0 0 3px #fff000,
+      inset 0 0 0 5px #111111;
+    opacity: 0;
+    transition: opacity var(--dur-hover) var(--ease-out);
+  }
+  .preview[data-spot="background"] .ui::after {
+    opacity: 1;
+  }
+  /* The bar runs edge to edge, where an outer ring would be cut off: its ring is drawn inside. */
+  .preview[data-spot="surface"] .nav,
+  .preview[data-spot="border"] .nav {
+    box-shadow:
+      inset 0 0 0 2px #fff000,
+      inset 0 0 0 4px #111111;
   }
 </style>
