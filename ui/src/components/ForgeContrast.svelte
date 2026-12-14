@@ -280,11 +280,11 @@
 <style>
   .contrast {
     display: grid;
-    gap: 12px;
+    gap: 18px;
   }
   .summary {
     display: grid;
-    gap: 8px;
+    gap: 12px;
     justify-items: start;
   }
   .modes {
@@ -328,7 +328,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-top: 12px;
+    padding-top: 18px;
     border-top: 1px solid var(--line);
   }
   .matrix {
@@ -361,7 +361,7 @@
   }
   td {
     padding: 3px 2px;
-    width: 94px;
+    width: 26%;
   }
   .cell {
     all: unset;
@@ -371,7 +371,7 @@
     grid-template-columns: 30px 1fr auto;
     align-items: center;
     gap: 6px;
-    min-height: 38px;
+    min-height: 46px;
     padding-block: 3px;
     padding-inline: 3px 8px;
     border-radius: 10px;
@@ -429,7 +429,7 @@
   .inspect {
     display: grid;
     gap: 10px;
-    padding: 4px 10px 12px;
+    padding: 16px 20px 20px;
   }
   .inspect-head {
     display: flex;
@@ -450,13 +450,13 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 60px;
+    min-height: 80px;
     padding: 10px 14px;
     border-radius: var(--radius-control);
     box-shadow: inset 0 0 0 1px var(--line);
   }
   .sample-big {
-    font-size: 26px;
+    font-size: 32px;
     font-weight: 700;
   }
   .ring {
@@ -505,14 +505,14 @@
   .fix {
     display: grid;
     gap: 6px;
-    padding: 10px 12px;
+    padding: 16px;
     border-radius: var(--radius-control);
     border: 1px solid var(--glass-control-line);
     background: var(--glass-control-fill);
   }
   .fix.best {
     border-width: 2px;
-    padding: 9px 11px;
+    padding: 15px;
   }
   .fix-head {
     display: flex;
@@ -581,5 +581,18 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  .fixes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr)); gap: 12px; }
+  .fix { align-content: start; gap: 10px; }
+  .matrix-head h3 { color: var(--ink); font-size: var(--text-title); font-weight: 600; }
+  @container (min-width: 640px) {
+    .summary { grid-template-columns: 1fr auto; align-items: center; }
+    .modes { display: flex; gap: 22px; }
+    .summary p { grid-column: 1 / -1; }
+    .inspect { grid-template-columns: 1fr 1fr; gap: 14px 24px; }
+    .inspect > :not(.sample, .measures) { grid-column: 1 / -1; }
+    .measures { align-items: center; }
+    .cell { padding-inline: 12px; gap: 18px; font-size: var(--text-body); }
+    .cell.current { padding-inline: 11px; }
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   // Every role in the mode on show: its color, where that color came from and why, and what can be
   // done with it: type another color, point it at another of the image's colors, lock it, or put the
   // rule's color back. One role is open at a time; Up and Down move between roles. The role under
@@ -21,9 +22,12 @@
     pairsOf,
     ratioText,
     roleName,
+    kebab,
+    shareText,
   } from "../lib/forge";
   import type { ThemeDocument } from "../lib/types";
   import Icon from "./Icon.svelte";
+  import ForgeSpecimen from "./ForgeSpecimen.svelte";
   import Toggle from "./Toggle.svelte";
 
   let { theme }: { theme: ThemeDocument } = $props();
@@ -37,6 +41,7 @@
   const failing = $derived(new Set(theme.findings.filter((f) => f.mode === mode && !f.passes).map((f) => f.foreground)));
   const primitive = (id: string) => theme.primitives.find((p) => p.id === id);
   let list: HTMLElement;
+  let editor: HTMLElement;
   let text = $state("");
   // The field follows the color whenever it changes (an undo, a repair, another mode).
   $effect(() => {
@@ -45,8 +50,21 @@
   // Leaving the roles takes their ring off the preview.
   $effect(() => () => (forge.spot = ""));
 
+  // Reveal the initial selection without moving the whole window or changing focus.
+  onMount(() => {
+    const current = list.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!current) return;
+    const bounds = list.getBoundingClientRect();
+    const row = current.getBoundingClientRect();
+    if (row.bottom > bounds.bottom - 12) {
+      const group = current.closest("section")!.getBoundingClientRect();
+      list.scrollTop += (row.bottom - group.top < bounds.height - 24 ? group.top : row.top) - bounds.top - 12;
+    }
+  });
+
   function open(role: string) {
-    forge.role = forge.role === role ? "" : role;
+    forge.role = role;
+    editor.scrollTo(0, 0);
   }
   function key(e: KeyboardEvent, role: string) {
     const next = nextIndex(order.indexOf(role), order.length, e.key);
@@ -116,6 +134,7 @@
   }
   /** A pair opens in the contrast matrix, in this mode, with its details beneath it. */
   async function showPair(pair: string) {
+    forge.failingOnly = false;
     forge.inspect(pair, mode);
     forge.panel = 1;
     await refocus(".matrix .cell[tabindex='0']");
@@ -123,126 +142,169 @@
   }
 </script>
 
-<div class="roles" bind:this={list}>
-  {#each ROLE_GROUPS as group}
-    <section class="group" aria-label={t(group.name)}>
-      <h3 class="eyebrow">{t(group.name)}</h3>
-      <ul>
-        {#each group.roles as role}
-          {@const tk = roles[role]}
-          {@const expanded = forge.role === role}
-          {#if tk}
-            <li class:open={expanded}>
-              <button
-                class="role-row"
-                data-role={role}
-                aria-expanded={expanded}
-                aria-controls="role-{role}"
-                onclick={() => open(role)}
-                onkeydown={(e) => key(e, role)}
-                onpointerenter={() => spot(role)}
-                onpointerleave={() => unspot(role)}
-                onfocus={() => spot(role)}
-                onblur={() => unspot(role)}
-              >
-                <span class="chip" style:background={tk.hex}></span>
-                <span class="label">
-                  <span class="name">{name(role)}</span>
-                  <span class="muted use">{t(ROLE_USES[role])}</span>
-                </span>
-                <span class="marks">
-                  {#if tk.locked}<span class="mark" title={t("مقفل")}><Icon name="lock" size={13} /><span class="sr">{t("مقفل")}</span></span>{/if}
-                  {#if tk.origin === "repaired" || tk.origin === "edited"}<span class="tag">{t(ORIGIN_NAMES[tk.origin])}</span>{/if}
-                  {#if failing.has(role)}<span class="mark fail" title={t("في زوج أقل من المطلوب")}><Icon name="alert-triangle" size={14} /><span class="sr">{t("في زوج أقل من المطلوب")}</span></span>{/if}
-                </span>
-                <span class="code hex">{tk.hex}</span>
-                <span class="chevron" aria-hidden="true"><Icon name="chevron-down" size={15} /></span>
-              </button>
-              {#if expanded && token}
-                <div class="editor" id="role-{role}">
-                  <div class="why">
-                    <p><Icon name="info-circle" size={15} /><span>{t(RULE_TEXT[token.rule] ?? "اختارته قواعد السمة.")}</span></p>
-                    <p class="muted"><strong>{t(ORIGIN_NAMES[token.origin])}:</strong> {t(ORIGIN_TEXT[token.origin])}</p>
-                    {#if token.source && primitive(token.source)}
-                      {@const p = primitive(token.source)!}
-                      <p class="muted from"><span class="chip small" style:background={p.hex}></span>{t("المصدر: {0}، {1}٪ من الصورة", p.hex, Math.round(p.percent))}</p>
-                    {/if}
-                  </div>
+<div class="split">
+  <div class="roles scroll" bind:this={list}>
+    {#each ROLE_GROUPS as group}
+      <section class="group" aria-label={t(group.name)}>
+        <h3 class="eyebrow">{t(group.name)}</h3>
+        <ul>
+          {#each group.roles as role}
+            {@const tk = roles[role]}
+            {@const expanded = forge.role === role}
+            {#if tk}
+              <li class:open={expanded}>
+                <button
+                  class="role-row"
+                  data-role={role}
+                  aria-pressed={expanded}
+                  tabindex={expanded ? 0 : -1}
+                  aria-controls="forge-role-detail"
+                  onclick={() => open(role)}
+                  onkeydown={(e) => key(e, role)}
+                  onpointerenter={() => spot(role)}
+                  onpointerleave={() => unspot(role)}
+                  onfocus={() => spot(role)}
+                  onblur={() => unspot(role)}
+                >
+                  <span class="chip" style:background={tk.hex}></span>
+                  <span class="label">
+                    <span class="name">{name(role)}</span>
+                    <span class="muted use">{t(ROLE_USES[role])}</span>
+                  </span>
+                  <span class="marks">
+                    {#if tk.locked}<span class="mark" title={t("مقفل")}><Icon name="lock" size={13} /><span class="sr">{t("مقفل")}</span></span>{/if}
+                    {#if tk.origin === "repaired" || tk.origin === "edited"}<span class="tag">{t(ORIGIN_NAMES[tk.origin])}</span>{/if}
+                    {#if failing.has(role)}<span class="mark fail" title={t("في زوج أقل من المطلوب")}><Icon name="alert-triangle" size={14} /><span class="sr">{t("في زوج أقل من المطلوب")}</span></span>{/if}
+                  </span>
+                  <span class="code hex">{tk.hex}</span>
+                  <span class="chevron" aria-hidden="true"><Icon name="chevron-right" size={15} class="flip-rtl" /></span>
+                </button>
+              </li>
+            {/if}
+          {/each}
+        </ul>
+      </section>
+    {/each}
+  </div>
 
-                  <label class="hex-field">
-                    <span class="eyebrow">{t("اللون في الوضع {0}", where())}</span>
-                    <span class="hex-row">
-                      <span class="chip big" style:background={isHex(text) ? normalHex(text) : token.hex}></span>
-                      <input class="field code" dir="ltr" maxlength="7" bind:value={text} disabled={token.locked} aria-describedby={token.locked ? `locked-${role}` : undefined} onchange={() => setHex(text)} onkeydown={(e) => e.key === "Escape" && (text = token.hex)} />
-                    </span>
-                  </label>
-                  {#if token.locked}<p class="muted small" id="locked-{role}">{t("افتح القفل لتعديل اللون.")}</p>{/if}
-                  <div class="actions">
-                    <button class="pill" disabled={token.locked || !app.ws} onclick={() => setHex(app.ws!.color)} title={t("لون الملتقط الحالي: {0}", app.ws?.color ?? "")}>
-                      <span class="chip small" style:background={app.ws?.color}></span>{t("استخدام لون الملتقط")}
-                    </button>
-                    {#if token.hex !== token.generated || token.origin === "edited" || token.origin === "repaired"}
-                      <button class="pill" disabled={token.locked} onclick={reset}><Icon name="restore" size={15} />{t("لون القاعدة")} <span class="code">{token.generated}</span></button>
-                    {/if}
-                  </div>
+  <div class="stage scroll" id="forge-role-detail" bind:this={editor}>
+    {#if token}
+      {@const role = forge.role}
+      <div class="editor" id="role-{role}">
+        <header>
+          <h3>{name(role)}</h3>
+          <button class="token-name code" onclick={() => app.copy("--color-" + kebab(role), true)} aria-label={t("نسخ اسم متغير CSS") + " --color-" + kebab(role)} title={t("نسخ اسم متغير CSS")}>
+            --color-{kebab(role)} <Icon name="copy" size={14} />
+          </button>
+        </header>
+        <div class="controls">
+          <label class="hex-field">
+            <span class="eyebrow">{t("اللون في الوضع {0}", where())}</span>
+            <span class="hex-row">
+              <span class="chip big" style:background={isHex(text) ? normalHex(text) : token.hex}></span>
+              <input class="field code" dir="ltr" maxlength="7" bind:value={text} disabled={token.locked} aria-describedby={token.locked ? `locked-${role}` : undefined} onchange={() => setHex(text)} onkeydown={(e) => e.key === "Escape" && (text = token.hex)} />
+            </span>
+          </label>
+          <div class="actions">
+            <button class="round" aria-label={t("نسخ رمز اللون")} title={t("نسخ رمز اللون")} onclick={() => app.copy(token.hex, true)}><Icon name="copy" size={16} /></button>
+            <button class="pill" disabled={token.locked || !app.ws} onclick={() => setHex(app.ws!.color)} title={t("لون الملتقط الحالي: {0}", app.ws?.color ?? "")}>
+              <span class="chip small" style:background={app.ws?.color}></span>{t("استخدام لون الملتقط")}
+            </button>
+            {#if token.hex !== token.generated || token.origin === "edited" || token.origin === "repaired"}
+              <button class="pill" disabled={token.locked} onclick={reset}><Icon name="restore" size={15} />{t("لون القاعدة")} <span class="code">{token.generated}</span></button>
+            {/if}
+          </div>
+        </div>
+        <div class="example"><ForgeSpecimen {roles} {mode} spot={forge.spot} /></div>
+        {#if token.locked}<p class="muted small" id="locked-{role}">{t("افتح القفل لتعديل اللون.")}</p>{/if}
+        {#if ASSIGNABLE.includes(role)}
+          {@const chosen = theme.assignments[role] ?? ""}
+          {@const held = lockedIn(role)}
+          <div class="sources-block">
+            <span class="eyebrow" id="sources-{role}">{t("لون المصدر من صورتك، في الوضعين")}</span>
+            <div class="sources" role="toolbar" aria-labelledby="sources-{role}" aria-describedby={held.length ? `sources-held-${role}` : undefined}>
+              <button class="auto" aria-pressed={!chosen} tabindex={chosen ? -1 : 0} disabled={held.length > 0} onclick={() => assign(role, "")} onkeydown={sources}>{t("اختيار القاعدة")}</button>
+              {#each theme.primitives as p (p.id)}
+                <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title="{p.hex} · {shareText(p.percent)}%" aria-label={t("{0}، {1}٪ من الصورة", p.hex, shareText(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
+                  {#if chosen === p.id}<span class="tick"><Icon name="check" size={12} /></span>{/if}
+                </button>
+              {/each}
+            </div>
+            {#if held.length}
+              <p class="muted small held" id="sources-held-{role}">
+                <Icon name="lock" size={13} />
+                <span>{held.length === MODES.length ? t("مقفل في الوضعين. افتح القفل لتغيير لون المصدر.") : t("مقفل في الوضع {0}. افتح القفل فيه لتغيير لون المصدر.", t(MODE_NAMES[held[0]]))}</span>
+              </p>
+            {/if}
+          </div>
+        {/if}
 
-                  {#if ASSIGNABLE.includes(role)}
-                    {@const chosen = theme.assignments[role] ?? ""}
-                    {@const held = lockedIn(role)}
-                    <div class="sources-block">
-                      <span class="eyebrow" id="sources-{role}">{t("لون المصدر من صورتك، في الوضعين")}</span>
-                      <div class="sources" role="toolbar" aria-labelledby="sources-{role}" aria-describedby={held.length ? `sources-held-${role}` : undefined}>
-                        <button class="auto" aria-pressed={!chosen} tabindex={chosen ? -1 : 0} disabled={held.length > 0} onclick={() => assign(role, "")} onkeydown={sources}>{t("اختيار القاعدة")}</button>
-                        {#each theme.primitives as p (p.id)}
-                          <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title="{p.hex} · {Math.round(p.percent)}%" aria-label={t("{0}، {1}٪ من الصورة", p.hex, Math.round(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
-                            {#if chosen === p.id}<span class="tick"><Icon name="check" size={12} /></span>{/if}
-                          </button>
-                        {/each}
-                      </div>
-                      {#if held.length}
-                        <p class="muted small held" id="sources-held-{role}">
-                          <Icon name="lock" size={13} />
-                          <span>{held.length === MODES.length ? t("مقفل في الوضعين. افتح القفل لتغيير لون المصدر.") : t("مقفل في الوضع {0}. افتح القفل فيه لتغيير لون المصدر.", t(MODE_NAMES[held[0]]))}</span>
-                        </p>
-                      {/if}
-                    </div>
-                  {/if}
+        <Toggle label="قفل اللون في هذا الوضع" hint="لا تغيّره الإصلاحات ولا إعادة التوليد." checked={token.locked} onchange={lock} />
 
-                  <Toggle label="قفل اللون في هذا الوضع" hint="لا تغيّره الإصلاحات ولا إعادة التوليد." checked={token.locked} onchange={lock} />
-
-                  {#if pairsOf(theme, mode, role).length}
-                    <div class="pairs">
-                      <span class="eyebrow">{t("التباين")}</span>
-                      <ul>
-                        {#each pairsOf(theme, mode, role) as f (f.pair)}
-                          <li>
-                            <button class="pair" class:fail={!f.passes} onclick={() => showPair(f.pair)}>
-                              <span class="sample" style:background={roles[f.background]?.hex} style:color={roles[f.foreground]?.hex} aria-hidden="true" data-specimen>Aa</span>
-                              <span class="pair-name">{pairName(f.pair)}</span>
-                              <span class="code">{ratioText(f.ratio)}</span>
-                              <Icon name={f.passes ? "check" : "alert-triangle"} size={14} />
-                              <span class="sr">{f.passes ? t("ناجح") : t("أقل من المطلوب")}</span>
-                            </button>
-                          </li>
-                        {/each}
-                      </ul>
-                    </div>
-                  {/if}
-                </div>
-              {/if}
-            </li>
+        <div class="why">
+          <p><Icon name="info-circle" size={15} /><span>{t(RULE_TEXT[token.rule] ?? "اختارته قواعد السمة.")}</span></p>
+          <p class="muted"><strong>{t(ORIGIN_NAMES[token.origin])}:</strong> {t(ORIGIN_TEXT[token.origin])}</p>
+          {#if token.source && primitive(token.source)}
+            {@const p = primitive(token.source)!}
+            <p class="muted from"><span class="chip small" style:background={p.hex}></span>{t("المصدر: {0}، {1}٪ من الصورة", p.hex, shareText(p.percent))}</p>
           {/if}
-        {/each}
-      </ul>
-    </section>
-  {/each}
+        </div>
+
+        {#if pairsOf(theme, mode, role).length}
+          <div class="pairs">
+            <span class="eyebrow">{t("التباين")}</span>
+            <ul>
+              {#each pairsOf(theme, mode, role) as f (f.pair)}
+                <li>
+                  <button class="pair" class:fail={!f.passes} onclick={() => showPair(f.pair)}>
+                    <span class="sample" style:background={roles[f.background]?.hex} style:color={roles[f.foreground]?.hex} aria-hidden="true" data-specimen>Aa</span>
+                    <span class="pair-name">{pairName(f.pair)}</span>
+                    <span class="code">{ratioText(f.ratio)}</span>
+                    <Icon name={f.passes ? "check" : "alert-triangle"} size={14} />
+                    <span class="sr">{f.passes ? t("ناجح") : t("أقل من المطلوب")}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+      </div>
+
+    {/if}
+  </div>
 </div>
 
 <style>
+  .split { display: grid; grid-template-columns: minmax(300px, 38%) minmax(0,1fr); height: clamp(276px, calc(100vh - 366px), 820px); }
+  .roles, .stage { overscroll-behavior: auto; padding: 18px 20px; min-width: 0; }
+  .roles { grid-template-columns: minmax(0, 1fr); border-inline-end: 1px solid var(--line); }
+  .stage { grid-template-columns: minmax(0,1fr); display: grid; align-content: start; gap: 20px; }
+  header, .controls, .token-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  header { justify-content: space-between; }
+  header h3 { font-weight: 650; font-size: var(--text-heading); }
+  .example { order: -1; }
+  @media (max-height: 725px) {
+    .editor .example { order: 0; }
+    .stage .editor { gap: 12px; }
+  }
+  .controls { align-items: end; gap: 12px; }
+  .token-name { font-size: var(--text-label); background: var(--tint); border-radius: 8px; cursor: pointer; padding: 6px 10px; }
+  .token-name:hover { background: var(--tint-strong); }
+  @container (max-width: 870px) {
+    .split { grid-template-columns: minmax(220px, 38%) minmax(0,1fr); }
+    .roles, .stage { padding: 14px; }
+    .roles .role-row { grid-template-columns: 28px minmax(0,1fr) auto; gap: 6px; }
+    .roles .hex, .roles .chevron, .roles .marks .tag { display: none; }
+  }
+  @container (max-width: 520px) {
+    .split { height: auto; grid-template-columns: 1fr; }
+    .roles { height: 200px; border-bottom: 1px solid var(--line); }
+  }
   .roles {
     display: grid;
     gap: 16px;
   }
+  .group, .group > ul { grid-template-columns: minmax(0,1fr); }
   .group {
     display: grid;
     gap: 6px;
@@ -264,10 +326,10 @@
     box-sizing: border-box;
     width: 100%;
     display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) auto auto 16px;
+    grid-template-columns: 32px minmax(0, 1fr) auto auto 16px;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
+    min-height: 54px;
     padding: 6px 10px;
     border-radius: var(--radius-control);
     cursor: pointer;
@@ -284,12 +346,11 @@
     color: var(--muted);
     transition: transform var(--dur-menu) var(--ease-out);
   }
-  .role-row[aria-expanded="true"] .chevron {
-    transform: rotate(180deg);
-  }
+  .role-row[aria-pressed="true"] .chevron { color: var(--ink); }
+  .role-row[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
   .chip {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     border-radius: 8px;
     box-shadow: inset 0 0 0 1px var(--line);
     flex: none;
@@ -310,13 +371,12 @@
     min-width: 0;
   }
   .name {
+    overflow-wrap: anywhere;
     font-weight: 600;
   }
   .use {
     font-size: var(--text-caption);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.45;
   }
   .marks {
     display: inline-flex;
@@ -342,13 +402,16 @@
     font-size: var(--text-label);
   }
   .editor {
+    grid-template-columns: minmax(0,1fr);
     display: grid;
-    gap: 14px;
-    padding: 6px 12px 14px;
+    gap: 20px;
+    padding-block-end: 6px;
   }
   .why {
     display: grid;
     gap: 6px;
+    border-block: 1px solid var(--line);
+    padding-block: 16px;
   }
   p {
     margin: 0;
@@ -381,7 +444,7 @@
     gap: 10px;
   }
   .hex-row input {
-    max-width: 150px;
+    max-width: 128px;
   }
   .actions {
     display: flex;

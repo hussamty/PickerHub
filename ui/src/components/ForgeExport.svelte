@@ -35,10 +35,10 @@
       list = [...chosen];
     void theme.updatedAt;
     const n = ticket.next();
-    if (!list.length) {
-      text = "";
-      return;
-    }
+    // Never copy or save the previous format while Rust prepares this one.
+    text = "";
+    file = "";
+    if (!list.length) return;
     ipc
       .themeExport(id, kind, list)
       .then(([name, out]) => {
@@ -51,11 +51,12 @@
 
   async function save() {
     if (!text || saving) return;
+    const formatId = FORMATS[format].id;
     saving = true;
     try {
       const saved = await ipc.exportText(file, text);
       if (!saved) return;
-      await app.edit([{ op: "noteThemeExport", id: theme.id, format: FORMATS[format].id, file: saved }]);
+      await app.edit([{ op: "noteThemeExport", id: theme.id, format: formatId, file: saved }]);
       app.toast("حُفظ الملف");
       onclose();
     } catch (e) {
@@ -79,18 +80,24 @@
   };
 </script>
 
-<Sheet title={t("تصدير السمة")} {onclose} width={680}>
-  <Choice options={FORMATS.map((f) => f.name)} value={format} onchange={(i) => (format = i)} label="صيغة التصدير" />
+<Sheet title={t("تصدير السمة")} {onclose} width={810}>
+  <div class="formats"><Choice disabled={saving} options={FORMATS.map((f) => f.name)} value={format} onchange={(i) => (format = i)} label="صيغة التصدير" /></div>
   <p class="muted small">{t(FORMATS[format].about)}</p>
-  <div class="modes" role="group" aria-labelledby="forge-export-modes">
+  <fieldset disabled={saving} class="modes" aria-labelledby="forge-export-modes">
     <span class="eyebrow" id="forge-export-modes">{t("الأوضاع المصدّرة")}</span>
     {#each MODES as mode}
       <Toggle label={MODE_NAMES[mode]} checked={modes[mode]} onchange={(v) => (modes[mode] = v)} />
     {/each}
-  </div>
+  </fieldset>
   {#if !chosen.length}
     <p class="warn small" role="alert"><Icon name="alert-triangle" size={14} />{t("اختر وضعاً واحداً على الأقل للتصدير.")}</p>
   {:else}
+    <div class="file-head">
+      <bdi class="code">{file}</bdi>
+      <div class="preview-strip" aria-hidden="true">
+        {#each theme.primitives as p}<i style:background={p.hex}></i>{/each}
+      </div>
+    </div>
     <!-- A scrolling region is reached from the keyboard, so it can be scrolled without a pointer. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre class="output code scroll" dir="ltr" tabindex="0" role="region" aria-label={t("معاينة الملف: {0}", file)}>{text}</pre>
@@ -98,7 +105,6 @@
   <div class="row">
     <button class="pill pill-accent" disabled={!text || saving} onclick={save}><Icon name="download" size={16} />{t("حفظ الملف…")}</button>
     <button class="pill" disabled={!text} onclick={copy}><Icon name="copy" size={16} />{t("نسخ النص")}</button>
-    {#if file && text}<span class="muted small code">{file}</span>{/if}
   </div>
   {#if theme.export.file}
     <p class="muted small">{t("آخر تصدير: {0}، {1}", theme.export.file, when(theme.export.at))}</p>
@@ -118,20 +124,27 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0 28px;
+    border-block: 1px solid var(--line);
+    padding-block: 6px;
   }
   .output {
     margin: 0;
-    max-height: 320px;
+    height: clamp(170px, 36vh, 360px);
     overflow: auto;
-    padding: 12px 14px;
+    padding: 18px 20px;
     border-radius: 12px;
-    background: var(--tint);
+    background: var(--canvas);
     border: 1px solid var(--line);
-    font-size: var(--text-caption);
-    line-height: 1.55;
-    white-space: pre;
+    font-size: var(--text-label);
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     text-align: left;
   }
+  .file-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-label); gap: 12px; }
+  bdi { overflow-wrap: anywhere; }
+  .preview-strip { display: flex; width: 140px; height: 16px; border-radius: 4px; overflow: hidden; flex: none; }
+  .preview-strip i { flex: 1; }
   .row {
     display: flex;
     flex-wrap: wrap;

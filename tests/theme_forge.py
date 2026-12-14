@@ -5,8 +5,8 @@
     xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
 
 1. In English: drop an image (after a larger one, still being read, that it replaces) → keep its
-   colors → generate a theme → switch to Dark → move through the contrast matrix by keyboard,
-   which opens nothing → open a Dark cell, which shows Dark in the preview → open a failing pair's
+   colors → generate a theme → try four synchronized previews → switch to Dark → move through the contrast matrix by keyboard,
+   which opens nothing → open a Dark cell, which selects Dark in the editor → open a failing pair's
    details beneath its row, close and reopen them → repair it (focus goes back to the matrix), undo
    and redo the repair → point at roles and see the preview ring where each is used → open a role's
    pair in the matrix, its row in view → edit a role → undo the edit → lock a role in Dark and find
@@ -61,6 +61,10 @@ COMMON = r"""
   const panels = () => [...document.querySelector(".inspector [role=radiogroup]").querySelectorAll("[role=radio]")];
   const modeRadios = () => [...document.querySelector(".stage-head [role=radiogroup]").querySelectorAll("[role=radio]")];
   const figure = () => document.querySelector(".stage figure");
+  const step = () => document.querySelector(".title [aria-current=step]")?.textContent;
+  const studio = () => document.querySelector(".studio");
+  const scene = (i) => studio().querySelector("[role=radiogroup]").querySelectorAll("[role=radio]")[i].click();
+  const togglePreview = () => document.querySelector(".preview-toggle").click();
   async function generate(name) {
     h.drop(moodboard(), name);
     // Image analysis names a result after the file, without its extension.
@@ -79,7 +83,7 @@ FIRST = r"""
     await h.language("en"); await h.theme("light");
     h.page(7);
     await until(() => button("Choose image"), "the start screen");
-    check("Theme Forge opens on its one first step", document.querySelector("#forge-start-title")?.textContent.trim() === "Drop an image → Generate theme");
+    check("Theme Forge opens on its one first step", step()?.includes("Add image") && document.querySelector("#forge-start-title")?.textContent.trim() === "Drop an image here");
 
     // A large, grainy picture and then the one the designer means: only the latest is kept,
     // whichever analysis finishes first.
@@ -90,6 +94,7 @@ FIRST = r"""
     await pause(1500);
     check("Only the latest dropped image becomes the draft", forge.draft?.result.name === "sunset", forge.draft?.result.name);
 
+    check("The stepper follows the draft", step()?.includes("Choose colors"));
     const colors = forge.draft.result.colors.map((c) => c.hex);
     check("The image's palette is extracted", colors.length === 6 && ["#F3EBDD", "#2B211C", "#C8553D"].every((x) => colors.includes(x)), colors.join(" "));
     const toggles = () => [...document.querySelectorAll(".draft button.color")];
@@ -99,6 +104,11 @@ FIRST = r"""
     toggles().at(-1).click();
     await until(() => toggles().at(-1).getAttribute("aria-pressed") === "true", "the color kept again");
 
+    toggles().forEach((b) => b.click());
+    await until(() => button("Generate theme").disabled, "a draft without colors");
+    check("A draft needs at least one color", !!document.querySelector(".draft [role=alert]"));
+    button("Select all").click();
+    await until(() => !button("Generate theme").disabled, "the restored palette");
     button("Generate theme").click();
     await until(() => forge.themeId && !forge.draft && theme(), "the theme");
     const made = theme();
@@ -106,8 +116,42 @@ FIRST = r"""
     check("The image's colors are kept exactly as extracted", made.primitives.length === 6 && made.primitives.every((p) => colors.includes(p.hex)));
     check("Every role has a color in both modes", ["light", "dark"].every((m) => Object.keys(made.modes[m]).length === 13));
     check("The preview shows the light roles", figure().style.getPropertyValue("--t-background").trim() === made.modes.light.background.hex);
-    const other = document.querySelector(".stage .card.other");
-    check("The preview includes Arabic text read right to left", other?.dir === "rtl" && /[\u0600-\u06FF]/.test(other.textContent));
+    check("The editor is the last creation step", step()?.includes("Edit theme"));
+    const savedBeforePreview = JSON.stringify((await invoke("boot")).workspace.themes.find((d) => d.id === made.id));
+    check("The CSS token matches the selected role", document.querySelector(".token-name").textContent.includes("--color-primary"));
+    togglePreview();
+    await until(() => studio()?.querySelector(".bars"), "the interactive preview");
+    button("Compare", studio()).click();
+    await until(() => studio().querySelectorAll(".demo").length === 2, "both modes");
+    const demos = () => [...studio().querySelectorAll(".demo")];
+    check("Both previews use real role values", demos().every((el, i) =>
+      el.style.getPropertyValue("--t-primary").trim() === made.modes[i ? "dark" : "light"].primary.hex));
+    demos()[1].querySelector(".bars button").click();
+    await until(() => demos().every((el) => el.querySelector(".bars button").getAttribute("aria-pressed") === "true"), "shared month");
+    scene(1);
+    await until(() => studio().querySelector("form"), "the example form");
+    demos()[0].querySelector("form button").click();
+    await until(() => demos().every((el) => el.querySelector(".notice.danger")), "form errors");
+    const email = demos()[1].querySelector("input[type=email]");
+    email.value = "review@example.com";
+    email.dispatchEvent(new Event("input", { bubbles: true }));
+    await pause();
+    demos()[0].querySelector("form button").click();
+    await until(() => demos().every((el) => el.querySelector(".notice.success")), "form success");
+    check("Both forms show the same validation result", demos().every((el) => el.querySelector("form button").disabled));
+    scene(2);
+    await until(() => studio().querySelector(".quantity"), "the store");
+    demos()[0].querySelector(".quantity button:last-child").click();
+    await until(() => demos().every((el) => el.querySelector(".price").textContent.includes("48")), "updated totals");
+    scene(3);
+    await until(() => studio().querySelector("article.other"), "the reader");
+    const other = studio().querySelector("article.other");
+    check("The preview includes Arabic text read right to left", other.dir === "rtl" && other.lang === "ar" && /[\u0600-\u06FF]/.test(other.textContent));
+    demos()[1].querySelector(".reader .outline").click();
+    await until(() => demos().every((el) => el.querySelector(".reader.large")), "type size");
+    togglePreview();
+    await until(() => figure(), "editor after preview");
+    check("Samples leave the saved theme untouched", JSON.stringify((await invoke("boot")).workspace.themes.find((d) => d.id === made.id)) === savedBeforePreview);
 
     modeRadios()[1].click();
     await until(() => forge.mode === "dark" && figure().style.getPropertyValue("--t-background").trim() === made.modes.dark.background.hex, "dark mode");
@@ -146,18 +190,18 @@ FIRST = r"""
     press(document.activeElement, "Home");
     await until(() => document.activeElement?.dataset.cell === `${next}-0`, "Home in the matrix");
 
-    // Opening a cell in the Dark column shows Dark in the preview.
+    // Opening a cell in the Dark column selects Dark in the editor.
     const cellAt = (pair, col) => document.querySelector(`.matrix [data-cell="${pairs().indexOf(pair)}-${col}"]`);
     cellAt(pairs()[next], 1).click();
     await until(() => forge.mode === "dark" && cellAt(pairs()[next], 1).getAttribute("aria-expanded") === "true", "a Dark cell opened");
-    check("Opening a Dark cell shows Dark in the preview", figure().style.colorScheme === "dark" && inspected().includes("Dark"));
+    check("Opening a Dark cell selects Dark in the editor", inspected().includes("Dark") && modeRadios()[1].getAttribute("aria-checked") === "true");
 
     // Repair: the inspector says what is wrong, and Apply fixes it without touching the image's colors.
     const target = fails.find((f) => f.mode === "light" && f.suggestions.some((s) => !s.breaks.length));
     const targetCell = () => cellAt(target.pair, 0);
     targetCell().click();
     await until(() => forge.pair === target.pair && forge.mode === "light" && targetCell().getAttribute("aria-expanded") === "true" && inspected(), "the inspector");
-    check("A cell's details open right beneath its row, in its mode", targetCell().closest("tr").nextElementSibling?.contains(document.querySelector("#forge-inspect")) && figure().style.colorScheme === "light");
+    check("A cell's details open right beneath its row, in its mode", targetCell().closest("tr").nextElementSibling?.contains(document.querySelector("#forge-inspect")) && modeRadios()[0].getAttribute("aria-checked") === "true");
     check("A failing pair's best safe repair is marked as recommended", document.querySelector(".inspect .fix.best .tag")?.textContent.includes("Recommended"));
     targetCell().click();
     await until(() => !document.querySelector("#forge-inspect") && targetCell().getAttribute("aria-expanded") === "false", "the details closed");
@@ -204,7 +248,7 @@ FIRST = r"""
     await until(() => !figure().dataset.spot && !ringed().length, "the ring to go");
     // A pair in a role's editor opens in the matrix, its row and details brought into the panel's view.
     const danger = document.querySelector("[data-role=danger]");
-    if (danger.getAttribute("aria-expanded") !== "true") danger.click();
+    if (danger.getAttribute("aria-pressed") !== "true") danger.click();
     await until(() => document.querySelector("#role-danger .pairs .pair"), "the danger role's pairs");
     [...document.querySelectorAll("#role-danger .pairs .pair")].at(-1).click();
     const inView = () => {
@@ -216,7 +260,7 @@ FIRST = r"""
     panels()[0].click();
     await until(() => document.querySelector("[data-role=accent]"), "the roles again");
     const accent = document.querySelector("[data-role=accent]");
-    if (accent.getAttribute("aria-expanded") !== "true") accent.click();
+    if (accent.getAttribute("aria-pressed") !== "true") accent.click();
     await until(() => document.querySelector("#role-accent .hex-field input"), "the accent editor");
     const before = theme().modes.light.accent.hex;
     const field = document.querySelector("#role-accent .hex-field input");
@@ -305,10 +349,18 @@ SECOND = r"""
     check("Reopened, the theme that was open is shown again", forge.themeId === saved.id && document.querySelector(".theme-bar h2").textContent === "sunset");
     check("The saved theme kept its repair and its log", theme().modes.light.primary.hex === saved.primary && finding("light", saved.pair).passes && theme().changes.length === 1);
     check("The interface reads right to left", document.documentElement.dir === "rtl" && getComputedStyle(document.querySelector(".workspace")).direction === "rtl");
-    const stage = document.querySelector(".stage").getBoundingClientRect(), aside = document.querySelector(".inspector").getBoundingClientRect();
-    check("Right to left, the inspector sits left of the preview", aside.right <= stage.left + 1, `${aside.right} ${stage.left}`);
-    const other = document.querySelector(".stage .card.other");
-    check("The preview includes English text read left to right", other?.dir === "ltr" && other.textContent.includes("Project summary"));
+    panels()[0].click();
+    await until(() => figure(), "Arabic role editor");
+    const stage = document.querySelector(".stage").getBoundingClientRect(), list = document.querySelector(".roles").getBoundingClientRect();
+    check("In Arabic the role list starts on the right", list.left >= stage.right - 1);
+    togglePreview();
+    await until(() => studio(), "Arabic preview");
+    scene(3);
+    await until(() => studio().querySelector("article.other"), "the bilingual reader");
+    const other = studio().querySelector("article.other");
+    check("The preview includes English text read left to right", other.dir === "ltr" && other.textContent.includes("Project summary"));
+    togglePreview();
+    await until(() => figure(), "Arabic editor after preview");
 
     panels()[1].click();
     await until(() => document.querySelector(".matrix"), "the contrast matrix");
@@ -325,6 +377,16 @@ SECOND = r"""
     button("سمة جديدة").click();
     await until(() => document.querySelector("#forge-start-title"), "the start screen");
     check("The start screen lists the saved theme", [...document.querySelectorAll("button.theme")].some((b) => b.textContent.includes("sunset")));
+    document.querySelector(".example").click();
+    await until(() => forge.draft && !forge.busy, "the built-in print");
+    check("The example is a real image with different colors", forge.draft.result.colors.length > 3);
+    button("إلغاء", document.querySelector(".draft")).click();
+    await until(() => document.querySelector("button.theme"), "back to the library");
+    document.querySelector("button.theme").click();
+    await until(() => forge.themeId === saved.id && figure(), "reopen the saved theme");
+    check("Saved themes open on the role editor", forge.panel === 0 && forge.role === "primary");
+    button("سمة جديدة").click();
+    await until(() => document.querySelector("#forge-start-title"), "new theme");
     const second = await generate("second.png");
     const before = failing(second).length;
     check("The second theme has pairs to repair", before > 0);

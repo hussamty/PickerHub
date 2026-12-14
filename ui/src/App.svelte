@@ -3,7 +3,8 @@
   import { app } from "./lib/app.svelte";
   import { ipc } from "./lib/ipc";
   import { t } from "./lib/i18n";
-  import { TOOLS } from "./lib/tools";
+  import ForgeSteps from "./components/ForgeSteps.svelte";
+  import { FORGE_PAGE, TOOLS } from "./lib/tools";
   import { pick } from "./lib/pick";
   import { listen } from "@tauri-apps/api/event";
   import type { Snapshot } from "./lib/types";
@@ -212,7 +213,7 @@
       <div class="page">
         <header class="title">
           <h1>{t(TOOLS[app.page].title)}</h1>
-          <p class="muted">{t(TOOLS[app.page].about)}</p>
+          {#if app.page === FORGE_PAGE}<ForgeSteps />{:else}<p class="muted">{t(TOOLS[app.page].about)}</p>{/if}
         </header>
         {#key app.page}
           <div class="body page-enter"><Page /></div>

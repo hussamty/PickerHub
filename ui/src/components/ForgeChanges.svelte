@@ -93,12 +93,13 @@
     justify-items: center;
     text-align: center;
     gap: 6px;
-    padding: 24px 8px;
+    padding: 64px 24px;
     color: var(--muted);
   }
   .empty p:first-of-type {
     color: var(--ink);
-    font-weight: 500;
+    font-size: var(--text-title);
+    font-weight: 600;
   }
   p {
     margin: 0;
@@ -108,8 +109,8 @@
     line-height: 1.6;
   }
   .log {
+    margin-top: 18px;
     list-style: none;
-    margin: 0;
     padding: 0;
     display: grid;
     gap: 8px;
@@ -117,10 +118,8 @@
   .entry {
     display: grid;
     gap: 6px;
-    padding: 10px 12px;
-    border-radius: var(--radius-control);
-    border: 1px solid var(--glass-control-line);
-    background: var(--glass-control-fill);
+    padding: 18px 8px;
+    border-top: 1px solid var(--line);
   }
   /* A change taken back says so with its tag and a stroke through its values; its words keep their
      full contrast. */
@@ -141,6 +140,7 @@
     font-size: var(--text-label);
   }
   .title strong {
+    font-size: var(--text-lead);
     font-weight: 600;
   }
   .values {
@@ -151,8 +151,8 @@
     font-size: var(--text-label);
   }
   .swatch {
-    width: 18px;
-    height: 18px;
+    width: 32px;
+    height: 32px;
     border-radius: 5px;
     box-shadow: inset 0 0 0 1px var(--line);
   }
@@ -184,5 +184,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  @container (min-width: 695px) {
+    .entry { grid-template-columns: 1fr auto; gap: 12px; }
+    .entry p, .entry .values { grid-column: 1; }
+    .foot { grid-column: 2; grid-row: 1 / 3; flex-direction: column; align-items: end; }
   }
 </style>

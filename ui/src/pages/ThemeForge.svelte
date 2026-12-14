@@ -2,6 +2,7 @@
   // Theme Forge: an image in, a color system out. The page reads an image with the same extraction
   // as Image analysis, shows its colors to keep or leave out, and asks Rust to make the theme;
   // after that it shows the theme, which Rust alone changes (src/forge).
+  import coast from "../assets/forge-coast.svg";
   import { untrack } from "svelte";
   import { app } from "../lib/app.svelte";
   import { ipc, superseded } from "../lib/ipc";
@@ -85,26 +86,20 @@
     const r = images.result;
     if (r) read(async () => ({ ...r, preview: await ownPreview(r.preview) }));
   }
-  /** A small moodboard drawn here: a warm page, dark ink and four brand colors. */
+  // Use the same print shown on the drop surface and the normal local extraction path.
   function example() {
-    const image = document.createElement("canvas");
-    image.width = 480;
-    image.height = 320;
-    const ctx = image.getContext("2d")!;
-    const blocks: [string, number, number, number, number][] = [
-      ["#F3EBDD", 0, 0, 480, 320],
-      ["#2B211C", 0, 0, 480, 60],
-      ["#C8553D", 24, 84, 200, 120],
-      ["#E8B04B", 240, 84, 100, 120],
-      ["#7A9E7E", 356, 84, 100, 120],
-      ["#4F6D9A", 24, 228, 140, 68],
-    ];
-    for (const [color, x, y, w, h] of blocks) {
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, w, h);
-    }
-    image.toBlob((blob) => {
-      if (blob) fromFile(new File([blob], t("لوحة إلهام") + ".png", { type: "image/png" }));
+    read(async (ticket) => {
+      const picture = new Image();
+      picture.src = coast;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = picture.naturalWidth;
+      canvas.height = picture.naturalHeight;
+      canvas.getContext("2d")!.drawImage(picture, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+      if (!blob) throw { code: "image_unreadable", message: "تعذّر قراءة الصورة." };
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      return forge.extraction.current(ticket) ? ipc.analyzeImage(bytes, t("خليج الغروب") + ".png", COUNT) : null;
     });
   }
   /** Text the engine reads as a picture's location: a file URI or an absolute path. */
@@ -136,25 +131,38 @@
     untrack(() => fromFile(file));
   });
 
+  function openTheme(id: string) {
+    forge.themeId = id;
+    forge.panel = 0;
+    forge.role = "primary";
+    forge.pair = "";
+    forge.failingOnly = false;
+    forge.details = true;
+    forge.mode = themes.find((d) => d.id === id)?.source.natural === "dark" ? "dark" : "light";
+    refocus("#forge-theme-title");
+  }
+
+  // A saved theme may have been opened from several screens down the library.
+  const screen = $derived(forge.draft ? "draft" : theme?.id ?? "start");
+  $effect(() => {
+    const view = screen;
+    document.querySelector("main")?.scrollTo(0, 0);
+    if (view === "draft") refocus("#forge-draft-title");
+  });
+
   async function generate() {
     const draft = forge.draft;
-    if (!draft) return;
+    if (!draft || forge.busy) return;
     const { source, colors } = themeInput(draft.result, draft.kept);
     if (!colors.length) return app.fail("اختر لوناً واحداً على الأقل لتوليد السمة.");
     const id = newThemeId();
     const name = draft.name.trim() || t("سمة جديدة");
     if (!(await app.edit([{ op: "createTheme", id, name, source, colors }]))) return;
     const made = app.ws?.themes?.find((d) => d.id === id);
+    if (forge.draft !== draft || forge.busy) return;
     forge.discard();
-    forge.themeId = id;
+    openTheme(id);
     if (!made) return;
-    // The theme replaces the draft: focus goes to its name, not back to the top of the window.
-    refocus("#forge-theme-title");
-    // A dark picture opens in its dark mode: the designer sees the mode their image is in first.
-    forge.mode = made.source.natural === "dark" ? "dark" : "light";
-    forge.pair = "";
-    // The first pair below target, if any, opens in the matrix with its repairs.
-    forge.details = true;
     const failing = health(made).failing;
     if (failing) app.toast("وُلّدت السمة. {0} من الأزواج أقل من التباين المطلوب، وإصلاحها في «التباين».", undefined, [failing]);
     else app.toast("وُلّدت السمة، وكل الأزواج تحقق التباين المطلوب.");
@@ -164,9 +172,9 @@
 <svelte:window onpaste={paste} />
 
 {#if forge.draft}
-  <ForgeDraft draft={forge.draft} busy={forge.busy} ongenerate={generate} onchoose={choose} oncancel={cancel} ondiscard={() => forge.discard()} />
+  <ForgeDraft draft={forge.draft} busy={forge.busy} ongenerate={generate} onchoose={choose} oncancel={cancel} ondiscard={() => { cancel(); forge.discard(); refocus(theme ? "#forge-theme-title" : "#forge-start-title"); }} />
 {:else if theme && !forge.busy}
-  <ForgeTheme {theme} />
+  {#key theme.id}<ForgeTheme {theme} onopen={openTheme} />{/key}
 {:else}
   <ForgeStart
     {themes}
@@ -177,6 +185,6 @@
     onexample={example}
     onanalysis={fromAnalysis}
     oncancel={cancel}
-    onopen={(id) => (forge.themeId = id)}
+    onopen={openTheme}
   />
 {/if}

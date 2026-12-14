@@ -40,6 +40,7 @@ import {
   ratioText,
   revertible,
   safeRepairs,
+  shareText,
   themeInput,
   themeName,
   themeVars,
@@ -58,6 +59,12 @@ function rustList(source: string, name: string): string[] {
 }
 const sorted = (list: Iterable<string>) => [...list].sort();
 const arabic = /[\u0600-\u06FF]/;
+
+describe("image area labels", () => {
+  it("keeps small accents visible without overstating their size", () => {
+    expect([0, 0.01, 0.3, 3.42, 21.8].map(shareText)).toEqual(["0", "<0.1", "0.3", "3.4", "22"]);
+  });
+});
 
 describe("names for what Rust decides", () => {
   it("cover exactly Rust's roles, rules, origins and change kinds", () => {

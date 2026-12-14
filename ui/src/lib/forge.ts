@@ -120,6 +120,12 @@ export function themeVars(roles: Record<string, ThemeToken> | undefined): string
   return ROLES.filter((r) => roles[r]).map((r) => `--t-${kebab(r)}: ${roles[r].hex}`).join("; ");
 }
 
+/** Label extracted areas consistently, even when a tiny accent occupies less than 1%. */
+export function shareText(percent: number): string {
+  if (percent > 0 && percent < 0.1) return "<0.1";
+  return String(percent >= 10 ? Math.round(percent) : Math.round(percent * 10) / 10);
+}
+
 /** A ratio as WCAG reads it: cut, never rounded up, so 4.496 shows as 4.49 and not as a pass. */
 export function ratioText(ratio: number): string {
   return (Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2) + ":1";

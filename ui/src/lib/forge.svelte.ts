@@ -5,7 +5,7 @@ import type { ImageResult } from "./types";
 import { MODES, Ticket, type Mode } from "./forge";
 import { usingKeyboard } from "./modality";
 
-/** The inspector beside the preview: roles, contrast, changes. */
+/** The editor panels: roles, contrast, changes. */
 export const PANELS = ["الأدوار", "التباين", "التغييرات"] as const;
 
 export interface Draft {
@@ -40,7 +40,7 @@ class Forge {
   /** An image dropped anywhere in the window while Theme Forge is open (components/DropImage). */
   pending = $state<File | null>(null);
 
-  /** Opens a pair's details in the matrix, in one mode: the preview follows that mode. */
+  /** Opens a pair's details in the matrix, in one mode: the editor follows that mode. */
   inspect(pair: string, mode: string) {
     this.pair = pair;
     this.mode = mode === "dark" ? "dark" : "light";

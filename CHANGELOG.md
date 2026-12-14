@@ -1,3 +1,11 @@
+# 2.0.0-beta.18 — Theme Forge workspace
+
+- Follow three steps from image to theme. Drop a picture, paste one or try the built-in Sunset Bay print. Select colors beside the original image and see the palette strip change with the selection.
+- Recognize saved themes by their light and dark covers, original colors and contrast status. Search libraries of four or more themes by name, source or HEX.
+- Edit roles beside a live sample. Copy a role’s HEX value or CSS variable name, inspect contrast in a wider matrix and review individual edits in the change log.
+- Open Interactive preview to explore monthly reports, validate a form, change the quantity in a sample shop or read in Arabic and English. Compare Light and Dark with synchronized controls. Sample interactions stay in memory and never edit the theme.
+- Review the output filename and the exact CSS, Design Tokens or Tailwind v4 text before saving. Copy and Save wait for the current format and mode selection to finish loading.
+
 # 2.0.0-beta.17 — a clearer Theme Forge
 
 2.0.0-beta.16 was built but not published: its supply-chain check found new security advisories against serde_json, the library PickerHub reads JSON with. Its changes ship here, with serde_json updated.

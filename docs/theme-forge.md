@@ -8,30 +8,32 @@ no model. The image itself is never stored, only its name, size and a fingerprin
 
 ## The flow
 
-1. **Drop an image → Generate theme.** The start screen takes a dropped file (anywhere in the
-   window while Theme Forge is open), a pasted image (Ctrl+V), a chosen file, the image already open
-   in Image analysis, or a built-in example. A paste of copied text that names no file, a color code
-   say, is left alone, and so is a paste into a field or a dialog. Extraction is Image analysis's own
-   (`src-tauri/src/images.rs`): it can be stopped, and a newer image replaces an older one still
-   being read (a generation ticket in Rust, a `Ticket` in the interface). There is one reader for both
-   pages, so a newer image in either replaces a read still running in the other, which drops it
-   without an error; Stop only stops the page's own read. Colors taken from Image analysis get their
-   own copy of its preview, so neither page can free the other's picture.
-2. **The draft** lists the extracted colors, largest share first. Each can be left out, and the theme
-   is named after the file.
-3. **Generate** sends one operation, `createTheme`, with the kept colors. Rust builds the theme,
-   saves it with the library, and the page opens it in the mode the image itself looks like.
-4. **The theme** opens under one header: its name and source, how many pairs pass in each mode (each
-   count opens the matrix), its actions, and the image's colors, each one copyable. Below it are a
-   live preview in Light or Dark, whose mode switch floats above it while it scrolls, and beside it
-   an inspector that stays in view with three panels. **Roles**: each role's rule in words, its
-   source, a hex field, the image's colors to point it at, a lock and its contrast pairs; a source
-   color covers both modes, so a lock in either one holds it, and the panel says which. The role
-   under the pointer or the keyboard is ringed wherever the preview uses it. **Contrast**: the
-   matrix, which can be narrowed to the pairs below target, with a cell's details and repairs opened
-   right beneath its row. **Changes**: every repair, edit, reassignment and reset, each with Revert.
-5. **Export** previews the exact file Rust writes, in the format and modes chosen, and saves or copies
-   it.
+A three-step indicator follows the current screen.
+
+1. **Add image.** Drop a file anywhere in the window, paste it, choose it, use an existing Image
+   analysis result or try Sunset Bay. The example is an original SVG print rendered to PNG on
+   the device and sent through the same image reader. The most recent read wins, and each page
+   owns its own preview URL. Pasting text into an input keeps ordinary editing behavior.
+   Saved themes show covers drawn with both modes and a strip of the original colors. At four
+   themes, the library adds search by name, source label or HEX.
+2. **Choose colors.** The draft shows the picture beside the extracted colors, largest share
+   first. Turning colors off changes the strip beneath the picture. Select all restores them.
+   The file name supplies the initial theme name. Generate sends one `createTheme` operation
+   with the kept colors and opens the result in the image’s natural mode.
+3. **Edit theme.** Pick a role to see its rule, source, lock, HEX and contrast pairs. Copy
+   the value or the CSS variable name. Pointing at a role or moving to it with the keyboard
+   highlights its uses in the live sample. The source picker affects both modes, so a lock
+   in either mode holds the source. The Contrast and Changes panels use the full editor width.
+   A role’s pair opens directly in the contrast matrix, including after a previous filter.
+
+**Interactive preview** opens a separate view. Change the month or prior-year series on the
+dashboard, test error and success states in a form, change an order quantity or read the same
+project summary in Arabic and English. Compare displays the same interaction in Light and Dark
+at once. Both panes share transient component state. Closing the preview discards the sample
+state. No form submission, purchase, account or network connection is involved.
+
+**Export** displays the exact file Rust writes. A new request clears the previous result, so
+copy and save are only available for the selected format and modes.
 
 ## Where it lives
 
@@ -113,8 +115,7 @@ follow, and which passing pairs it would break. The first that breaks nothing is
 colors are never moved.
 
 A cell's details open right beneath its row, so the pair, its two measures and its repairs sit where
-the eye already is; when they do not fit, the inspector scrolls until the row is at its top (the page
-itself never moves). Opening a cell also shows its mode in the preview. The page opens on the first
+the eye already is; when they do not fit, the panel scrolls until the row is at its top. Opening a cell selects its mode in the editor. The page opens on the first
 pair below target. Narrowed to the pairs below target, the matrix loses a pair as soon as it is
 repaired and opens the next one, so a designer can work down the list; once nothing is below
 target, the filter goes and every pair shows again.
@@ -159,12 +160,10 @@ the keyboard's focus ring. No text is faded to show a state, and the accessibili
 text of every panel to WCAG AA. The matrix is a grid: the arrow keys, Home and End move between cells
 and open nothing, and Enter, Space or a click opens a cell's details beneath its row (each cell says
 whether its details are open), and again closes them. The roles list moves with Up, Down, Home and
-End; the source picker is a toolbar with one tab stop. The inspector fits the window and its panel
-scrolls on its own, so its tabs stay in reach, and it starts at the top of each panel. Left and right follow the reading direction, and spacing uses logical sides, so the layout
-mirrors in Arabic. The preview is marked as an illustration for screen readers and described in one
-sentence; it includes a card in the other reading direction (Arabic in an English interface, English
-in an Arabic one). It is marked `data-specimen`, so the app's accessibility audit leaves it out: it
-shows the theme's own colors, failing pairs included. Every string is Arabic source text with an
+End; the source picker is a toolbar with one tab stop. The role list and editor scroll independently. The matrix and change log each have a scrollable panel. Left and right follow the reading direction, and spacing uses logical sides, so the layout
+mirrors in Arabic. The inline specimen is described as an illustration. Interactive preview controls have accessible names.
+The audit skips theme colors that deliberately reproduce contrast issues, but checks the interactive
+samples separately with all other axe rules enabled. Every string is Arabic source text with an
 English translation, checked by a test. Reduced motion is respected; nothing animates for
 decoration.
 
@@ -184,8 +183,7 @@ decoration.
 - **A sample interface, not PickerHub's own controls.** The preview reuses the app's icons, but its
   buttons, fields and cards are drawn for it. PickerHub's controls take their colors from the app's
   own theme and glass material; dressing them in a theme would mean overriding every variable they
-  read, and a missed one would show the app's color as if it were the theme's. The sample reads
-  nothing but the theme's roles, so what it shows is what the files give.
+  read, and a missed one would show the app's color as if it were the theme's. The samples draw their colors from the exported roles. Hover states mix those same roles.
 - **A focused matrix.** Fourteen pairs that occur in an interface, rather than every color against
   every other, which would bury the few failures that matter.
 - **Moving is not opening.** The matrix's keys move freely and Enter opens. Opening each cell as the
@@ -239,8 +237,8 @@ xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
   in Rust's order, and which cell's details open; only the latest of overlapping requests shown; new
   theme ids, names and input.
 - `tests/theme_forge.py`, in the real app: drop an image (replacing one still being read), keep its
-  colors, generate, switch to Dark, move through the matrix by keyboard without opening anything,
-  open a Dark cell and see Dark in the preview, open a failing pair's details beneath its row, close
+  colors, generate, exercise all four interactive previews in comparison mode, check the saved document, switch to Dark, move through the matrix by keyboard without opening anything,
+  open a Dark cell and see Dark selected, open a failing pair's details beneath its row, close
   and reopen them, repair it (focus goes back to the matrix), undo and redo it, ring a role in the
   preview, edit a role, undo the edit, lock a role in Dark and find its source color held in Light,
   paste text and keep the theme open, export CSS, Design Tokens and Tailwind, revert from the log;

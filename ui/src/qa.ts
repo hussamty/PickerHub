@@ -12,12 +12,17 @@ export function install(violations: string[]) {
   (window as unknown as { __pickerhub: unknown }).__pickerhub = {
     violations: () => [...violations],
     /** An accessibility audit of what is on screen (axe-core). Only QA builds (VITE_QA=1) carry it.
-     *  Specimens are left out: they show the user's own colors as they are, failing pairs included
-     *  (Theme Forge's preview), and are hidden from assistive technology. */
+     *  Specimens show real theme colors, including failing pairs. Run every other rule separately
+     *  on the interactive samples so their controls and labels are covered too. */
     axe: async () => {
       if (import.meta.env.VITE_QA !== "1") return null;
       const axe = (await import("axe-core")).default;
       const r = await axe.run({ include: document, exclude: "[data-specimen]" }, { resultTypes: ["violations"] });
+      const views = document.querySelector<HTMLElement>(".studio .views");
+      if (views) {
+        const samples = await axe.run(views, { rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] });
+        r.violations.push(...samples.violations);
+      }
       return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 4).map((n) => n.target.join(" ")), count: v.nodes.length }));
     },
     page: (i: number) => (app.page = i),
