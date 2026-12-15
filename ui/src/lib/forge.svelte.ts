@@ -39,6 +39,10 @@ class Forge {
   readonly extraction = new Ticket();
   /** An image dropped anywhere in the window while Theme Forge is open (components/DropImage). */
   pending = $state<File | null>(null);
+  /** How the interactive preview is shown: its screen, one mode or both, its width, a color-vision
+   *  simulation (an index into VISIONS) and the samples' language (empty: the interface's). Kept
+   *  while the app runs, so the preview comes back as it was left. */
+  view = $state({ scene: 0, compare: false, width: 0, vision: 0, language: "" });
 
   /** Opens a pair's details in the matrix, in one mode: the editor follows that mode. */
   inspect(pair: string, mode: string) {

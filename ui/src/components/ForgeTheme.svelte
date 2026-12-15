@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  let loading: Promise<typeof import("./ForgeStudio.svelte")> | undefined;
+  /** One load for the whole session, however often the preview opens. */
+  const loadStudio = () => (loading ??= import("./ForgeStudio.svelte"));
+</script>
+
 <script lang="ts">
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
@@ -7,13 +13,16 @@
   import Icon from "./Icon.svelte";
   import Choice from "./Choice.svelte";
   import Select from "./Select.svelte";
-  import ForgeStudio from "./ForgeStudio.svelte";
   import ForgeRoles from "./ForgeRoles.svelte";
   import ForgeContrast from "./ForgeContrast.svelte";
   import ForgeChanges from "./ForgeChanges.svelte";
   import ForgeExport from "./ForgeExport.svelte";
 
   let { theme, onopen }: { theme: ThemeDocument; onopen: (id: string) => void } = $props();
+  /** The interactive preview is the largest part of Theme Forge and nothing else needs it, so its
+   *  code stays out of the app's start and loads once: fetched while the editor is open, ready by the
+   *  time the preview is. */
+  const studio = loadStudio();
   let exporting = $state(false);
   let body = $state<HTMLElement>();
   const themes = $derived(app.ws?.themes ?? []);
@@ -61,6 +70,14 @@
     if (i === 2) rename();
     if (i === 3) remove();
   }
+  /** A role picked in the preview opens in the editor, in the mode it was seen in. */
+  function editRole(role: string, mode: string) {
+    preview = false;
+    forge.panel = 0;
+    forge.mode = mode === "dark" ? "dark" : "light";
+    forge.role = role;
+    refocus(`.roles [data-role="${role}"]`);
+  }
   /** Open the contrast matrix at the first issue for this mode. */
   function showMode(mode: string) {
     forge.mode = mode === "dark" ? "dark" : "light";
@@ -87,9 +104,9 @@
       </div>
     {/if}
     <button class="pill" onclick={toStart}><Icon name="plus" size={16} />{t("سمة جديدة")}</button>
-    <button class="pill preview-toggle" aria-pressed={preview} onclick={() => (preview = !preview)}>
-      <Icon name={preview ? "pencil" : "photo"} size={16} />{preview ? t("العودة للتحرير") : t("معاينة تفاعلية")}
-    </button>
+    <div class="view-switch">
+      <Choice options={["تحرير", "معاينة تفاعلية"]} value={preview ? 1 : 0} onchange={(i) => (preview = i === 1)} label="طريقة العرض" />
+    </div>
     <button class="pill pill-accent" onclick={() => (exporting = true)}><Icon name="download" size={16} />{t("تصدير")}</button>
     <button class="round" onclick={more} title={t("خيارات السمة")} aria-label={t("خيارات السمة")}><Icon name="dots" size={17} /></button>
   </div>
@@ -113,7 +130,9 @@
 
 <div class="workspace">
   {#if preview}
-    <ForgeStudio {theme} />
+    {#await studio then { default: ForgeStudio }}
+      <ForgeStudio {theme} onrole={editRole} oncontrast={showMode} />
+    {/await}
   {:else}
     <section class="glass inspector" aria-label={t("فاحص السمة")}>
       <div class="inspector-head">

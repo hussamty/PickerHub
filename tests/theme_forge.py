@@ -5,7 +5,9 @@
     xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
 
 1. In English: drop an image (after a larger one, still being read, that it replaces) → keep its
-   colors → generate a theme → try four synchronized previews → switch to Dark → move through the contrast matrix by keyboard,
+   colors → generate a theme → try the synchronized previews (search, inspect, the key of roles, a
+   color-vision simulation from Rust, phone width, the samples in Arabic, a dialog, the sheet of
+   states) → switch to Dark → move through the contrast matrix by keyboard,
    which opens nothing → open a Dark cell, which selects Dark in the editor → open a failing pair's
    details beneath its row, close and reopen them → repair it (focus goes back to the matrix), undo
    and redo the repair → point at roles and see the preview ring where each is used → open a role's
@@ -64,7 +66,8 @@ COMMON = r"""
   const step = () => document.querySelector(".title [aria-current=step]")?.textContent;
   const studio = () => document.querySelector(".studio");
   const scene = (i) => studio().querySelector("[role=radiogroup]").querySelectorAll("[role=radio]")[i].click();
-  const togglePreview = () => document.querySelector(".preview-toggle").click();
+  const togglePreview = () => document.querySelector(".view-switch [role=radio]:not([aria-checked=true])").click();
+  const tool = (name) => document.querySelector(".studio .tools " + name);
   async function generate(name) {
     h.drop(moodboard(), name);
     // Image analysis names a result after the file, without its extension.
@@ -128,27 +131,99 @@ FIRST = r"""
       el.style.getPropertyValue("--t-primary").trim() === made.modes[i ? "dark" : "light"].primary.hex));
     demos()[1].querySelector(".bars button").click();
     await until(() => demos().every((el) => el.querySelector(".bars button").getAttribute("aria-pressed") === "true"), "shared month");
+    // The search filters the projects in both panes, down to an empty result that offers a way back.
+    const search = demos()[0].querySelector(".search input");
+    search.value = "zzz";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(() => demos().every((el) => el.querySelector(".empty") && !el.querySelector(".list")), "no projects found");
+    button("Clear search", demos()[1]).click();
+    await until(() => demos().every((el) => el.querySelectorAll(".list tbody tr").length === 4), "every project again");
+    check("Searching filters the projects, and an empty result clears in one step", true);
+
+    // Inspect: a click pins the part instead of using it, and its card names the roles and the pair.
+    tool(".inspect").click();
+    await until(() => tool(".inspect").getAttribute("aria-pressed") === "true", "inspect on");
+    const bar = demos()[0].querySelector(".bars button:last-child");
+    bar.click();
+    await pause(80);
+    check("While inspecting, a click does not use the sample", bar.getAttribute("aria-pressed") === "false");
+    // The conversion rate's badge: a status, read on its card.
+    const badge = demos()[0].querySelectorAll(".kpi .badge")[2];
+    badge.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    badge.click();
+    const card = () => demos()[0].querySelector(".inspector.pinned");
+    await until(() => card(), "a pinned inspector card");
+    const role = badge.dataset.uses.split(" ")[0];
+    const pair = made.findings.find((f) => f.mode === "light" && f.pair === role + "/surface");
+    const ratio = (Math.floor(pair.ratio * 100 + 1e-9) / 100).toFixed(2) + ":1";
+    check("The card names the part's role, its HEX and the pair Rust measured",
+      card().textContent.includes(made.modes.light[role].hex) && card().textContent.includes(ratio), card().textContent);
+    check("A pinned card can be used, an unpinned one cannot", !card().hasAttribute("inert"));
+    press(card().querySelector("button"), "Escape");
+    await until(() => !card(), "the card let go");
+    tool(".inspect").click();
+    await until(() => !studio().querySelector(".inspector"), "inspect off");
+
+    // The key of roles: pointing rings a role where it is used; choosing it opens it in the editor later.
+    const chip = [...studio().querySelectorAll(".legend .role")].find((b) => b.textContent.includes("Accent"));
+    chip.dispatchEvent(new PointerEvent("pointerenter"));
+    await until(() => demos().every((el) => el.dataset.spot === "accent"), "the accent ringed");
+    check("The key lists only roles on screen, in Rust's order", [...studio().querySelectorAll(".legend .role")].length >= 10);
+    chip.dispatchEvent(new PointerEvent("pointerleave"));
+
+    // A color-vision simulation, worked out by Rust, repaints the samples and leaves the theme alone.
+    h.forge.view.vision = 2;
+    const [simulated] = await invoke("visions", { hexes: [made.modes.light.primary.hex] });
+    await until(() => demos()[0].style.getPropertyValue("--t-primary").trim() === simulated[1], "deuteranopia");
+    check("Rust's simulation paints the preview, and the theme keeps its colors", theme().modes.light.primary.hex === made.modes.light.primary.hex && simulated.length === 4);
+    h.forge.view.vision = 0;
+    await until(() => demos()[0].style.getPropertyValue("--t-primary").trim() === made.modes.light.primary.hex, "typical vision");
+
+    // A phone's width, and the samples in Arabic in an English interface.
+    [...tool("[role=radiogroup]").querySelectorAll("[role=radio]")][2].click();
+    await until(() => demos().every((el) => Math.round(el.getBoundingClientRect().width) <= 390), "phone width");
+    button("العربية", studio()).click();
+    await until(() => demos().every((el) => el.lang === "ar" && el.dir === "rtl" && el.textContent.includes("نظرة عامة")), "Arabic samples");
+    check("The samples can be read in the other language and at a phone's width", document.documentElement.lang !== "ar");
+    button("English", studio()).click();
+    [...tool("[role=radiogroup]").querySelectorAll("[role=radio]")][0].click();
+    await until(() => demos().every((el) => el.lang === "en"), "English samples");
+
     scene(1);
     await until(() => studio().querySelector("form"), "the example form");
-    demos()[0].querySelector("form button").click();
+    demos()[0].querySelector("form button[type=submit]").click();
     await until(() => demos().every((el) => el.querySelector(".notice.danger")), "form errors");
     const email = demos()[1].querySelector("input[type=email]");
     email.value = "review@example.com";
     email.dispatchEvent(new Event("input", { bubbles: true }));
     await pause();
-    demos()[0].querySelector("form button").click();
+    demos()[0].querySelector("form button[type=submit]").click();
     await until(() => demos().every((el) => el.querySelector(".notice.success")), "form success");
-    check("Both forms show the same validation result", demos().every((el) => el.querySelector("form button").disabled));
+    check("Both forms show the same validation result", demos().every((el) => el.querySelector("form button[type=submit]").disabled));
+    // A confirmation opens inside each frame, takes focus where it was asked for, and gives it back.
+    const remove = demos()[1].querySelector(".zone .btn");
+    remove.click();
+    await until(() => demos().every((el) => el.querySelector("[role=alertdialog]")), "the confirmation");
+    const dialog = demos()[1].querySelector("[role=alertdialog]");
+    const frame = demos()[1].getBoundingClientRect(), box = dialog.getBoundingClientRect();
+    check("The confirmation stays inside its frame and takes focus", dialog.contains(document.activeElement) && box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom);
+    press(dialog, "Escape");
+    await until(() => !studio().querySelector("[role=alertdialog]") && document.activeElement === remove, "focus back on the button");
     scene(2);
     await until(() => studio().querySelector(".quantity"), "the store");
     demos()[0].querySelector(".quantity button:last-child").click();
     await until(() => demos().every((el) => el.querySelector(".price").textContent.includes("48")), "updated totals");
+    check("The cover comes in the picture's own colors", [...demos()[0].querySelectorAll(".swatch input")].length === Math.min(6, made.primitives.length));
     scene(3);
     await until(() => studio().querySelector("article.other"), "the reader");
     const other = studio().querySelector("article.other");
     check("The preview includes Arabic text read right to left", other.dir === "rtl" && other.lang === "ar" && /[\u0600-\u06FF]/.test(other.textContent));
-    demos()[1].querySelector(".reader .outline").click();
+    demos()[1].querySelector(".reader .size").click();
     await until(() => demos().every((el) => el.querySelector(".reader.large")), "type size");
+    scene(4);
+    await until(() => studio().querySelector(".states"), "the sheet of states");
+    check("The sheet shows every button in five states, and nothing on it is a control",
+      demos().every((el) => el.querySelectorAll(".states .grid-table .btn").length === 20 && !el.querySelector(".states button, .states input")));
     togglePreview();
     await until(() => figure(), "editor after preview");
     check("Samples leave the saved theme untouched", JSON.stringify((await invoke("boot")).workspace.themes.find((d) => d.id === made.id)) === savedBeforePreview);
@@ -355,6 +430,12 @@ SECOND = r"""
     check("In Arabic the role list starts on the right", list.left >= stage.right - 1);
     togglePreview();
     await until(() => studio(), "Arabic preview");
+    // A role chosen in the key opens in the editor, in the mode it was seen in.
+    [...studio().querySelectorAll(".legend .role")].find((b) => b.textContent.includes("النص الثانوي")).click();
+    await until(() => !studio() && forge.panel === 0 && forge.role === "muted" && document.querySelector(".roles [data-role=muted][aria-pressed=true]"), "the role in the editor");
+    check("A role chosen in the preview's key opens in the editor", true);
+    togglePreview();
+    await until(() => studio(), "Arabic preview again");
     scene(3);
     await until(() => studio().querySelector("article.other"), "the bilingual reader");
     const other = studio().querySelector("article.other");

@@ -146,12 +146,21 @@ A11Y_SWEEP = """
   h.drop(c.toDataURL("image/png"), "audit.png"); for (let i = 0; i < 100 && !h.forge.draft; i++) await wait(50); await wait(400); add("forge-draft", await h.axe());
   document.querySelector(".draft .pill-accent")?.click(); for (let i = 0; i < 100 && !h.forge.themeId; i++) await wait(50); await wait(600);
   for (const panel of [0, 1, 2]) { h.forge.panel = panel; await wait(500); add(`forge-panel-${panel}`, await h.axe()); }
-  document.querySelector(".preview-toggle").click(); await wait(250);
-  document.querySelector(".studio [role=radiogroup]:last-child [role=radio]:last-child").click();
+  document.querySelector(".view-switch [role=radio]:last-child").click(); await wait(250);
+  document.querySelector(".studio .modes [role=radio]:last-child").click();
   for (const [i, tab] of [...document.querySelector(".studio [role=radiogroup]").querySelectorAll("[role=radio]")].entries()) {
     tab.click(); await wait(300); add(`forge-preview-${i}`, await h.axe());
   }
-  document.querySelector(".preview-toggle").click(); await wait(250);
+  // The inspector's card pinned on a part, a color-vision simulation and a sample's dialog.
+  document.querySelector(".studio .tools .inspect").click(); await wait(150);
+  const part = document.querySelector(".studio .demo [data-uses~=success]");
+  part?.dispatchEvent(new PointerEvent("pointermove", { bubbles: true })); part?.click(); await wait(300);
+  add("forge-preview-inspect", await h.axe());
+  document.querySelector(".studio .tools .inspect").click(); h.forge.view.vision = 4; await wait(500);
+  add("forge-preview-vision", await h.axe()); h.forge.view.vision = 0;
+  document.querySelector(".studio [role=radiogroup] [role=radio]:nth-child(2)").click(); await wait(300);
+  document.querySelector(".studio .zone .btn")?.click(); await wait(300); add("forge-preview-dialog", await h.axe());
+  document.querySelector(".view-switch [role=radio]:first-child").click(); await wait(250);
   document.querySelector(".theme-bar .pill-accent")?.click(); await wait(900); add("forge-export", await h.axe());
   document.querySelector(".sheet")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
   h.page(6); await wait(300); [...document.querySelectorAll("button.open")][0]?.click(); await wait(4000); add("daily-open", await h.axe());

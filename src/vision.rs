@@ -1,9 +1,11 @@
-//! Color vision deficiency previews: Machado et al. (2009), severity 1.0, applied in linear sRGB.
+//! Color vision deficiency previews: Machado et al. (2009), severity 1.0, applied in linear sRGB,
+//! and achromatopsia as relative luminance alone (the sRGB/Rec. 709 weights), so a color keeps the
+//! lightness that WCAG measures and loses its hue.
 //! Reference: https://www.inf.ufrgs.br/~oliveira/pubs_files/CVD_Simulation/CVD_Simulation.html
 use crate::color::Color;
 
-/// Protanopia, deuteranopia, tritanopia.
-const MATRICES: [[f64; 9]; 3] = [
+/// Protanopia, deuteranopia, tritanopia, achromatopsia.
+const MATRICES: [[f64; 9]; 4] = [
     [
         0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998,
     ],
@@ -13,10 +15,14 @@ const MATRICES: [[f64; 9]; 3] = [
     [
         1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900,
     ],
+    [
+        0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722, 0.2126, 0.7152, 0.0722,
+    ],
 ];
 
-/// How the color looks with each of the three dichromacies, in the order above.
-pub fn simulate(c: Color) -> [Color; 3] {
+/// How the color looks with each of the three dichromacies and with no color vision at all, in the
+/// order above.
+pub fn simulate(c: Color) -> [Color; 4] {
     let lin = [c.0, c.1, c.2].map(|v| {
         let v = v as f64 / 255.0;
         if v <= 0.04045 {
@@ -50,7 +56,25 @@ mod tests {
                 assert!((s.0 as i32 - g as i32).abs() <= 1 && (s.2 as i32 - g as i32).abs() <= 1);
             }
         }
-        let [p, d, _] = simulate(Color(255, 0, 0));
+        let [p, d, _, _] = simulate(Color(255, 0, 0));
         assert!(p.0 < 200 && d.0 < 255);
+    }
+    #[test]
+    fn achromatopsia_keeps_the_luminance_wcag_measures() {
+        for c in [
+            Color(183, 70, 47),
+            Color(232, 176, 75),
+            Color(79, 109, 154),
+            Color(17, 17, 17),
+        ] {
+            let [.., gray] = simulate(c);
+            assert!(gray.0 == gray.1 && gray.1 == gray.2, "{gray:?} is not gray");
+            // Same luminance, so the same contrast against white, to rounding.
+            let white = Color(255, 255, 255);
+            assert!(
+                (c.ratio(white) - gray.ratio(white)).abs() < 0.05,
+                "{c:?} {gray:?}"
+            );
+        }
     }
 }

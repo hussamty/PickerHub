@@ -120,6 +120,86 @@ export function themeVars(roles: Record<string, ThemeToken> | undefined): string
   return ROLES.filter((r) => roles[r]).map((r) => `--t-${kebab(r)}: ${roles[r].hex}`).join("; ");
 }
 
+/** A mode's roles with every color as `see` shows it: the interactive preview's color-vision
+ *  simulation, worked out by Rust (src/vision.rs). For display only; the theme keeps its colors. */
+export function seenAs(roles: Record<string, ThemeToken>, see: (hex: string) => string): Record<string, ThemeToken> {
+  return Object.fromEntries(Object.entries(roles).map(([role, token]) => [role, { ...token, hex: see(token.hex) }]));
+}
+
+/** What the samples remember while the preview is open: one state for every pane, so both modes
+ *  answer the same interaction. Never saved; closing the preview lets it go. */
+export interface SampleState {
+  month: number;
+  lastYear: boolean;
+  section: number;
+  query: string;
+  project: number;
+  notes: boolean;
+  unread: number;
+  area: number;
+  email: string;
+  dirty: boolean;
+  frequency: number;
+  digest: boolean;
+  mentions: boolean;
+  submitted: boolean;
+  confirm: boolean;
+  quantity: number;
+  added: boolean;
+  /** The image color chosen for the sample product; -1 for the one the primary role came from. */
+  cover: number;
+  wished: boolean;
+  large: boolean;
+  saved: boolean;
+  more: boolean;
+  /** A short message at the foot of the sample, by its source text; empty when there is none. */
+  toast: string;
+}
+export const newSample = (): SampleState => ({
+  month: 5,
+  lastYear: true,
+  section: 0,
+  query: "",
+  project: -1,
+  notes: false,
+  unread: 2,
+  area: 0,
+  email: "",
+  dirty: false,
+  frequency: 1,
+  digest: true,
+  mentions: false,
+  submitted: false,
+  confirm: false,
+  quantity: 1,
+  added: false,
+  cover: -1,
+  wished: false,
+  large: false,
+  saved: false,
+  more: false,
+  toast: "",
+});
+
+/** The interactive preview's sample screens. */
+export const SCENES = ["لوحة المتابعة", "الإعدادات", "المتجر", "قراءة بلغتين", "حالات العناصر"] as const;
+/** The preview's widths in CSS pixels: the stage's own width, a tablet and a phone. */
+export const WIDTHS = [0, 768, 390] as const;
+export const WIDTH_NAMES = ["سطح المكتب", "جهاز لوحي", "هاتف"] as const;
+/** Typical vision, then Rust's color-vision previews in the order `visions` answers them. */
+export const VISIONS = ["رؤية عادية", "عمى الأحمر (Protanopia)", "عمى الأخضر (Deuteranopia)", "عمى الأزرق (Tritanopia)", "عمى الألوان الكلي (Achromatopsia)"] as const;
+
+/** The pairs Rust checks that one part of the preview shows, in Rust's order. A part names the
+ *  roles it paints (`uses`), the role it fills itself with, if any (`own`), and the role painted
+ *  beneath it (`under`): its text, icons and lines are read on its own fill, or else on what lies
+ *  beneath it. A fill against the page is a shape, not text, and Rust's pairs measure text, so it is
+ *  left out, as are pairs Rust does not check. */
+export function pairsHere(doc: ThemeDocument, mode: string, uses: readonly string[], own: string, under: string): ThemeFinding[] {
+  const ground = own || under;
+  const wanted = new Set(uses.filter((role) => role !== own).map((role) => `${role}/${ground}`));
+  return findingsIn(doc, mode).filter((f) => wanted.has(f.pair));
+}
+
 /** Label extracted areas consistently, even when a tiny accent occupies less than 1%. */
 export function shareText(percent: number): string {
   if (percent > 0 && percent < 0.1) return "<0.1";

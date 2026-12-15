@@ -1,3 +1,12 @@
+# 2.0.1-beta.1 — Theme Forge's preview studio
+
+- Try a theme on five sample screens in Interactive preview: a dashboard, settings, a store, a bilingual reader and a new sheet of states that shows every button, field, choice, message and badge in each of its states at once. The dashboard's search filters its projects down to an empty result, its bell opens the notifications and its sections scroll into view; the settings confirm a deletion in a dialog; the store's cover comes in the picture's own colors and adding to the cart shows a toast with Undo.
+- Inspect any part of a sample to see the roles it paints, their HEX values and the contrast Rust measured for it. Pin the card with a click or Enter to copy a role's CSS variable or open the role in the editor. A key of the roles on screen stands beside the frames: pointing at a role rings it wherever it is used, and choosing it opens it in the editor.
+- Preview a theme as people with protanopia, deuteranopia, tritanopia or achromatopsia may see it, worked out by Rust, at desktop, tablet or phone width, and in Arabic or English whatever the interface's language. Each frame scrolls on its own, shows its width and how many of its mode's pairs pass, and in Compare both modes scroll together.
+- Switch between Edit and Interactive preview with one control in the theme's header.
+- Keep the app's start as quick as before: the preview's code loads only once Theme Forge's editor is open, and the main bundle is smaller than in beta.18.
+- Remove a stray outline from the sample's secondary buttons.
+
 # 2.0.0-beta.18 — Theme Forge workspace
 
 - Follow three steps from image to theme. Drop a picture, paste one or try the built-in Sunset Bay print. Select colors beside the original image and see the palette strip change with the selection.

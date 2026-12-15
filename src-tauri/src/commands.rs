@@ -121,7 +121,7 @@ pub fn matrix(hexes: Vec<String>) -> Result<Vec<Vec<f64>>, AppError> {
         .collect())
 }
 
-/// Protanopia, deuteranopia and tritanopia previews.
+/// Protanopia, deuteranopia, tritanopia and achromatopsia previews.
 #[tauri::command]
 pub fn visions(hexes: Vec<String>) -> Result<Vec<Vec<String>>, AppError> {
     if hexes.len() > 48 {

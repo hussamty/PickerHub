@@ -6,6 +6,7 @@ import modRs from "../../../src/forge/mod.rs?raw";
 import rulesRs from "../../../src/forge/rules.rs?raw";
 import opsRs from "../../../src/forge/ops.rs?raw";
 import contrastRs from "../../../src/forge/contrast.rs?raw";
+import visionRs from "../../../src/vision.rs?raw";
 import en from "../en.json";
 import extra from "./en-extra.json";
 import {
@@ -22,7 +23,11 @@ import {
   ROLE_NAMES,
   ROLE_USES,
   RULE_TEXT,
+  SCENES,
   Ticket,
+  VISIONS,
+  WIDTHS,
+  WIDTH_NAMES,
   clip,
   deltaWords,
   failingPairs,
@@ -35,11 +40,14 @@ import {
   nextIndex,
   openFinding,
   pairIds,
+  newSample,
   pairRoles,
+  pairsHere,
   pairsOf,
   ratioText,
   revertible,
   safeRepairs,
+  seenAs,
   shareText,
   themeInput,
   themeName,
@@ -113,6 +121,9 @@ describe("English for every word the designer reads", () => {
       ...Object.values(LEVEL_NAMES),
       ...ROLE_GROUPS.map((g) => g.name),
       ...PANELS,
+      ...SCENES,
+      ...WIDTH_NAMES,
+      ...VISIONS,
       ...refusals,
     ].filter((s) => arabic.test(s));
     expect(labels.length).toBeGreaterThan(70);
@@ -354,5 +365,52 @@ describe("a new theme", () => {
     expect(JSON.stringify(input)).not.toContain("blob:");
     expect(themeInput({ ...result, fingerprint: undefined }, []).source.fingerprint).toBe("");
     expect(themeInput(result, []).colors).toHaveLength(3);
+  });
+});
+
+describe("the interactive preview", () => {
+  it("offers Rust's color-vision previews, in the order Rust answers them, after typical vision", () => {
+    const count = Number(visionRs.match(/const MATRICES: \[\[f64; 9\]; (\d+)\]/)?.[1]);
+    expect(count).toBe(4);
+    expect(VISIONS).toHaveLength(count + 1);
+    expect(VISIONS.slice(1).map((v) => v.match(/\((\w+)\)/)?.[1])).toEqual(["Protanopia", "Deuteranopia", "Tritanopia", "Achromatopsia"]);
+  });
+  it("has a name for each width, and a phone narrower than a tablet", () => {
+    expect(WIDTH_NAMES).toHaveLength(WIDTHS.length);
+    expect(WIDTHS[0]).toBe(0);
+    expect(WIDTHS[2]).toBeLessThan(WIDTHS[1]);
+  });
+  it("names the pairs a part is read in: its text on its own fill, or on what lies beneath it", () => {
+    const ids = (uses: string[], own: string, under: string) => pairsHere(doc, "light", uses, own, under).map((f) => f.pair);
+    // Text on a card, muted text on the page.
+    expect(ids(["text"], "", "surface")).toEqual(["text/surface"]);
+    expect(ids(["muted"], "", "background")).toEqual(["muted/background"]);
+    // A filled button: its ink on its fill; the fill against the page is a shape, not text.
+    expect(ids(["primary", "onPrimary"], "primary", "background")).toEqual(["onPrimary/primary"]);
+    // A status on a card, accent and focus as graphics on a card.
+    expect(ids(["success"], "", "surface")).toEqual(["success/surface"]);
+    expect(ids(["accent", "focus"], "", "surface")).toEqual(["accent/surface", "focus/surface"]);
+    // Pairs Rust does not check, and roles it does not know, show nothing.
+    expect(ids(["border"], "", "surface")).toEqual([]);
+    expect(ids(["sparkle"], "", "surface")).toEqual([]);
+    // In Rust's order, whatever order the part lists its roles in.
+    expect(ids(["text", "muted"], "", "background")).toEqual(["text/background", "muted/background"]);
+    expect(ids(["muted", "text"], "", "background")).toEqual(["text/background", "muted/background"]);
+    // Each mode answers with its own findings.
+    expect(pairsHere(doc, "dark", ["muted"], "", "background")[0].mode).toBe("dark");
+  });
+  it("shows a simulation without touching the theme's colors", () => {
+    const roles = doc.modes.light;
+    const seen = seenAs(roles, (hex) => (hex === roles.primary.hex ? "#777777" : hex));
+    expect(seen.primary.hex).toBe("#777777");
+    expect(seen.primary.generated).toBe(roles.primary.generated);
+    expect(seen.text.hex).toBe(roles.text.hex);
+    expect(roles.primary.hex).not.toBe("#777777");
+  });
+  it("starts every preview with sample state of its own", () => {
+    const a = newSample();
+    a.quantity = 4;
+    expect(newSample().quantity).toBe(1);
+    expect(newSample().toast).toBe("");
   });
 });

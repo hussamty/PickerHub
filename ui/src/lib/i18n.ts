@@ -7,7 +7,11 @@ import { app } from "./app.svelte";
 const catalog: Record<string, string> = { ...(en as Record<string, string>), ...(extra as Record<string, string>) };
 
 export function t(text: string, ...args: (string | number)[]): string {
-  let out = app.language === "en" ? (catalog[text] ?? text) : text;
+  return tr(app.language, text, ...args);
+}
+/** `t` in a given language rather than the interface's: Theme Forge's samples can be read in either. */
+export function tr(language: string, text: string, ...args: (string | number)[]): string {
+  let out = language === "en" ? (catalog[text] ?? text) : text;
   args.forEach((a, i) => (out = out.replaceAll(`{${i}}`, String(a))));
   return out;
 }

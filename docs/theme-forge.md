@@ -26,11 +26,42 @@ A three-step indicator follows the current screen.
    in either mode holds the source. The Contrast and Changes panels use the full editor width.
    A role’s pair opens directly in the contrast matrix, including after a previous filter.
 
-**Interactive preview** opens a separate view. Change the month or prior-year series on the
-dashboard, test error and success states in a form, change an order quantity or read the same
-project summary in Arabic and English. Compare displays the same interaction in Light and Dark
-at once. Both panes share transient component state. Closing the preview discards the sample
-state. No form submission, purchase, account or network connection is involved.
+**Interactive preview** is the editor's other view (Edit | Interactive preview in the header). It
+shows the theme on five sample screens painted only with its roles: a dashboard (sections that
+scroll into view, a search that filters the projects down to an empty result, notifications, the
+month's figures, a revenue chart against last year and a table of projects with their status),
+settings (a side list, an account card, an address checked on Save, radios, a switch, a checkbox and
+a deletion confirmed in a dialog), a store (a product whose cover comes in the picture's own colors,
+a rating, a quantity, a cart that counts, a wish list and a toast with Undo), a bilingual reader
+(the same summary in Arabic and English, each in its own direction and face) and a sheet of states
+(every button kind at rest, hovered, pressed, focused and disabled; fields empty, focused, filled,
+in error and disabled; checkboxes, radios and switches; messages, badges, links, a tooltip, a busy
+button, a meter and a skeleton), drawn at rest so no state has to be found by hand.
+
+- **Light, Dark or Compare.** Compare shows both modes side by side; one interaction drives both
+  panes, and they scroll together.
+- **Screen size.** Desktop fills the stage; Tablet is 768 and Phone 390 CSS pixels. Each frame
+  scrolls on its own and shows its width in pixels and how many of its mode's pairs pass, which
+  opens the contrast matrix.
+- **Color vision.** Protanopia, deuteranopia, tritanopia (Machado et al. 2009, severity 1) and
+  achromatopsia (luminance alone) repaint the samples. Rust works the colors out (`visions`,
+  `src/vision.rs`); the theme keeps its own, and contrast is always measured on the originals.
+- **Sample language.** The samples read in Arabic or English, right to left or left to right,
+  whatever the interface's language.
+- **Inspect roles.** Pointing at any part, or moving to it with the keyboard, rings it with the
+  eyedropper's loupe and names the roles it paints, their HEX values, and the pairs Rust measured
+  for it: its text and icons on its own fill, or on what lies beneath it. A click, Enter or Space
+  pins the card instead of using the sample; it then copies a role's CSS variable or opens the role
+  in the editor. Escape lets the part go, and again leaves the inspector.
+- **Roles on this screen.** A key beside the frames lists the roles the screen paints, in Rust's
+  order. Pointing at one, or focusing it, rings every place it is used in both panes; choosing it
+  opens it in the editor, in the mode on show. A role that sits on top in a pair below target is
+  marked with an alert icon and a dashed border.
+
+The sample state lives in memory and goes when the preview closes; the view (screen, modes, size,
+simulation and language) is kept while the app runs. No form submission, purchase, account or
+network connection is involved. The preview's code loads the first time the editor opens, so it
+costs the app's start nothing.
 
 **Export** displays the exact file Rust writes. A new request clears the previous result, so
 copy and save are only available for the selected format and modes.
@@ -49,7 +80,9 @@ copy and save are only available for the selected format and modes.
 | `src-tauri/src/edit.rs`, `state.rs`, `commands.rs` | Theme operations as library edits; `theme_export` |
 | `ui/src/lib/forge.ts` | Names for Rust's codes, and small pure helpers (keyboard movement, ratios, the pairs below target, which cell is open, stale requests) |
 | `ui/src/lib/forge.svelte.ts` | The page's state: the open theme, mode, panel, draft, the role in hand, the matrix's filter and open cell, and the session it restores |
-| `ui/src/pages/ThemeForge.svelte`, `ui/src/components/Forge*.svelte` | The page, start, draft, theme, preview, roles, contrast, changes and export |
+| `ui/src/pages/ThemeForge.svelte`, `ui/src/components/Forge*.svelte` | The page, start, draft, theme, roles, contrast, changes and export |
+| `ui/src/components/ForgeStudio.svelte`, `ForgePreview.svelte`, `ForgeScene*.svelte` | The interactive preview: its tools and key of roles; one frame with the samples' shared look and the inspector; the five sample screens |
+| `src/vision.rs` | Color-vision previews for the interactive preview (and the library's): three dichromacies and achromatopsia |
 
 Rust decides everything: rules, contrast, repairs, validation, persistence and exports. The interface
 shows a document and asks for operations on it; it never computes a contrast or changes a color.
@@ -162,6 +195,9 @@ and open nothing, and Enter, Space or a click opens a cell's details beneath its
 whether its details are open), and again closes them. The roles list moves with Up, Down, Home and
 End; the source picker is a toolbar with one tab stop. The role list and editor scroll independently. The matrix and change log each have a scrollable panel. Left and right follow the reading direction, and spacing uses logical sides, so the layout
 mirrors in Arabic. The inline specimen is described as an illustration. Interactive preview controls have accessible names.
+The samples' parts are groups, not landmarks, so two panes never repeat the app's landmarks; a frame
+with nothing to focus (the sheet of states) takes the keyboard itself, so it can be scrolled. The
+inspector works from the keyboard as from the pointer, and its card returns focus where it was.
 The audit skips theme colors that deliberately reproduce contrast issues, but checks the interactive
 samples separately with all other axe rules enabled. Every string is Arabic source text with an
 English translation, checked by a test. Reduced motion is respected; nothing animates for
@@ -180,6 +216,13 @@ decoration.
   own Theme Forge's decisions, so `Color::apca` (`src/color.rs`) is a port of it with the same
   constants. `tests/fixtures/contrast.json` holds both to the same values, checked from each side, so
   the two can never quietly disagree.
+- **Simulated by role, not by pixel.** A color-vision preview repaints the samples' role colors
+  with the colors Rust works out, instead of filtering the rendered frame: no filter to redraw on
+  every hover, and exact for every flat color. Hover and pressed states, which mix two roles, are
+  mixed from the simulated colors, a close approximation.
+- **The inspector reports text pairs.** Rust's pairs are read as text (4.5:1) or as graphics (3:1).
+  A button's fill against the page is neither, so the card shows the pairs the part's own text and
+  icons are read on, and leaves the fill out rather than judge a shape by a text threshold.
 - **A sample interface, not PickerHub's own controls.** The preview reuses the app's icons, but its
   buttons, fields and cards are drawn for it. PickerHub's controls take their colors from the app's
   own theme and glass material; dressing them in a theme would mean overriding every variable they
@@ -237,12 +280,17 @@ xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
   in Rust's order, and which cell's details open; only the latest of overlapping requests shown; new
   theme ids, names and input.
 - `tests/theme_forge.py`, in the real app: drop an image (replacing one still being read), keep its
-  colors, generate, exercise all four interactive previews in comparison mode, check the saved document, switch to Dark, move through the matrix by keyboard without opening anything,
+  colors, generate, exercise the interactive previews in comparison mode (a search down to an empty
+  result, the inspector pinned by a click that does not use the sample, the key of roles ringing its
+  role, Rust's deuteranopia simulation, a phone's width, the samples in Arabic, a dialog that stays in
+  its frame and gives focus back, the store's picture colors and the sheet of states), check the
+  saved document, switch to Dark, move through the matrix by keyboard without opening anything,
   open a Dark cell and see Dark selected, open a failing pair's details beneath its row, close
   and reopen them, repair it (focus goes back to the matrix), undo and redo it, ring a role in the
   preview, edit a role, undo the edit, lock a role in Dark and find its source color held in Light,
   paste text and keep the theme open, export CSS, Design Tokens and Tailwind, revert from the log;
-  then reopen the library in Arabic and check the theme, the right-to-left layout and keys, narrow a
+  then reopen the library in Arabic, open a role from the preview's key, and check the theme, the
+  right-to-left layout and keys, narrow a
   second theme's matrix to the pairs below target and repair them with Fix the safe ones; finally the
   file on disk.
 - `tests/ui_tauri.py`: Theme Forge in the page screenshots, the content security policy sweep and
