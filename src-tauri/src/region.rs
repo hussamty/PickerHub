@@ -141,8 +141,8 @@ async fn displays(app: &AppHandle) -> Result<Vec<Display>, CaptureError> {
     let list = rx.await.map_err(failed)?.map_err(failed)?;
     let displays: Vec<Display> = list
         .iter()
-        .enumerate()
-        .map(|(_index, m)| Display {
+        .zip(0..)
+        .map(|(m, _index)| Display {
             #[cfg(target_os = "linux")]
             index: _index,
             x: m.position().x,
