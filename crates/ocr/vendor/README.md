@@ -19,6 +19,9 @@ The language data (`src-tauri/resources/ocr`) is `tessdata_fast` at commit
   `image` crate. Its headers are all here; the `.c` files the linker never took from it are not. That
   list came from GNU ld's map (`-Wl,-Map`, "Archive member included") of a program that calls both
   entry points of `crates/ocr/src/lib.rs`.
+  Three functions that only unused code calls have empty stand-ins in `src/shim.cpp`, because
+  Microsoft's linker does not overlook them. To see that none is missing, link both built archives
+  between `-Wl,--whole-archive` and `-Wl,--no-whole-archive`: it must name no undefined reference.
 
 ## What was changed
 

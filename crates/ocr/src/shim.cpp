@@ -63,6 +63,12 @@ typedef void (*PhEmit)(void *user, const PhWord *word);
 // Stands in for tmpfile in Leptonica: pixels never reach the disk.
 FILE *ph_no_file(void) { return nullptr; }
 
+// The generated word-by-word morphology was left out of vendor/leptonica, and nothing here reaches it.
+// GNU ld forgets the calls together with their unused callers; Microsoft's linker wants them defined.
+PIX *pixFMorphopGen_1(PIX *, PIX *, l_int32, char *) { return nullptr; }
+PIX *pixFMorphopGen_2(PIX *, PIX *, l_int32, char *) { return nullptr; }
+PIX *pixMorphDwa_1(PIX *, PIX *, l_int32, char *) { return nullptr; }
+
 void *ph_ocr_open(const Data *data, size_t count, const char *language) {
   try {
     // Quiet: Tesseract otherwise reports what it read on stderr.

@@ -73,11 +73,22 @@ fn main() {
         }
         build
     };
-    // (source, the macro that tells simddetect it exists, GCC/Clang flags, MSVC flags)
+    // (source, the macro that tells simddetect it exists, GCC/Clang flags, MSVC flags). The sources are
+    // empty unless the compiler announces the instructions, and MSVC never announces SSE4.1 or FMA.
     let simd: &[(&str, &str, &[&str], &[&str])] = match arch.as_str() {
         "x86_64" => &[
-            ("dotproductsse", "HAVE_SSE4_1", &["-msse4.1"], &[]),
-            ("intsimdmatrixsse", "HAVE_SSE4_1", &["-msse4.1"], &[]),
+            (
+                "dotproductsse",
+                "HAVE_SSE4_1",
+                &["-msse4.1"],
+                &["/D__SSE4_1__"],
+            ),
+            (
+                "intsimdmatrixsse",
+                "HAVE_SSE4_1",
+                &["-msse4.1"],
+                &["/D__SSE4_1__"],
+            ),
             ("dotproductavx", "HAVE_AVX", &["-mavx"], &["/arch:AVX"]),
             (
                 "intsimdmatrixavx2",
@@ -89,7 +100,7 @@ fn main() {
                 "dotproductfma",
                 "HAVE_FMA",
                 &["-mavx", "-mfma"],
-                &["/arch:AVX2"],
+                &["/arch:AVX2", "/D__FMA__"],
             ),
         ],
         "aarch64" => &[
