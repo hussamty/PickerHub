@@ -4,6 +4,8 @@
   import { t } from "../lib/i18n";
   import type { Draft } from "../lib/forge.svelte";
   import { MAX_NAME, shareText } from "../lib/forge";
+  import { fonts } from "../lib/fonts.svelte";
+  import { FONT_PAGE } from "../lib/tools";
   import Icon from "./Icon.svelte";
 
   let {
@@ -41,6 +43,7 @@
         </div>
       </div>
       <button class="pill" disabled={busy || making} onclick={onchoose}><Icon name="arrows-exchange" size={16} />{t("صورة أخرى")}</button>
+      {#if draft.result.source}<button class="pill pill-quiet" disabled={busy || making} onclick={() => { fonts.pending = draft.result.source!; app.page = FONT_PAGE; }}><Icon name="typography" size={16} />{t("العثور على خطوط هذه الصورة")}</button>{/if}
       <figcaption class="muted"><bdi>{draft.result.name}</bdi><span class="code">{draft.result.width} × {draft.result.height}</span></figcaption>
     </figure>
     <div class="selection">

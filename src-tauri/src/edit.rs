@@ -155,6 +155,13 @@ pub enum Op {
         id: String,
         mode: String,
     },
+    /// The font of a text role ("heading" or "body") in one script ("latin" or "arabic"), or none.
+    SetThemeFont {
+        id: String,
+        role: String,
+        script: String,
+        font: Option<Box<forge::typography::ThemeFont>>,
+    },
     /// Remembers the last export's format and file name.
     NoteThemeExport {
         id: String,
@@ -185,6 +192,7 @@ impl Op {
             | Op::RepairTheme { id, .. }
             | Op::RepairThemeAll { id, .. }
             | Op::RevertThemeChange { id, .. }
+            | Op::SetThemeFont { id, .. }
             | Op::NoteThemeExport { id, .. } => Some(id),
             _ => None,
         }
@@ -505,6 +513,15 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
             };
             w.palettes.push(palette);
         }
+        Op::SetThemeFont {
+            id,
+            role,
+            script,
+            font,
+        } => {
+            let font = font.map(|f| *f);
+            forge::typography::set_font(theme_mut(w, &id)?, &role, &script, font, &now())?
+        }
         Op::NoteThemeExport { id, format, file } => {
             forge::ops::note_export(theme_mut(w, &id)?, &format, &file, &now())
         }
@@ -730,5 +747,38 @@ mod tests {
             "too_many_themes"
         );
         w.validate().unwrap();
+    }
+
+    #[test]
+    fn a_themes_fonts_are_edits_and_leave_its_colors_alone() {
+        let mut w = Workspace::default();
+        create(&mut w, "t1").unwrap();
+        let before = w.clone();
+        let set = |role: &str, family: Option<&str>| Op::SetThemeFont {
+            id: "t1".into(),
+            role: role.into(),
+            script: "arabic".into(),
+            font: family.map(|family| {
+                Box::new(forge::typography::ThemeFont {
+                    family: family.into(),
+                    style: "Bold".into(),
+                    weight: 700.,
+                    generic: "sans-serif".into(),
+                    ..Default::default()
+                })
+            }),
+        };
+        assert!(set("heading", Some("Cairo")).recorded(), "it can be undone");
+        assert_eq!(set("heading", None).theme(), Some("t1"));
+        apply(&mut w, set("heading", Some("Cairo"))).unwrap();
+        w.validate().unwrap();
+        assert_eq!(w.themes[0].typography["heading"]["arabic"].family, "Cairo");
+        assert_eq!(w.themes[0].modes, before.themes[0].modes);
+        assert!(apply(&mut w, set("title", Some("Cairo"))).is_err());
+        let refused = apply(&mut w, set("body", Some(" "))).unwrap_err();
+        assert_eq!(refused.code(), "invalid_font");
+        apply(&mut w, set("heading", None)).unwrap();
+        w.themes[0].updated_at = before.themes[0].updated_at.clone();
+        assert!(w == before, "nothing of it is left");
     }
 }

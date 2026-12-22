@@ -107,13 +107,14 @@ export type Op =
   | { op: "repairThemeAll"; id: string; mode: string | null }
   | { op: "revertThemeChange"; id: string; change: string }
   | { op: "themeToPalette"; id: string; mode: string }
+  | { op: "setThemeFont"; id: string; role: TextRole; script: FontScript; font: ThemeFont | null }
   | { op: "noteThemeExport"; id: string; format: string; file: string };
 export const ROLES = ["background", "surface", "primary", "accent", "text", "muted", "border"] as const;
 export const ROLE_LABELS: Record<string, string> = {
   background: "الخلفية", surface: "السطح", primary: "الأساسي", accent: "التمييز", text: "النص", muted: "النص الثانوي", border: "الحدود",
 };
 export interface ImageColor { hex: string; name: string; english: string; family: string; percent: number; x?: number; y?: number; depth?: number }
-export interface ImageResult { name: string; width: number; height: number; previewWidth: number; previewHeight: number; preview: string; colors: ImageColor[]; fingerprint?: string }
+export interface ImageResult { name: string; width: number; height: number; previewWidth: number; previewHeight: number; preview: string; colors: ImageColor[]; fingerprint?: string; /** The original picture, kept in Rust for a while: what "Find fonts in this image" reads. */ source?: string }
 
 // Theme Forge documents, as src/forge/mod.rs writes them. Rust owns every rule and every check;
 // the interface only shows a document and asks for operations on it.
@@ -190,4 +191,114 @@ export interface ThemeDocument {
   findings: ThemeFinding[];
   changes: ThemeChange[];
   export: { format: string; file: string; at: string; standard: string };
+  /** The fonts chosen for headings and body text; absent when there are none. */
+  typography?: ThemeTypography;
 }
+
+// Font Finder's answers, as crates/fonts/src/service.rs gives them. The engine owns every judgement
+// (who is likely, what a license allows); the interface only words it.
+export type Rect = [x: number, y: number, width: number, height: number];
+export type FontScript = "latin" | "arabic";
+export type FontAction = "saveWithLicense" | "officialDownload" | "sourcePage";
+export interface FontLicense {
+  status: "verifiedOpen" | "commercial" | "restricted" | "unknown";
+  identifier?: string;
+  copyright?: string;
+  evidenceId?: string;
+  actions: FontAction[];
+}
+/** Where a match put the line in the crop. */
+export interface FontSpot { scale: number; letters: number; words: number; x: number; y: number }
+export interface FontVariant { faceId: string; style: string; weight: number; italic: boolean; axes: Record<string, number>; similarity: number }
+export interface FontCandidate {
+  faceId: string;
+  family: string;
+  style: string;
+  weight: number;
+  weightRange: [number, number];
+  width: number;
+  italic: boolean;
+  axes: Record<string, number>;
+  arabicForms: boolean;
+  origin: "bundled" | "pack" | "imported" | "system";
+  installed: boolean;
+  version: string;
+  scripts: FontScript[];
+  monospaced: boolean;
+  /** For ordering only: never shown as a number. */
+  similarity: number;
+  nearness: "nearlyIdentical" | "veryClose" | "similar" | "distant";
+  size: number;
+  tracking: number;
+  /** Natural width and ink against the picture's, in percent. */
+  wider: number;
+  heavier: number;
+  kin: string[];
+  license: FontLicense;
+  place: FontSpot;
+  variants: FontVariant[];
+}
+export type FontReason =
+  | "shortText" | "smallText" | "lowContrast" | "cutOff" | "closeMatches" | "sharedLetterforms" | "weakFit" | "noCoverage" | "noInk";
+export interface FontRun {
+  script: FontScript;
+  text: string;
+  /** The run's ink in the crop. */
+  rect: Rect;
+  angle: number;
+  identity: "likely" | "ambiguous" | "unknown" | "insufficient";
+  reasons: FontReason[];
+  candidates: FontCandidate[];
+  alternatives: FontCandidate[];
+  able: number;
+}
+export interface FontAnswer {
+  jobId: string;
+  sourceId: string;
+  regionId: string;
+  inputRevision: number;
+  script: FontScript | "mixed" | "unknown";
+  transcription: { text: string; origin: "ocr" | "user"; confidence?: number; warnings: string[] };
+  runs: FontRun[];
+  combined?: string;
+  crop: { width: number; height: number; scale: number };
+}
+export interface FontSource { id: string; name: string; width: number; height: number; preview: string }
+export interface FontSourceInfo { id: string; kind: "pack" | "folder" | "file"; name: string; faces: number; missing: boolean }
+export interface FontLibrary {
+  families: number;
+  faces: number;
+  latin: number;
+  arabic: number;
+  bundled: number;
+  system: number;
+  sources: FontSourceInfo[];
+}
+export interface FontDrawing {
+  faceId: string;
+  axes: Record<string, number>;
+  arabicForms: boolean;
+  text: string;
+  /** The spot, and the crop's width and height. */
+  over?: [FontSpot, number, number];
+  size: number;
+}
+/** Coverage bytes, one a pixel. */
+export interface FontMask { width: number; height: number; baseline: number; data: Uint8Array }
+
+/** A font a theme uses, as src/forge/typography.rs stores it. */
+export interface ThemeFont {
+  family: string;
+  style: string;
+  weight: number;
+  italic: boolean;
+  axes?: Record<string, number>;
+  generic: string;
+  sha256?: string;
+  index?: number;
+  license?: string;
+  file?: string;
+}
+export type TextRole = "heading" | "body";
+export type ThemeTypography = Partial<Record<TextRole, Partial<Record<FontScript, ThemeFont>>>>;
+export interface FoundFont { faceId: string; family: string; style: string; axes: Record<string, number>; exact: boolean; scripts: FontScript[] }

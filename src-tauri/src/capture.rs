@@ -87,6 +87,10 @@ pub async fn pick_once(
     stay_hidden: bool,
     copy: bool,
 ) -> Result<Option<Picked>, AppError> {
+    // A region of the screen is being chosen: its windows cover everything there is to pick.
+    if app.state::<crate::region::Regions>().active() {
+        return Ok(None);
+    }
     let window = app.get_webview_window("main");
     let portal = pickerhub_capture::backend() == Backend::Portal
         && !app
@@ -149,6 +153,9 @@ pub async fn pick_many(
     state: State<'_, AppState>,
     palette: String,
 ) -> Result<Snapshot, AppError> {
+    if app.state::<crate::region::Regions>().active() {
+        return Ok(state.snapshot());
+    }
     let window = app.get_webview_window("main");
     if window.is_some() {
         crate::system::conceal(&app);

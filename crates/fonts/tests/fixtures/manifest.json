@@ -1,0 +1,482 @@
+{
+ "seed": 20260719,
+ "split": "smoke",
+ "revision": "ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9",
+ "engines": {
+  "chrome": "Google Chrome 159.0.8154.112",
+  "freetype": "2.14.3",
+  "raqm": "0.11.0",
+  "harfbuzz": "14.5.0"
+ },
+ "samples": [
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "latin",
+   "text": "Image analysis",
+   "family": "inter",
+   "path": "ofl/inter/Inter[opsz,wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 400
+   },
+   "weight": 400,
+   "italic": false,
+   "renderer": "chrome",
+   "ground": [
+    "#ffffff",
+    "#111111"
+   ],
+   "effects": [],
+   "size": 34,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 0,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-0",
+   "file": "smoke-0.png",
+   "region": [
+    51,
+    53,
+    237,
+    56
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "latin",
+   "text": "Theme Forge",
+   "family": "playfairdisplay",
+   "path": "ofl/playfairdisplay/PlayfairDisplay[wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 700
+   },
+   "weight": 700,
+   "italic": false,
+   "renderer": "freetype",
+   "ground": [
+    "#f7f5f0",
+    "#23201c"
+   ],
+   "effects": [],
+   "size": 44,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 1,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-1",
+   "file": "smoke-1.png",
+   "region": [
+    51,
+    96,
+    285,
+    58
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "latin",
+   "text": "Choose image",
+   "family": "jetbrainsmono",
+   "path": "ofl/jetbrainsmono/JetBrainsMono[wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 400
+   },
+   "weight": 400,
+   "italic": false,
+   "renderer": "chrome",
+   "ground": [
+    "#101418",
+    "#f4f6f8"
+   ],
+   "effects": [],
+   "size": 26,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 2,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-2",
+   "file": "smoke-2.png",
+   "region": [
+    51,
+    53,
+    207,
+    50
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "latin",
+   "text": "Office file 01",
+   "family": "lora",
+   "path": "ofl/lora/Lora-Italic[wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 400
+   },
+   "weight": 400,
+   "italic": true,
+   "renderer": "freetype",
+   "ground": [
+    "#1d3557",
+    "#ffffff"
+   ],
+   "effects": [],
+   "size": 38,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 3,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-3",
+   "file": "smoke-3.png",
+   "region": [
+    52,
+    91,
+    230,
+    57
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "arabic",
+   "text": "تحليل الصور",
+   "family": "cairo",
+   "path": "ofl/cairo/Cairo[slnt,wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 700
+   },
+   "weight": 700,
+   "italic": false,
+   "renderer": "chrome",
+   "ground": [
+    "#fde68a",
+    "#1f2937"
+   ],
+   "effects": [],
+   "size": 40,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 4,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-4",
+   "file": "smoke-4.png",
+   "region": [
+    51,
+    53,
+    227,
+    90
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "arabic",
+   "text": "مكتبة الألوان",
+   "family": "amiri",
+   "path": "ofl/amiri/Amiri-Regular.ttf",
+   "index": 0,
+   "axes": {},
+   "weight": 400,
+   "italic": false,
+   "renderer": "freetype",
+   "ground": [
+    "#0f766e",
+    "#ecfdf5"
+   ],
+   "effects": [],
+   "size": 44,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 5,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-5",
+   "file": "smoke-5.png",
+   "region": [
+    54,
+    89,
+    204,
+    72
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "arabic",
+   "text": "صانع السمات",
+   "family": "notokufiarabic",
+   "path": "ofl/notokufiarabic/NotoKufiArabic[wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 400
+   },
+   "weight": 400,
+   "italic": false,
+   "renderer": "chrome",
+   "ground": [
+    "#ffffff",
+    "#b91c1c"
+   ],
+   "effects": [],
+   "size": 32,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 6,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-6",
+   "file": "smoke-6.png",
+   "region": [
+    51,
+    53,
+    199,
+    76
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "arabic",
+   "text": "بني",
+   "family": "tajawal",
+   "path": "ofl/tajawal/Tajawal-Bold.ttf",
+   "index": 0,
+   "axes": {},
+   "weight": 700,
+   "italic": false,
+   "renderer": "freetype",
+   "ground": [
+    "#eef2ff",
+    "#3730a3"
+   ],
+   "effects": [],
+   "size": 48,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 7,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-7",
+   "file": "smoke-7.png",
+   "region": [
+    54,
+    81,
+    81,
+    68
+   ]
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "arabic",
+   "text": "بنى",
+   "family": "vazirmatn",
+   "path": "ofl/vazirmatn/Vazirmatn[wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 400
+   },
+   "weight": 400,
+   "italic": false,
+   "renderer": "chrome",
+   "ground": [
+    "#2b2b2b",
+    "#ffd166"
+   ],
+   "effects": [],
+   "size": 48,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 8,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-8",
+   "file": "smoke-8.png",
+   "region": [
+    51,
+    53,
+    81,
+    90
+   ]
+  },
+  {
+   "kind": "design",
+   "subset": "clean",
+   "inline": false,
+   "effects": [],
+   "runs": [
+    {
+     "kind": "known",
+     "subset": "clean",
+     "script": "latin",
+     "text": "Theme Forge",
+     "family": "poppins",
+     "path": "ofl/poppins/Poppins-Bold.ttf",
+     "index": 0,
+     "axes": {},
+     "weight": 700.0,
+     "italic": false,
+     "renderer": "chrome",
+     "ground": [
+      "#101418",
+      "#f4f6f8"
+     ],
+     "effects": [],
+     "size": 40,
+     "tracking": 0,
+     "amount": 0,
+     "noise": 1,
+     "margin": [
+      9,
+      7,
+      11,
+      8
+     ],
+     "id": "smoke-1",
+     "region": [
+      54,
+      58,
+      279,
+      64
+     ]
+    },
+    {
+     "kind": "known",
+     "subset": "clean",
+     "script": "arabic",
+     "text": "مكتبة الألوان",
+     "family": "almarai",
+     "path": "ofl/almarai/Almarai-Bold.ttf",
+     "index": 0,
+     "axes": {},
+     "weight": 700.0,
+     "italic": false,
+     "renderer": "chrome",
+     "ground": [
+      "#101418",
+      "#f4f6f8"
+     ],
+     "effects": [],
+     "size": 34,
+     "tracking": 0,
+     "amount": 0,
+     "noise": 4,
+     "margin": [
+      9,
+      7,
+      11,
+      8
+     ],
+     "id": "smoke-4",
+     "region": [
+      54,
+      116,
+      199,
+      46
+     ]
+    }
+   ],
+   "renderer": "chrome",
+   "ground": [
+    "#101418",
+    "#f4f6f8"
+   ],
+   "noise": 1,
+   "amount": 0,
+   "margin": [
+    6,
+    4,
+    6,
+    4
+   ],
+   "id": "smoke-pair",
+   "file": "smoke-pair.png"
+  },
+  {
+   "kind": "known",
+   "subset": "clean",
+   "script": "latin",
+   "text": "PickerHub ٢ — Design 2026",
+   "family": "vazirmatn",
+   "path": "ofl/vazirmatn/Vazirmatn[wght].ttf",
+   "index": 0,
+   "axes": {
+    "wght": 400
+   },
+   "weight": 400,
+   "italic": false,
+   "renderer": "chrome",
+   "ground": [
+    "#ffffff",
+    "#111111"
+   ],
+   "effects": [],
+   "size": 36,
+   "tracking": 0,
+   "amount": 0,
+   "noise": 0,
+   "margin": [
+    9,
+    7,
+    11,
+    8
+   ],
+   "id": "smoke-mixed",
+   "file": "smoke-mixed.png",
+   "region": [
+    51,
+    53,
+    462,
+    71
+   ]
+  }
+ ]
+}

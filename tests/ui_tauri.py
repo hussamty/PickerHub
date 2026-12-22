@@ -13,15 +13,15 @@
        TAURI_CONFIG='{"app":{"security":{"freezePrototype":false}}}' cargo build -p pickerhub-app --features custom-protocol,qa
 5. --bench: frame times on the picker, idle and while the hue slider moves every frame.
 """
-import argparse, os, pathlib, shutil, subprocess, sys, tempfile
+import argparse, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = ROOT / "target/debug/pickerhub"
+APP = pathlib.Path(os.environ.get("PICKERHUB_APP", ROOT / "target/debug/pickerhub"))
 FIXTURE = ROOT / "crates/store/tests/fixtures/v12-escaped.json"
-# The tools in the spine (ui/src/lib/tools.ts): Theme Forge is the eighth.
-PAGES = 8
+# The tools in the spine, counted where they are listed.
+PAGES = len(re.findall(r"\{ title:", (ROOT / "ui/src/lib/tools.ts").read_text()))
 
 
 def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout: int = 60, data: pathlib.Path | None = None) -> str:
@@ -86,15 +86,38 @@ def pages(out: pathlib.Path) -> bool:
     return all((out / f"{l}-{t}-{p}.png").exists() for l in ("ar", "en") for t in ("dark", "light") for p in range(PAGES))
 
 
+# Font Finder: its example read and matched, and then each of its views opened in turn. `seen` is
+# called with a name for every one of them.
+FONT_VIEWS = """
+  const fontViews = async (seen) => {
+    const ready = async (test) => { for (let i = 0; i < 900 && !test(); i++) await wait(50); };
+    const press = (pick) => { const b = [...document.querySelectorAll("button")].find(pick); if (!b) throw new Error("no button: " + pick); b.click(); };
+    const shut = async () => { document.querySelector("[role=dialog]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(350); };
+    h.page(8); await ready(() => document.querySelector(".example")); await seen("font-start");
+    document.querySelector(".example").click();
+    await ready(() => h.fonts.active?.answer && !h.fonts.active.busy); await wait(700); await seen("font-result");
+    document.querySelectorAll(".compare [role=radio]")[1].click(); await wait(300); await seen("font-overlay");
+    press((b) => b.matches("button.license")); await ready(() => document.querySelector("[role=dialog] pre")?.textContent); await wait(300); await seen("font-license"); await shut();
+    press((b) => b.querySelector("svg.code, .icon") && /^(الكود|Code)$/.test(b.textContent.trim())); await ready(() => document.querySelector("[role=dialog] pre")?.textContent); await wait(300); await seen("font-code"); await shut();
+    press((b) => /^(استخدام في سمة|Use in a theme)$/.test(b.textContent.trim())); await wait(500); await seen("font-apply"); await shut();
+    press((b) => /^(الخطوط \\(|Fonts \\()/.test(b.textContent.trim())); await wait(500); await seen("font-library");
+    press((b) => /^(إضافة خطوط|Add fonts)$/.test(b.textContent.trim())); await wait(400); await seen("font-import"); h.app.dialog = null; h.app.menu = null; await wait(200); await shut();
+    // A region with nothing in it: the page says so.
+    h.fonts.add([700, 380, 120, 60]); await ready(() => h.fonts.active && !h.fonts.active.busy); await wait(400); await seen("font-nothing");
+    h.fonts.close();
+  };
+"""
+
 # Walks every page in both themes and both languages, opens the sheets, menus and dialogs, plays the
 # envelope and the image guide, and reports every Content-Security-Policy refusal on the way.
 CSP_SWEEP = """
 (async () => {
   const h = __pickerhub, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+""" + FONT_VIEWS + """
   await h.setting("reduceMotion", false);
   for (const lang of ["ar", "en"]) for (const theme of ["dark", "light"]) {
     await h.language(lang); await h.theme(theme);
-    for (let p = 0; p < 8; p++) {
+    for (let p = 0; p < h.tools; p++) {
       h.page(p); await wait(250);
       const select = document.querySelector(".select button, button[aria-haspopup]");
       if (select) { select.click(); await wait(150); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); }
@@ -110,17 +133,19 @@ CSP_SWEEP = """
   h.page(7); await wait(250);
   h.drop(c.toDataURL("image/png"), "sweep.png"); for (let i = 0; i < 100 && !h.forge.draft; i++) await wait(50);
   document.querySelector(".draft .pill-accent")?.click(); for (let i = 0; i < 100 && !h.forge.themeId; i++) await wait(50);
-  for (const panel of [1, 2, 0]) { h.forge.panel = panel; await wait(200); }
+  for (const panel of [1, 2, 3, 0]) { h.forge.panel = panel; await wait(200); }
   document.querySelector(".theme-bar .pill-accent")?.click(); await wait(600);
+  document.querySelector("[role=dialog]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
+  await fontViews(async () => {});
   h.page(6); await wait(400);
   [...document.querySelectorAll("button.open")][0]?.click(); await wait(3200);
   h.report(JSON.stringify(h.violations()));
-})();
+})().catch((e) => __pickerhub.report("ERR " + e + e.stack));
 """
 
 
 def csp() -> bool:
-    text = run(CSP_SWEEP, None, wait=0, timeout=120).strip().splitlines()
+    text = run(CSP_SWEEP, None, wait=0, timeout=180).strip().splitlines()
     found = text[-1] if text else ""
     good = found == "[]"
     print(f"{'ok  ' if good else 'FAIL'} content security policy: {'no refusals' if good else found or 'no report'}")
@@ -133,10 +158,11 @@ def csp() -> bool:
 A11Y_SWEEP = """
 (async () => {
   const h = __pickerhub, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
+""" + FONT_VIEWS + """
   const add = (where, list) => { for (const v of list || []) { const k = v.id; (out[k] ??= { impact: v.impact, help: v.help, where: [], nodes: new Set() }); out[k].where.push(where); v.nodes.forEach((n) => out[k].nodes.add(n)); } };
   for (const [lang, theme] of [["ar", "dark"], ["en", "light"]]) {
     await h.language(lang); await h.theme(theme);
-    for (let p = 0; p < 8; p++) { h.page(p); await wait(400); add(`${lang}-${theme}-${p}`, await h.axe()); }
+    for (let p = 0; p < h.tools; p++) { h.page(p); await wait(400); add(`${lang}-${theme}-${p}`, await h.axe()); }
     h.app.settingsOpen = true; await wait(500); add(`${lang}-${theme}-settings`, await h.axe()); h.app.settingsOpen = false; await wait(300);
     h.app.captureMenu = {}; await wait(400); add(`${lang}-${theme}-capture`, await h.axe()); h.app.captureMenu = null; await wait(300);
   }
@@ -145,7 +171,7 @@ A11Y_SWEEP = """
   h.page(7); await wait(300);
   h.drop(c.toDataURL("image/png"), "audit.png"); for (let i = 0; i < 100 && !h.forge.draft; i++) await wait(50); await wait(400); add("forge-draft", await h.axe());
   document.querySelector(".draft .pill-accent")?.click(); for (let i = 0; i < 100 && !h.forge.themeId; i++) await wait(50); await wait(600);
-  for (const panel of [0, 1, 2]) { h.forge.panel = panel; await wait(500); add(`forge-panel-${panel}`, await h.axe()); }
+  for (const panel of [3, 0, 1, 2]) { h.forge.panel = panel; await wait(500); add(`forge-panel-${panel}`, await h.axe()); }
   document.querySelector(".view-switch [role=radio]:last-child").click(); await wait(250);
   document.querySelector(".studio .modes [role=radio]:last-child").click();
   for (const [i, tab] of [...document.querySelector(".studio [role=radiogroup]").querySelectorAll("[role=radio]")].entries()) {
@@ -163,6 +189,7 @@ A11Y_SWEEP = """
   document.querySelector(".view-switch [role=radio]:first-child").click(); await wait(250);
   document.querySelector(".theme-bar .pill-accent")?.click(); await wait(900); add("forge-export", await h.axe());
   document.querySelector(".sheet")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
+  await fontViews(async (name) => add(name, await h.axe()));
   h.page(6); await wait(300); [...document.querySelectorAll("button.open")][0]?.click(); await wait(4000); add("daily-open", await h.axe());
   h.report(JSON.stringify(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { ...v, nodes: [...v.nodes].slice(0, 8), where: [...new Set(v.where)] }]))));
 })().catch((e) => __pickerhub.report("ERR " + e));
@@ -171,7 +198,7 @@ A11Y_SWEEP = """
 
 def a11y() -> bool:
     import json
-    text = run(A11Y_SWEEP, None, wait=0, timeout=180).strip().splitlines()
+    text = run(A11Y_SWEEP, None, wait=0, timeout=280).strip().splitlines()
     try:
         found = json.loads(text[-1])
     except (ValueError, IndexError):

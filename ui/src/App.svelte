@@ -4,7 +4,7 @@
   import { ipc } from "./lib/ipc";
   import { t } from "./lib/i18n";
   import ForgeSteps from "./components/ForgeSteps.svelte";
-  import { FORGE_PAGE, TOOLS } from "./lib/tools";
+  import { FONT_PAGE, FORGE_PAGE, TOOLS } from "./lib/tools";
   import { pick } from "./lib/pick";
   import { listen } from "@tauri-apps/api/event";
   import type { Snapshot } from "./lib/types";
@@ -29,6 +29,9 @@
   import { forge } from "./lib/forge.svelte";
 
   const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily, ThemeForge];
+  // Font Finder's code stays out of the app's start: it loads, once, the first time it is opened.
+  let fontFinder: Promise<typeof import("./pages/FontFinder.svelte")> | undefined;
+  const loadFontFinder = () => (fontFinder ??= import("./pages/FontFinder.svelte"));
   let ready = $state(false);
 
   // The first questions go out while the shell is still being built, so Rust answers them while
@@ -168,7 +171,7 @@
       commandsOpen = !commandsOpen;
       return;
     }
-    // Ctrl+1 … Ctrl+8 open the tools in the order of the navigation; Ctrl+, opens Settings.
+    // Ctrl+1 … Ctrl+9 open the tools in the order of the navigation; Ctrl+, opens Settings.
     const modal = !!app.dialog || app.settingsOpen || commandsOpen || !!app.captureMenu;
     if (command && !e.altKey && !modal) {
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : "");
@@ -216,7 +219,11 @@
           {#if app.page === FORGE_PAGE}<ForgeSteps />{:else}<p class="muted">{t(TOOLS[app.page].about)}</p>{/if}
         </header>
         {#key app.page}
-          <div class="body page-enter"><Page /></div>
+          <div class="body page-enter">
+            {#if app.page === FONT_PAGE}
+              {#await loadFontFinder() then { default: FontFinder }}<FontFinder />{/await}
+            {:else}<Page />{/if}
+          </div>
         {/key}
       </div>
     </main>

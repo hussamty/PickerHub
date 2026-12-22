@@ -7,6 +7,8 @@
   import type { ImageColor, ImageResult } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import { images, isImage } from "../lib/images.svelte";
+  import { fonts } from "../lib/fonts.svelte";
+  import { FONT_PAGE } from "../lib/tools";
   import ImageGuide from "../components/ImageGuide.svelte";
 
   const COMPACT = 5;
@@ -96,7 +98,7 @@
     await take(async () => {
       const buffer = await file.arrayBuffer();
       if (expected !== images.generation) return null;
-      return ipc.analyzeImage(new Uint8Array(buffer), file.name, images.count);
+      return ipc.analyzeImage(new Uint8Array(buffer), file.name, images.count, "images");
     });
   }
   async function recluster() {
@@ -107,7 +109,7 @@
       const blob = await new Promise<Blob | null>((resolve) => source.toBlob(resolve));
       if (!blob) return null;
       const next = await ipc.analyzeImage(new Uint8Array(await blob.arrayBuffer()), original.name + ".png", images.count);
-      return { ...next, width: original.width, height: original.height };
+      return { ...next, width: original.width, height: original.height, source: original.source };
     });
   }
   async function compare(files: FileList | null) {
@@ -134,7 +136,7 @@
     const file = [...(e.clipboardData?.files ?? [])][0];
     e.preventDefault();
     if (file) fromFile(file);
-    else take(() => ipc.pasteImage(images.count));
+    else take(() => ipc.pasteImage(images.count, "images"));
   }
   // An image dropped anywhere in the window (components/DropImage.svelte) is read here.
   $effect(() => {
@@ -227,15 +229,15 @@
       <h2>{t("أفلت صورة هنا")}</h2>
       <p class="muted">{t("PNG أو JPG أو WEBP، حتى 32 ميغابايت")}</p>
       <div class="row center">
-        <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t("اختيار صورة")}</button>
-        <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
+        <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count, "images"))}><Icon name="upload" size={16} />{t("اختيار صورة")}</button>
+        <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count, "images"))}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
         <button class="pill pill-quiet" disabled={images.busy} onclick={example}>{t("تجربة مثال")}</button>
       </div>
     </div>
   {:else}
     <div class="row">
-      <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count))}><Icon name="upload" size={16} />{t("تغيير الصورة")}</button>
-      <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
+      <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count, "images"))}><Icon name="upload" size={16} />{t("تغيير الصورة")}</button>
+      <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count, "images"))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
     </div>
   {/if}
   <div class="row options">
@@ -266,6 +268,7 @@
       <h2 dir="auto">{result.name}</h2>
       <div class="row">
         <button class="pill pill-accent" onclick={savePalette} title={t("حفظ الألوان المعروضة كلوحة")}><Icon name="device-floppy" size={16} />{t("حفظ اللوحة")} ({shown.length})</button>
+        {#if result.source}<button class="pill" onclick={() => { fonts.pending = result!.source!; app.page = FONT_PAGE; }}><Icon name="typography" size={16} />{t("العثور على خطوط هذه الصورة")}</button>{/if}
         <button class="round" onclick={() => exportColors(result!.name, shown.map((c) => [name(c), c.hex]))} title={t("تصدير الألوان المعروضة")} aria-label={t("تصدير الألوان المعروضة")}><Icon name="download" size={16} /></button>
         <button class="round" onclick={() => addToPalette(shown.map((c) => c.hex))} title={t("إضافة إلى لوحة")} aria-label={t("إضافة إلى لوحة")}><Icon name="plus" size={16} /></button>
       </div>

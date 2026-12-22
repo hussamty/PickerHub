@@ -5,8 +5,8 @@ import type { ImageResult } from "./types";
 import { MODES, Ticket, type Mode } from "./forge";
 import { usingKeyboard } from "./modality";
 
-/** The editor panels: roles, contrast, changes. */
-export const PANELS = ["الأدوار", "التباين", "التغييرات"] as const;
+/** The editor panels: roles, contrast, changes, fonts. */
+export const PANELS = ["الأدوار", "التباين", "التغييرات", "الخطوط"] as const;
 
 export interface Draft {
   result: ImageResult;

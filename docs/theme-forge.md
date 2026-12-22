@@ -184,6 +184,15 @@ replaced is dropped the same way.
 Each file starts with a summary of the theme and its contrast in each mode: a comment, or
 `$description` in the tokens file.
 
+## Fonts
+
+The editor's fourth panel, **Fonts**, holds an optional font for headings and for body text, separately
+for Arabic and English. Fonts come from Font Finder (docs/font-finder.md), which **Find fonts in this
+image** opens with the picture still on show in the draft. `src/forge/typography.rs` stores a font by its
+names, style, axes and its file's digest, never a path or the file, so the panel can say when it is not
+on this computer. The colors, their rules and their exports do not depend on it: a theme without fonts is
+saved and exported byte for byte as before, which the tests check.
+
 ## Accessibility and languages
 
 Every state is shown with an icon and words as well as color: failing cells and pairs carry an alert

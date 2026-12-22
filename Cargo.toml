@@ -10,7 +10,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [workspace]
-members = ["crates/store", "crates/capture", "src-tauri"]
+members = ["crates/store", "crates/capture", "crates/ocr", "crates/fonts", "src-tauri"]
 exclude = ["prototypes"]
 
 [profile.release]
@@ -19,3 +19,20 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Matching compares thousands of drawings: these are built for speed, the rest for size.
+[profile.release.package]
+pickerhub-fonts = { opt-level = 3 }
+pickerhub-ocr = { opt-level = 3 }
+skrifa = { opt-level = 3 }
+harfrust = { opt-level = 3 }
+read-fonts = { opt-level = 3 }
+
+# The same in development, where unoptimized matching would make every test of it slow.
+[profile.dev.package]
+pickerhub-fonts = { opt-level = 2 }
+pickerhub-ocr = { opt-level = 2 }
+skrifa = { opt-level = 2 }
+harfrust = { opt-level = 2 }
+read-fonts = { opt-level = 2 }
+image = { opt-level = 2 }

@@ -152,6 +152,55 @@ fn backups_carry_themes() {
 }
 
 #[test]
+fn a_themes_fonts_are_saved_backed_up_and_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path().join("PickerHub")).unwrap();
+    let mut w = library_with_theme();
+    let without = w.to_json();
+    assert!(!without.contains("typography"));
+    let font = |family: &str| {
+        Some(forge::typography::ThemeFont {
+            family: family.into(),
+            style: "SemiBold".into(),
+            weight: 600.,
+            axes: [("wght".to_string(), 600.)].into(),
+            generic: "sans-serif".into(),
+            sha256: "ab".repeat(32),
+            license: "OFL-1.1".into(),
+            file: "Cairo[slnt,wght].ttf".into(),
+            ..Default::default()
+        })
+    };
+    let now = "2026-12-22T10:00:00Z";
+    for (role, script, family) in [("heading", "arabic", "Cairo"), ("body", "latin", "Inter")] {
+        forge::typography::set_font(&mut w.themes[0], role, script, font(family), now).unwrap();
+    }
+    store.save(&w).unwrap();
+    assert_eq!(store.load().unwrap(), w);
+    let bundle = store.export_backup(&w).unwrap();
+    store.save(&Workspace::default()).unwrap();
+    store.restore(&Backup::parse(&bundle).unwrap()).unwrap();
+    assert_eq!(store.load().unwrap().themes, w.themes);
+
+    // What a newer version adds to a font is kept; what no version would write is refused.
+    let mut v: Value = serde_json::from_str(&w.to_json()).unwrap();
+    v["themes"][0]["typography"]["heading"]["arabic"]["opticalSize"] = json!(24);
+    let kept = Workspace::parse(&v.to_string()).unwrap().to_json();
+    assert!(kept.contains("opticalSize"));
+    for (key, bad) in [
+        ("family", json!("a\nb")),
+        ("weight", json!(0)),
+        ("generic", json!("x; }")),
+        ("file", json!("../../x.ttf")),
+        ("axes", json!({"wght\"": 1})),
+    ] {
+        let mut v = v.clone();
+        v["themes"][0]["typography"]["heading"]["arabic"][key] = bad;
+        assert!(Workspace::parse(&v.to_string()).is_err(), "{key}");
+    }
+}
+
+#[test]
 fn a_theme_refusal_reaches_the_interface_with_its_own_words() {
     let e: StoreError =
         forge::ForgeError::new("role_locked", "هذا اللون مقفل. افتح القفل أولاً.").into();

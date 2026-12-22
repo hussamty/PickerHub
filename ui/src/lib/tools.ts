@@ -8,6 +8,9 @@ export const TOOLS = [
   { title: "السجل", icon: "history", about: "الألوان التي التقطتها مؤخراً" },
   { title: "باقة اليوم", icon: "sparkles", about: "باقة ألوان من الطبيعة كل 24 ساعة" },
   { title: "صانع السمات", icon: "wand", about: "حوّل صورة إلى نظام ألوان جاهز للإنتاج" },
+  { title: "مكتشف الخطوط", icon: "typography", about: "اعرف الخط الذي كُتبت به صورتك، واختر بديلاً مفتوحاً" },
 ] as const;
 /** Theme Forge's place in the navigation: an image dropped while it is open is read there. */
 export const FORGE_PAGE = 7;
+/** Font Finder's place: it reads an image dropped while it is open, and loads only when first shown. */
+export const FONT_PAGE = 8;

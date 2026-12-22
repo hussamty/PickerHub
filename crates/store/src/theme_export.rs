@@ -12,11 +12,12 @@
 //! so.
 use crate::error::StoreError;
 use crate::export::dtcg_color;
+use crate::type_export;
 use pickerhub::color::TONE_STEPS;
 use pickerhub::forge::{MODES, ROLES, ThemeDocument};
 use serde_json::{Value, json};
 
-pub const THEME_FORMATS: [&str; 3] = ["css", "tailwind", "tokens"];
+pub const THEME_FORMATS: [&str; 5] = ["css", "tailwind", "tokens", "flutter", "pubspec"];
 
 fn no_modes() -> StoreError {
     StoreError::invalid("no_modes", "اختر وضعاً واحداً على الأقل للتصدير.")
@@ -43,10 +44,19 @@ fn chosen<'a>(doc: &'a ThemeDocument, modes: &[String]) -> Result<Vec<&'a str>, 
 
 /// The theme in one of [`THEME_FORMATS`].
 pub fn render(doc: &ThemeDocument, format: &str, modes: &[String]) -> Result<String, StoreError> {
+    // Flutter's formats carry the theme's fonts alone, which have no modes.
+    if matches!(format, "flutter" | "pubspec") {
+        return type_export::render(&doc.typography, format);
+    }
     let modes = chosen(doc, modes)?;
+    // The fonts follow the colors, in a part of their own; without any, nothing is added.
+    let fonts = || match doc.typography.is_empty() {
+        true => Ok(String::new()),
+        false => type_export::render(&doc.typography, format).map(|text| format!("\n{text}")),
+    };
     match format {
-        "css" => Ok(css(doc, &modes)),
-        "tailwind" => Ok(tailwind(doc, &modes)),
+        "css" => Ok(css(doc, &modes) + &fonts()?),
+        "tailwind" => Ok(tailwind(doc, &modes) + &fonts()?),
         "tokens" => Ok(tokens(doc, &modes)),
         _ => Err(bad_format()),
     }
@@ -68,6 +78,8 @@ pub fn file_name(doc: &ThemeDocument, format: &str) -> String {
     let ext = match format {
         "tailwind" => "tailwind.css",
         "tokens" => "tokens.json",
+        "flutter" => "dart",
+        "pubspec" => "pubspec.yaml",
         _ => "css",
     };
     format!("{}.{ext}", name.trim())
@@ -322,6 +334,10 @@ pub fn tokens(doc: &ThemeDocument, modes: &[&str]) -> String {
             })
             .collect();
         root.push((mode.to_string(), Node::Group(roles)));
+    }
+    if !doc.typography.is_empty() {
+        let group = type_export::token_group(&doc.typography);
+        root.push(("typography".to_string(), Node::Leaf(group)));
     }
     print(&Node::Group(root), 0) + "\n"
 }

@@ -3,8 +3,10 @@
 mod capture;
 mod commands;
 mod edit;
+mod fonts;
 mod images;
 mod lens;
+mod region;
 mod shot;
 mod state;
 mod support;
@@ -26,6 +28,11 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--version") {
         println!("PickerHub {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    // The font engine is this same program without a window (src-tauri/src/fonts/host.rs).
+    if args.get(1).is_some_and(|a| a == fonts::wire::FLAG) {
+        fonts::host::run(&args[2..]);
         return;
     }
     // --preview-envelope opens the palette-of-the-day envelope in a throwaway library.
@@ -56,21 +63,28 @@ fn main() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(WINDOW_STATE)
-                .with_denylist(&[
-                    "lens",
-                    "overlay-0",
-                    "overlay-1",
-                    "overlay-2",
-                    "overlay-3",
-                    "overlay-4",
-                    "overlay-5",
-                ])
+                .with_denylist(
+                    &[
+                        "lens",
+                        "overlay-0",
+                        "overlay-1",
+                        "overlay-2",
+                        "overlay-3",
+                        "overlay-4",
+                        "overlay-5",
+                    ]
+                    .into_iter()
+                    .chain(region::LABELS)
+                    .collect::<Vec<_>>(),
+                )
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(system::System::default())
+        .manage(fonts::sources::Sources::default())
+        .manage(fonts::engine::Engine::default())
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
@@ -92,6 +106,7 @@ fn main() {
             system::observe(window, event);
         })
         .manage(lens::Lens::default())
+        .manage(region::Regions::default())
         .invoke_handler(tauri::generate_handler![
             commands::boot,
             commands::describe,
@@ -120,6 +135,30 @@ fn main() {
             images::cancel_image,
             images::analyze_image_file,
             images::paste_image,
+            fonts::font_open,
+            fonts::font_open_file,
+            fonts::font_paste,
+            fonts::font_capture,
+            region::region_still,
+            region::region_done,
+            region::region_next,
+            fonts::font_adopt,
+            fonts::font_release,
+            fonts::font_lines,
+            fonts::font_crop,
+            fonts::font_match,
+            fonts::font_cancel,
+            fonts::font_draw,
+            fonts::font_refresh,
+            fonts::font_import,
+            fonts::font_remove,
+            fonts::font_license,
+            fonts::font_save,
+            fonts::font_link,
+            fonts::font_find,
+            fonts::font_portable,
+            fonts::font_code,
+            fonts::font_close,
             capture::pick,
             capture::pick_many,
             lens::lens_sample,

@@ -16,6 +16,7 @@
   import ForgeRoles from "./ForgeRoles.svelte";
   import ForgeContrast from "./ForgeContrast.svelte";
   import ForgeChanges from "./ForgeChanges.svelte";
+  import ForgeFonts from "./ForgeFonts.svelte";
   import ForgeExport from "./ForgeExport.svelte";
 
   let { theme, onopen }: { theme: ThemeDocument; onopen: (id: string) => void } = $props();
@@ -159,8 +160,10 @@
           <ForgeRoles {theme} />
         {:else if forge.panel === 1}
           <ForgeContrast {theme} />
-        {:else}
+        {:else if forge.panel === 2}
           <ForgeChanges {theme} />
+        {:else}
+          <ForgeFonts {theme} />
         {/if}
       </div>
     </section>

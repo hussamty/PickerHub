@@ -1,0 +1,100 @@
+{
+  "cairo": {
+    "latin": [
+      "titilliumweb"
+    ]
+  },
+  "heebo": {
+    "latin": [
+      "roboto",
+      "vazirmatn"
+    ]
+  },
+  "ibmplexsans": {
+    "latin": [
+      "ibmplexsansarabic"
+    ]
+  },
+  "ibmplexsansarabic": {
+    "latin": [
+      "ibmplexsans"
+    ]
+  },
+  "mada": {
+    "latin": [
+      "sourcesans3"
+    ]
+  },
+  "notokufiarabic": {
+    "latin": [
+      "notosans",
+      "notosansarabic"
+    ]
+  },
+  "notonaskharabic": {
+    "latin": [
+      "notonastaliqurdu"
+    ]
+  },
+  "notonastaliqurdu": {
+    "latin": [
+      "notonaskharabic",
+      "notoserif"
+    ]
+  },
+  "notosans": {
+    "latin": [
+      "notosansarabic",
+      "notokufiarabic"
+    ]
+  },
+  "notosansarabic": {
+    "latin": [
+      "notosans",
+      "notokufiarabic"
+    ]
+  },
+  "notoserif": {
+    "latin": [
+      "notonastaliqurdu"
+    ]
+  },
+  "nunito": {
+    "latin": [
+      "nunitosans"
+    ]
+  },
+  "nunitosans": {
+    "latin": [
+      "nunito"
+    ]
+  },
+  "roboto": {
+    "latin": [
+      "heebo",
+      "vazirmatn",
+      "robotocondensed"
+    ]
+  },
+  "robotocondensed": {
+    "latin": [
+      "roboto"
+    ]
+  },
+  "sourcesans3": {
+    "latin": [
+      "mada"
+    ]
+  },
+  "titilliumweb": {
+    "latin": [
+      "cairo"
+    ]
+  },
+  "vazirmatn": {
+    "latin": [
+      "roboto",
+      "heebo"
+    ]
+  }
+}

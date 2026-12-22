@@ -5,6 +5,7 @@
 import { app } from "./lib/app.svelte";
 import { images } from "./lib/images.svelte";
 import { forge } from "./lib/forge.svelte";
+import { fonts } from "./lib/fonts.svelte";
 import { ipc } from "./lib/ipc";
 import { TOOLS } from "./lib/tools";
 
@@ -34,10 +35,15 @@ export function install(violations: string[]) {
       const bytes = Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));
       images.result = await ipc.analyzeImage(bytes, name);
     },
+    /** Image analysis' interface state (lib/images.svelte.ts). */
+    colors: () => images,
     report: (text: string) => ipc.qaReport(text),
     app,
     /** Theme Forge's interface state (lib/forge.svelte.ts). */
     forge,
+    /** Font Finder's state (lib/fonts.svelte.ts), and how many tools there are. */
+    fonts,
+    tools: TOOLS.length,
     /** Drops a PNG on the window the way a file manager does, through components/DropImage. */
     drop: (url: string, name = "test.png") => {
       const bytes = Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));

@@ -65,3 +65,26 @@ pub fn qa_report(app: tauri::AppHandle, text: String) -> Result<(), String> {
         Err("not a QA build".into())
     }
 }
+
+/// QA builds take what a system dialog would return from the environment, since a script cannot
+/// work one: `PICKERHUB_CHOOSE` names a file or folder, `PICKERHUB_SAVES` a folder to save into.
+#[cfg(feature = "qa")]
+fn preset(name: &str) -> Option<std::path::PathBuf> {
+    std::env::var_os(name).map(Into::into)
+}
+#[cfg(not(feature = "qa"))]
+fn preset(_name: &str) -> Option<std::path::PathBuf> {
+    None
+}
+/// The file named in the file `PICKERHUB_CHOOSE` points to, so that a test can change its mind.
+pub fn chosen() -> Option<std::path::PathBuf> {
+    let list = std::fs::read_to_string(preset("PICKERHUB_CHOOSE")?).ok()?;
+    Some(list.trim().into())
+}
+pub fn saves() -> Option<std::path::PathBuf> {
+    preset("PICKERHUB_SAVES")
+}
+/// Whether a QA test is running, which must not open the tester's browser.
+pub fn testing() -> bool {
+    preset("PICKERHUB_SAVES").is_some()
+}

@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
   "description": "The workbench window: core events and window controls only. Files, clipboard and dialogs go through the app's own commands, and the window is shown by the app (show_window), never by the page.",
-  "windows": ["main", "lens", "overlay-*"],
+  "windows": ["main", "lens", "overlay-*", "region-*"],
   "permissions": [
     "core:event:default",
     "core:window:allow-minimize",

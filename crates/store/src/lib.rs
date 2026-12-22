@@ -7,6 +7,7 @@ pub mod history;
 pub mod model;
 pub mod persist;
 pub mod theme_export;
+pub mod type_export;
 pub mod writer;
 
 pub use error::{ErrorBody, StoreError};

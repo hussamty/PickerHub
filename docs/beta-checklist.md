@@ -40,6 +40,20 @@ Mark each line **pass**, **fail** (with what you saw) or **n/a**.
 | Wayland: declining consent leaves a clear message and the system picker still works | | | | n/a | n/a |
 | macOS: the first pick asks for screen recording permission and works after it is granted | n/a | n/a | n/a | n/a | |
 
+### Font Finder
+
+| Check | GNOME Wayland | KDE Wayland | X11 (any) | Windows | macOS |
+| --- | --- | --- | --- | --- | --- |
+| The example is read and matched in both languages with the network off, on a computer without Tesseract | | | | | |
+| A line in a font you installed yourself is found, and its license is not claimed | | | | | |
+| Capture text region: the rectangle's pixels, sharp, arrive in Font Finder on every display and scale | | | | | |
+| Capture text region: Escape cancels, and the window comes back | | | | | |
+| Capture text region while screen sharing is on: the shared picture is used and sharing goes on | | | | n/a | n/a |
+| Capture text region without permission: a clear message, and everything else still works | | | n/a | n/a | |
+| Save font and license, then open the archive | | | | | |
+| Add the expanded pack, restart, remove it | | | | | |
+| Two minutes after the last match no `--font-engine` process is left | | | | | |
+
 ## 3. Displays
 
 | Check | Result |

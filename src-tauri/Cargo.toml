@@ -1,6 +1,6 @@
 [package]
 name = "pickerhub-app"
-version = "2.0.1-beta.1"
+version = "2.0.1-beta.2"
 edition = "2024"
 license = "MIT"
 description = "PickerHub desktop app on Tauri 2"
@@ -38,7 +38,12 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 pickerhub = { path = ".." }
 pickerhub-store = { path = "../crates/store" }
 pickerhub-capture = { path = "../crates/capture" }
+pickerhub-fonts = { path = "../crates/fonts" }
+tauri-plugin-opener = "2"
 tokio = { version = "1", features = ["time", "sync"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ashpd = { version = "0.14", default-features = false, features = ["tokio", "global_shortcuts"] }
@@ -47,3 +52,6 @@ webkit2gtk = "2.0"
 gtk = "0.18"
 cairo-rs = { version = "0.18", features = ["png"] }
 gio = "0.18"
+
+[dev-dependencies]
+tempfile = "3"

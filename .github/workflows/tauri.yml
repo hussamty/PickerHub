@@ -16,7 +16,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y dbus libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev xvfb fonts-noto-core python3-pil python3-dbus python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire pipewire pipewire-bin wireplumber x11-utils libxtst6
+          sudo apt-get install -y dbus libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev xvfb fonts-noto-core python3-pil python3-dbus python3-gi gir1.2-gstreamer-1.0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire pipewire pipewire-bin wireplumber x11-utils libxtst6 libraqm0
       - run: rustup update stable && rustup default stable
       - run: npm ci --prefix ui
       - run: npm --prefix ui run check
@@ -36,6 +36,8 @@ jobs:
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/workbench_regressions.py
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/save_recovery.py
           xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/font_finder.py
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/region_capture.py
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/run_portal_test.sh
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
           dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/tray_state.py

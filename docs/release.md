@@ -97,6 +97,22 @@ signed with no other change.
 To withdraw a bad release, publish a newer one; never re-use a version. Deleting a release's
 `latest.json` stops new offers but cannot recall installs already made.
 
+## The expanded font pack
+
+Font Finder works without it. To offer it, build it from the reviewed lock and attach it to the release
+beside the installers; the app never downloads it, people add it in **Font Finder → Fonts → Add fonts**.
+
+```bash
+python3 scripts/font_catalog.py fetch
+```
+
+```bash
+python3 scripts/font_catalog.py pack
+```
+
+The file is `dist/fonts/PickerHub-open-fonts.phfonts`; the same lock always gives the same bytes. Run
+`python3 scripts/font_catalog.py check --links` first, and `tests/font_pack.py` on the result.
+
 ## Building a release locally
 
 Without the keys you can still check the packaging (the result is unsigned and has no updater):

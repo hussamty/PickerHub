@@ -1,0 +1,16 @@
+[package]
+name = "pickerhub-ocr"
+version = "2.0.1-beta.2"
+edition = "2024"
+license = "MIT"
+description = "PickerHub local text recognition: Tesseract's LSTM engine, built in, for English and Arabic"
+build = "build.rs"
+links = "pickerhub_tesseract"
+
+[dependencies]
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[build-dependencies]
+cc = { version = "1", features = ["parallel"] }

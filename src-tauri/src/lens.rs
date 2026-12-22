@@ -284,9 +284,27 @@ pub async fn shared(app: &AppHandle, multiple: bool) -> Outcome {
     outcome
 }
 
+/// One still frame from every shared stream when sharing is already on; `None` when it is not. It
+/// never starts sharing, and leaves it as it was.
+#[cfg(target_os = "linux")]
+pub async fn frozen_streams(
+    app: &AppHandle,
+) -> Result<Option<Vec<pickerhub_capture::screencast::Frozen>>, CaptureError> {
+    let lens = app.state::<Lens>();
+    let mut sharing = lens.sharing.lock().await;
+    let Some(sharing) = sharing.as_mut() else {
+        return Ok(None);
+    };
+    let mut frames = Vec::new();
+    for stream in sharing.streams.iter_mut() {
+        frames.extend(stream.freeze(true, std::time::Duration::from_millis(400))?);
+    }
+    Ok(Some(frames))
+}
+
 /// The monitors as GTK sees them, in logical pixels: (x, y, width, height).
 #[cfg(target_os = "linux")]
-async fn gdk_monitors(app: &AppHandle) -> Vec<(i32, i32, i32, i32)> {
+pub async fn gdk_monitors(app: &AppHandle) -> Vec<(i32, i32, i32, i32)> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let _ = app.run_on_main_thread(move || {
         use gtk::gdk::prelude::MonitorExt;

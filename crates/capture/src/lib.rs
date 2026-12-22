@@ -10,6 +10,8 @@
 //! Every backend returns `Ok(None)` when the user cancels (Escape, or the system dialog's cancel).
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+pub mod region;
 #[cfg(target_os = "linux")]
 pub mod screencast;
 #[cfg(target_os = "linux")]

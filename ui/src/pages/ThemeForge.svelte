@@ -55,11 +55,11 @@
     read(async (ticket) => {
       const buffer = await file.arrayBuffer();
       if (!forge.extraction.current(ticket)) return null;
-      return ipc.analyzeImage(new Uint8Array(buffer), file.name, COUNT);
+      return ipc.analyzeImage(new Uint8Array(buffer), file.name, COUNT, "forge");
     });
   }
-  const choose = () => read(() => ipc.analyzeImageFile(COUNT));
-  const pasteImage = () => read(() => ipc.pasteImage(COUNT));
+  const choose = () => read(() => ipc.analyzeImageFile(COUNT, "forge"));
+  const pasteImage = () => read(() => ipc.pasteImage(COUNT, "forge"));
   function cancel() {
     // Stops the engine only for this page's own read: it reads one image at a time for every page.
     const reading = forge.busy;

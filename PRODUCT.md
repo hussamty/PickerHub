@@ -12,7 +12,7 @@ Designers and developers building color systems from reference images. Give visu
 
 ## Product purpose
 
-PickerHub is a desktop color workbench. Theme Forge turns a local image into editable light and dark roles with contrast checks, suggested repairs and exportable files.
+PickerHub is a desktop color workbench. Theme Forge turns a local image into editable light and dark roles with contrast checks, suggested repairs and exportable files. Font Finder names the font in a picture, in Arabic and English, from the fonts at hand, and offers open ones to use instead.
 
 ## Operating context
 

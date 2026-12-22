@@ -247,12 +247,17 @@ pub fn copy(
 
 // ---------- Files: every read and write goes through a system dialog the user answers ----------
 
-fn save_dialog(
+pub fn save_dialog(
     app: &AppHandle,
     name: &str,
     text: impl AsRef<[u8]>,
 ) -> Result<Option<String>, AppError> {
     let ext = name.rsplit('.').next().unwrap_or("txt").to_string();
+    if let Some(folder) = crate::shot::saves() {
+        return pickerhub_store::atomic_write(&folder.join(name), text.as_ref())
+            .map(|()| Some(name.to_string()))
+            .map_err(|e| AppError::new("save_failed", "تعذّر حفظ الملف").with_detail(e));
+    }
     let Some(path) = app
         .dialog()
         .file()

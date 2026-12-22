@@ -1,3 +1,13 @@
+# 2.0.1-beta.2 — Font Finder
+
+- Find the font in a picture with **Font Finder**, the ninth tool (Ctrl+9). Choose, paste or drop a picture, or capture a part of the screen; mark a line of Arabic or English text and PickerHub compares its letters with the fonts on your computer and with 26 open families that come with the app. It works offline: no account, no service, and the picture is never saved.
+- Correct the text it read and the match runs again. Compare the picture's letters with a font side by side or laid over them, and see why an answer is certain, close or not known. A font that is not on your computer or in the catalog cannot be named; the page says so and offers up to three open fonts that look like it.
+- Save an open font together with its license, open its official page, or copy its CSS, Tailwind v4, Design Tokens or Flutter code. A font counts as open only when its file matches a reviewed one, byte for byte.
+- Add a font file, a folder or a PickerHub font pack in Font Finder's **Fonts**. Nothing is installed in the system.
+- Give a theme its fonts in Theme Forge: headings and body text, separately for Arabic and English. Every choice can be undone, themes without fonts are stored and exported exactly as before, and exports gain Flutter text styles and a pubspec part.
+- Send the picture open in Image Analysis or Theme Forge to Font Finder with **Find fonts in this image**.
+- Building from source now needs a C++ compiler: the text recognizer, Tesseract 5.5.1, is compiled into the app.
+
 # 2.0.1-beta.1 — Theme Forge's preview studio
 
 - Try a theme on five sample screens in Interactive preview: a dashboard, settings, a store, a bilingual reader and a new sheet of states that shows every button, field, choice, message and badge in each of its states at once. The dashboard's search filters its projects down to an empty result, its bell opens the notifications and its sections scroll into view; the settings confirm a deletion in a dialog; the store's cover comes in the picture's own colors and adding to the cart shows a toast with Undo.

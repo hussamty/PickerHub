@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, HashSet};
 pub mod contrast;
 pub mod ops;
 pub mod rules;
+pub mod typography;
 
 /// The document format. A file written by a newer PickerHub (a higher number) is never opened
 /// here: [`migrate`] refuses it rather than lose what it does not understand.
@@ -323,6 +324,10 @@ pub struct ThemeDocument {
     pub findings: Vec<Finding>,
     pub changes: Vec<Change>,
     pub export: ExportInfo,
+    /// The fonts chosen for headings and body text, if any ([`typography`]). Absent from a theme that
+    /// has none, so color-only themes stay as they were written.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub typography: typography::Typography,
     /// Fields a newer PickerHub added within the same schema, kept and written back unchanged.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -342,6 +347,7 @@ impl Default for ThemeDocument {
             findings: Vec::new(),
             changes: Vec::new(),
             export: ExportInfo::default(),
+            typography: BTreeMap::new(),
             extra: Map::new(),
         }
     }
@@ -485,6 +491,7 @@ pub fn validate(doc: &ThemeDocument) -> bool {
         && changes_ok
         && source_ok
         && export_ok
+        && typography::is_typography(&doc.typography)
         && doc.findings.len() <= PAIRS.len() * MODES.len() * 2
 }
 

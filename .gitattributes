@@ -1,0 +1,4 @@
+# Checked byte for byte or compiled as released: git must never change their line endings.
+src-tauri/resources/** -text
+catalog/** -text
+crates/ocr/vendor/** -text

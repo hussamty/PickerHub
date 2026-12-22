@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Drop an image anywhere in the window: Image analysis opens and reads it, or Theme Forge when it is
-  // the page on show, which turns it into a theme. The whole window is the
+  // Drop an image anywhere in the window: Image analysis opens and reads it, unless the page on show
+  // is Theme Forge, which turns it into a theme, or Font Finder, which looks at its text. The whole window is the
   // target, so a drop that misses the page's own area is never lost, and every drop of a file or a
   // link is held here: left to itself the WebView would navigate away to show the dropped file.
   // Drags made inside the page (the library's swatches) carry neither and pass through untouched.
@@ -9,7 +9,8 @@
   import { t } from "../lib/i18n";
   import { images, isImage } from "../lib/images.svelte";
   import { forge } from "../lib/forge.svelte";
-  import { FORGE_PAGE } from "../lib/tools";
+  import { fonts } from "../lib/fonts.svelte";
+  import { FONT_PAGE, FORGE_PAGE } from "../lib/tools";
   import Icon from "./Icon.svelte";
 
   let active = $state(false);
@@ -72,6 +73,7 @@
       }
       app.settingsOpen = false;
       if (app.page === FORGE_PAGE) forge.pending = file;
+      else if (app.page === FONT_PAGE) fonts.pending = file;
       else {
         images.pending = file;
         app.page = 3;
@@ -102,7 +104,7 @@
   <div class="drop" aria-hidden="true">
     <div class="note glass glass-thick glass-floating">
       <Icon name="photo" size={20} />
-      <span>{app.page === FORGE_PAGE ? t("أفلت الصورة لتوليد سمة منها") : t("أفلت الصورة لاستخراج ألوانها")}</span>
+      <span>{app.page === FORGE_PAGE ? t("أفلت الصورة لتوليد سمة منها") : app.page === FONT_PAGE ? t("أفلت الصورة لمعرفة خطها") : t("أفلت الصورة لاستخراج ألوانها")}</span>
     </div>
   </div>
 {/if}
