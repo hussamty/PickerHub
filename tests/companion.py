@@ -71,6 +71,8 @@ PHONE = HEAD + r"""
     check("Each press keeps the color, once, and selects it in the app", camera.taken.join() === "#1C63C7,#D8497B" && app.ws.color === "#D8497B", camera.taken);
     button("Save as palette").click();
     await until(() => $("[role=dialog] form input"));
+    const named = $("[role=dialog]").getBoundingClientRect();
+    check("A sheet with a field stands clear of the keyboard, so it doesn't move when that opens", named.bottom < innerHeight / 2, [named.top, named.bottom, innerHeight]);
     const field = $("[role=dialog] form input"); field.value = "Street"; field.dispatchEvent(new Event("input", { bubbles: true })); await wait(40);
     $("[role=dialog] form").requestSubmit();
     await until(() => app.ws.palettes.some((p) => p.name === "Street" && p.colors.length === 2), "the palette");

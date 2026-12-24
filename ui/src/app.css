@@ -596,6 +596,12 @@
 :root.phone .desk {
   display: none !important;
 }
+/* A phone's keyboard shortens the page. A sheet with a field to type in stands near the top from the start, so
+   that it doesn't move away under the finger when the keyboard opens. */
+:root.phone .sheet:has(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])) {
+  margin-top: calc(var(--edge-top, 0px) + 64px);
+  margin-bottom: auto;
+}
 
 /* An empty dir="auto" field resolves to left-to-right; keep a right-to-left placeholder in place. */
 input[dir="auto"]:placeholder-shown {
