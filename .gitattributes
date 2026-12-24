@@ -2,3 +2,4 @@
 src-tauri/resources/** -text
 catalog/** -text
 crates/ocr/vendor/** -text
+tests/fixtures/weekly/** -text
