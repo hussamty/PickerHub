@@ -9,7 +9,7 @@
   import { t } from "../lib/i18n";
   import { images } from "../lib/images.svelte";
   import Icon from "../components/Icon.svelte";
-  import { camera } from "./camera.svelte";
+  import { camera } from "./viewfinder.svelte";
 
   let video: HTMLVideoElement;
   let stage = $state<HTMLElement>();

@@ -32,7 +32,7 @@ code or by file: nothing is synchronized.
 | `mobile/gen/android/app/src/main/AndroidManifest.xml` | The two permissions: camera and vibration |
 | `crates/shell` | The library, its edits and the commands both apps use |
 | `ui/mobile.html`, `ui/src/mobile/App.svelte` | The shell around the pages: header, bottom bar, going back |
-| `ui/src/mobile/Camera.svelte`, `camera.svelte.ts`, `camera.ts` | The camera page, its state, and its arithmetic with tests |
+| `ui/src/mobile/Camera.svelte`, `viewfinder.svelte.ts`, `camera.ts` | The camera page, its state, and its arithmetic with tests |
 | `ui/src/mobile/bridge.ts` | Where a phone differs in what the pages ask for, so the pages need not know |
 
 Four things differ from the desktop and are easy to break:

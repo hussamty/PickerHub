@@ -10,4 +10,4 @@ bridge();
 mount(App, { target: document.getElementById("app")! });
 watchForQa();
 // Tests have no camera and no file picker: they bring frames and files of their own.
-if ((window as unknown as { __PICKERHUB_QA__?: boolean }).__PICKERHUB_QA__) void Promise.all([import("./camera.svelte"), import("./bridge")]).then(([{ camera }, { pickWith }]) => Object.assign(window, { __phone: { camera, pickWith } }));
+if ((window as unknown as { __PICKERHUB_QA__?: boolean }).__PICKERHUB_QA__) void Promise.all([import("./viewfinder.svelte"), import("./bridge")]).then(([{ camera }, { pickWith }]) => Object.assign(window, { __phone: { camera, pickWith } }));
