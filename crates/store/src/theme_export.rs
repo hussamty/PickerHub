@@ -209,10 +209,15 @@ fn follows_system(modes: &[&str]) -> bool {
 
 pub fn css(doc: &ThemeDocument, modes: &[&str]) -> String {
     let mut lines = summary(doc, modes);
+    let of = match doc.source.kind.as_str() {
+        "palette" => "palette",
+        _ => "image",
+    };
     lines.insert(
         1,
-        "Primitives are the image's colors and their shades; roles point at a color in each mode."
-            .into(),
+        format!(
+            "Primitives are the {of}'s colors and their shades; roles point at a color in each mode."
+        ),
     );
     let mut out = comment(&lines);
     out += &format!(":root {{\n{}}}\n", declarations(&primitive_vars(doc), "  "));
@@ -473,7 +478,9 @@ mod tests {
         );
         assert!(at("\"50\"") < at("\"500\"") && at("\"500\"") < at("\"950\""));
         // The palette importer follows the aliases.
-        let p = crate::export::import_file("Sunset.tokens.json", text.as_bytes()).unwrap();
+        let p = crate::import::import_file("Sunset.tokens.json", text.as_bytes())
+            .unwrap()
+            .palette;
         let find = |name: &str| {
             p.colors
                 .iter()

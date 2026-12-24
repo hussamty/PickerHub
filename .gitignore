@@ -8,3 +8,5 @@ __pycache__/
 /ui/dist/
 /src-tauri/gen/
 /prototypes/*/target/
+/ui/dist-mobile/
+/mobile/gen/schemas/

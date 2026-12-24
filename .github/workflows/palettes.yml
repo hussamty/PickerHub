@@ -1,0 +1,49 @@
+# Checks, signs and publishes the weekly palettes (docs/daily-palette.md). Started by hand, after the week's
+# palettes have been approved and merged.
+name: Weekly palettes
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: palettes
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PUBKEY: ${{ vars.PICKERHUB_PALETTES_PUBKEY }}
+    steps:
+      - uses: actions/checkout@v4
+      # Node 24 runs the sheet's TypeScript as it is.
+      - uses: actions/setup-node@v4
+        with: {node-version: '24', cache: npm, cache-dependency-path: ui/package-lock.json}
+      - run: rustup update stable && rustup default stable
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.PALETTES_SIGNING_KEY }}
+        run: |
+          if [ -z "$PUBKEY" ] || [ -z "$KEY" ]; then
+            echo "Set PICKERHUB_PALETTES_PUBKEY (variable) and PALETTES_SIGNING_KEY (secret); see docs/daily-palette.md." >&2
+            exit 1
+          fi
+      - name: Check the palettes
+        run: python3 scripts/palettes.py --weekly
+      - name: Tauri CLI
+        run: npm --prefix ui ci
+      - name: Sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PALETTES_SIGNING_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.PALETTES_SIGNING_KEY_PASSWORD }}
+        run: ui/node_modules/.bin/tauri signer sign dist/palettes/weekly.json
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view palettes > /dev/null 2>&1 || gh release create palettes --title "Weekly palettes" --notes "The file PickerHub reads for its weekly palettes. Not an app release." --latest=false
+          gh release upload palettes dist/palettes/weekly.json dist/palettes/weekly.json.sig --clobber

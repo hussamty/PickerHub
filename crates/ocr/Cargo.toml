@@ -1,6 +1,6 @@
 [package]
 name = "pickerhub-ocr"
-version = "2.0.1-beta.2"
+version = "2.1.0-beta.1"
 edition = "2024"
 license = "MIT"
 description = "PickerHub local text recognition: Tesseract's LSTM engine, built in, for English and Arabic"

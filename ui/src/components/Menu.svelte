@@ -13,8 +13,8 @@
   const rows = $derived(
     items.map((item) =>
       typeof item === "string"
-        ? { label: t(item), hint: "", danger: item.startsWith("حذف") }
-        : { label: item.raw ? item.label : t(item.label), hint: item.hint ?? "", danger: !!item.danger },
+        ? { label: t(item), hint: "", danger: item.startsWith("حذف"), colors: [] }
+        : { label: item.raw ? item.label : t(item.label), hint: item.hint ?? "", danger: !!item.danger, colors: item.colors ?? [] },
     ),
   );
   const id = `menu-${Math.random().toString(36).slice(2, 8)}`;
@@ -89,7 +89,8 @@
   <p class="title" {id} dir="auto">{title}</p>
   {#each rows as row, i}
     <button role="menuitem" tabindex="-1" class:danger={row.danger} onclick={() => onpick(i)}>
-      <span class="label">{row.label}</span>
+      <span class="label" dir="auto">{row.label}</span>
+      {#if row.colors.length}<span class="colors" aria-hidden="true">{#each row.colors as hex}<i style:background={hex}></i>{/each}</span>{/if}
       {#if row.hint}<span class="hint code">{row.hint}</span>{/if}
     </button>
   {/each}
@@ -206,6 +207,17 @@
   }
   button:active {
     box-shadow: var(--glass-pressed-shadow);
+  }
+  .colors {
+    display: flex;
+    margin-inline-start: auto;
+    border-radius: 5px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .colors i {
+    width: 12px;
+    height: 16px;
   }
   .label {
     overflow: hidden;

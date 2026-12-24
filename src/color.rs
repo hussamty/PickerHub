@@ -20,6 +20,24 @@ pub const TONE_STEPS: [(u16, f64); 11] = [
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Color(pub u8, pub u8, pub u8);
 
+/// The most chroma sRGB can show at an OKLCH lightness and hue.
+pub fn max_chroma(l: f64, h: f64) -> f64 {
+    let (s, co) = h.to_radians().sin_cos();
+    let (mut low, mut high) = (0., 0.4);
+    for _ in 0..24 {
+        let mid = (low + high) / 2.;
+        if Color::oklab_linear([l, mid * co, mid * s])
+            .iter()
+            .all(|v| (-1e-6..=1. + 1e-6).contains(v))
+        {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    low
+}
+
 impl Color {
     pub fn unpack(n: u32) -> Self {
         Self((n >> 16) as u8, (n >> 8) as u8, n as u8)
@@ -81,13 +99,16 @@ impl Color {
     }
     /// OKLab coordinates: equal distances look about equally different, which RGB distances do not.
     pub fn oklab(self) -> [f64; 3] {
-        let [r, g, b] = self.channels().map(|v| {
+        Self::linear_oklab(self.channels().map(|v| {
             if v <= 0.04045 {
                 v / 12.92
             } else {
                 ((v + 0.055) / 1.055).powf(2.4)
             }
-        });
+        }))
+    }
+    /// OKLab from linear-light sRGB; channels outside 0..1 are colors outside sRGB.
+    pub(crate) fn linear_oklab([r, g, b]: [f64; 3]) -> [f64; 3] {
         let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
         let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
         let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
@@ -99,7 +120,7 @@ impl Color {
     }
     /// Linear-light sRGB channels for OKLab coordinates, before any clipping: a channel outside
     /// 0..1 means the color lies outside sRGB.
-    fn oklab_linear([l, a, b]: [f64; 3]) -> [f64; 3] {
+    pub(crate) fn oklab_linear([l, a, b]: [f64; 3]) -> [f64; 3] {
         let l_ = l + 0.396_337_777_4 * a + 0.215_803_757_3 * b;
         let m_ = l - 0.105_561_345_8 * a - 0.063_854_172_8 * b;
         let s_ = l - 0.089_484_177_5 * a - 1.291_485_548 * b;
@@ -213,8 +234,24 @@ impl Color {
             .find(|c| c.ratio(bg) >= 4.5)
             .unwrap_or(end)
     }
+    /// `hsl()` with one decimal where it is needed: the least that gives the same color back, for every one
+    /// of them. The interface writes it the same way (`formatsForHex` in ui/src/lib/color-tools.ts).
+    pub fn hsl_text(self) -> String {
+        let (h, s, l, _, _) = self.hs();
+        let tenth = |v: f64| {
+            let n = (v * 10.).round() / 10.;
+            if n.fract() == 0. {
+                format!("{n:.0}")
+            } else {
+                format!("{n:.1}")
+            }
+        };
+        let hue = tenth(h);
+        let hue = if hue == "360" { "0" } else { &hue };
+        format!("hsl({hue}, {}%, {}%)", tenth(s * 100.), tenth(l * 100.))
+    }
     pub fn describe(self) -> Value {
-        let (h, s, l, sv, v) = self.hs();
+        let (h, _, _, sv, v) = self.hs();
         let h = h.round() as i32 % 360;
         let pct = |a: f64| (100. * a).round() as i32;
         let [r, g, b] = self.channels();
@@ -240,12 +277,14 @@ impl Color {
         json!({"hex":self.hex(),"name":name.arabic,"english":name.english,"reference":Color::unpack(name.reference).hex(),
         "base":name.family.arabic(),"family":name.family.english(),"tone":tone,"previous":{"name":previous.0,"english":previous.1},"shade":shade,"hue":h,
         "ink":self.ink().hex(),"formats":{"HEX":self.hex(),"RGB":format!("rgb({}, {}, {})",self.0,self.1,self.2),
-        "RGBA":format!("rgba({}, {}, {}, 1)",self.0,self.1,self.2),"HSL":format!("hsl({h}, {}%, {}%)",pct(s),pct(l)),
+        "RGBA":format!("rgba({}, {}, {}, 1)",self.0,self.1,self.2),"HSL":self.hsl_text(),
         "HSV":hsv,"HSB":hsv,"OKLCH":oklch,"CMYK":format!("{}%, {}%, {}%, {}%",cmy(r),cmy(g),cmy(b),pct(1.-v))}})
     }
+    /// Colors that go with this one. The hue turns in OKLCH, where a turn keeps the lightness people see:
+    /// turned in HSL, a yellow and its blue have the same number and nothing like the same brightness.
     pub fn harmonies(self, kind: u32) -> Vec<String> {
-        let (h, s, l, _, _) = self.hs();
-        let rot = |angle: f64| Self::from_hsl(h + angle, s, l);
+        let (l, c, h) = crate::names::oklch(self);
+        let rot = |angle: f64| Self::from_oklch_mapped(l, c, h + angle);
         let colors = match kind {
             0 => vec![rot(-60.), rot(-30.), self, rot(30.), rot(60.)],
             1 => vec![self, rot(180.)],
@@ -258,6 +297,8 @@ impl Color {
                 self.mix(Self(255, 255, 255), 0.32),
                 self.mix(Self(255, 255, 255), 0.65),
             ],
+            6 => vec![self, rot(90.), rot(180.), rot(270.)],
+            7 => vec![self, rot(60.), rot(180.), rot(240.)],
             _ => vec![self, self.ink(), self.suggestion(self)],
         };
         colors.into_iter().map(|c| c.hex()).collect()
@@ -269,6 +310,22 @@ mod tests {
     use super::*;
     fn hex(s: &str) -> Color {
         Color::unpack(u32::from_str_radix(&s[1..], 16).unwrap())
+    }
+    #[test]
+    fn copied_hsl_converts_back_to_the_same_color() {
+        for r in (0..=255).step_by(3) {
+            for g in (0..=255).step_by(5) {
+                for b in 0..=255 {
+                    let c = Color(r, g, b);
+                    let text = c.hsl_text();
+                    let back = crate::css_color::read(&text).map(|x| x.color);
+                    assert_eq!(back, Some(c), "{} as {text}", c.hex());
+                }
+            }
+        }
+        assert_eq!(hex("#336699").hsl_text(), "hsl(210, 50%, 40%)");
+        assert_eq!(hex("#87CEEB").hsl_text(), "hsl(197.4, 71.4%, 72.5%)");
+        assert_eq!(hex("#FF0001").hsl_text(), "hsl(359.8, 100%, 50%)");
     }
     #[test]
     fn contrast_matches_the_interface_reference() {

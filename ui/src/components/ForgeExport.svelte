@@ -5,7 +5,7 @@
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import { MODES, MODE_NAMES, Ticket } from "../lib/forge";
+  import { MODES, MODE_NAMES, Ticket, ofSource } from "../lib/forge";
   import type { ThemeDocument } from "../lib/types";
   import Sheet from "./Sheet.svelte";
   import Choice from "./Choice.svelte";
@@ -92,7 +92,7 @@
 
 <Sheet title={t("تصدير السمة")} {onclose} width={810}>
   <div class="formats"><Choice disabled={saving} options={FORMATS.map((f) => f.name)} value={format} onchange={(i) => (format = i)} label="صيغة التصدير" /></div>
-  <p class="muted small">{t(FORMATS[format].about)}{#if theme.typography}{" "}{t("ضع ملف كل خط حيث يشير الكود، واحفظ رخصته معه.")}{/if}</p>
+  <p class="muted small">{ofSource(theme, t(FORMATS[format].about))}{#if theme.typography}{" "}{t("ضع ملف كل خط حيث يشير الكود، واحفظ رخصته معه.")}{/if}</p>
   {#if !typeOnly}<fieldset disabled={saving} class="modes" aria-labelledby="forge-export-modes">
     <span class="eyebrow" id="forge-export-modes">{t("الأوضاع المصدّرة")}</span>
     {#each MODES as mode}

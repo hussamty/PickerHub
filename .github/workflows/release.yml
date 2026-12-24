@@ -4,6 +4,8 @@ name: PickerHub release
 # Credentials live only in the repository's secrets and variables (docs/release.md). The updater key
 # is required. The Windows and Apple certificates are optional: without them the installers are built
 # unsigned (Windows) or ad-hoc signed (macOS), and updates are still verified with the updater key.
+# The phone companion is built as well. A phone takes only a signed package, so without its key here the
+# package stays out of the draft until it is signed where the key is.
 on:
   push:
     tags: ['v*']
@@ -28,6 +30,8 @@ jobs:
       SIGNED_MACOS: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
       # The updater is compiled in only when the public key is present (src-tauri/src/update.rs).
       PICKERHUB_UPDATER_PUBKEY: ${{ vars.PICKERHUB_UPDATER_PUBKEY }}
+      # Optional. Without it the app never offers the weekly palettes (docs/daily-palette.md).
+      PICKERHUB_PALETTES_PUBKEY: ${{ vars.PICKERHUB_PALETTES_PUBKEY }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
@@ -93,7 +97,7 @@ jobs:
             unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
             extra+=(--config '{"bundle":{"macOS":{"signingIdentity":"-"}}}')
           fi
-          ui/node_modules/.bin/tauri build --ci --config src-tauri/tauri.release.conf.json "${extra[@]}" --features updater ${{ matrix.args }}
+          ui/node_modules/.bin/tauri build --ci --config src-tauri/tauri.release.conf.json "${extra[@]}" --features updater,weekly ${{ matrix.args }}
       - if: runner.os == 'Linux'
         name: Final Debian package name, signed again
         run: python3 scripts/release_deb.py target/release/bundle/deb
@@ -123,15 +127,55 @@ jobs:
             target/universal-apple-darwin/release/bundle/dmg/*.dmg
             target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
 
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      SIGNED: ${{ secrets.ANDROID_SIGNING_KEY != '' && secrets.ANDROID_SIGNING_CERT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: ui/package-lock.json}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - run: rustup update stable && rustup default stable && rustup target add aarch64-linux-android
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.2.13676358" > /dev/null
+      - run: npm ci --prefix ui
+      - name: Build
+        working-directory: mobile
+        run: NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" ../ui/node_modules/.bin/tauri android build --apk --target aarch64 --ci
+      - name: Name, and sign when the key is here
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+          CERT: ${{ secrets.ANDROID_SIGNING_CERT }}
+        run: |
+          version=$(printf '%s' "${GITHUB_REF_NAME#v}" | tr / -)
+          built=mobile/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+          mkdir out
+          if [ "$SIGNED" = "true" ]; then
+            umask 077
+            printf '%s' "$KEY" | base64 -d > "$RUNNER_TEMP/android.pk8"
+            printf '%s' "$CERT" | base64 -d > "$RUNNER_TEMP/android.pem"
+            sh scripts/sign_android.sh "$built" "out/PickerHub_${version}_android-arm64.apk" "$RUNNER_TEMP/android"
+            rm -f "$RUNNER_TEMP/android.pk8" "$RUNNER_TEMP/android.pem"
+          else
+            echo "::warning::No ANDROID_SIGNING_KEY: the phone package is unsigned and stays out of the draft."
+            cp "$built" "out/PickerHub_${version}_android-arm64-unsigned.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.SIGNED == 'true' && 'release-android' || 'android-unsigned' }}
+          if-no-files-found: error
+          path: out/*.apk
+
   publish:
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {path: release, merge-multiple: true}
+        with: {path: release, pattern: 'release-*', merge-multiple: true}
       - name: Updater manifest and checksums
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -153,10 +197,14 @@ jobs:
           # A reminder in the draft when an installer could not be signed (docs/release.md).
           SIGNED_WINDOWS: ${{ secrets.WINDOWS_CERTIFICATE != '' }}
           SIGNED_MACOS: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          SIGNED_ANDROID: ${{ secrets.ANDROID_SIGNING_KEY != '' && secrets.ANDROID_SIGNING_CERT != '' }}
         run: |
           UNSIGNED=""
           if [ "$SIGNED_WINDOWS" != "true" ] || [ "$SIGNED_MACOS" != "true" ]; then
             UNSIGNED=" Before publishing, say in the notes that the Windows and/or macOS installers are unsigned and how to open them (docs/release.md)."
+          fi
+          if [ "$SIGNED_ANDROID" != "true" ]; then
+            UNSIGNED="$UNSIGNED The phone package waits unsigned in this run's artifacts: sign it and add it (docs/release.md, The phone companion)."
           fi
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "PickerHub ${GITHUB_REF_NAME#v}" \
             --notes "Draft: review the installers, then publish. The updater reads latest.json from the published release.${UNSIGNED}" \

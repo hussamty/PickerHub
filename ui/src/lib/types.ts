@@ -1,9 +1,17 @@
-// Shapes of what Rust sends. They mirror crates/store/src/model.rs and src-tauri/src/commands.rs.
+// Shapes of what Rust sends. They mirror crates/store/src/model.rs and crates/shell/src/commands.rs.
+import type { Board } from "./boards";
 export interface Swatch { id: string; name: string; hex: string; favorite: boolean }
-export interface Palette { id: string; name: string; colors: Swatch[]; collection: string; roles: Record<string, string> }
-export interface Stop { hex: string; pos: number }
-export interface Gradient { interpolation?:string; shape?:string; origin?:string; id: string; name: string; type: "linear" | "radial"; angle: number; stops: Stop[] }
-export interface Discovery { english?: string; id: string; name: string; createdAt: string; light: Record<string, string>; dark: Record<string, string> }
+/** `theme` is the theme that holds its roles, once they have been opened; `roles` mirrors seven of them
+ *  (crates/store/src/roles.rs). */
+export interface Palette { id: string; name: string; colors: Swatch[]; collection: string; roles: Record<string, string>; theme?: string; themeMode?: "light" | "dark" }
+/** `alpha` is a percentage, left out when the stop is solid. */
+export interface Stop { hex: string; pos: number; alpha?: number }
+/** A conic gradient is stored as `type: "linear"` with `conic`, so a library that has one still opens
+ *  in PickerHub 2.0.1-beta.2, which shows it as a linear one (lib/gradient.ts, `kindOf`). */
+export interface Gradient { /** The project it is in, by name; themes and gradients have it since 2.1. */ collection?: string; interpolation?:string; shape?:string; origin?:string; conic?: boolean; id: string; name: string; type: "linear" | "radial"; angle: number; stops: Stop[] }
+/** A daily palette the user has seen. `colors` and `palette` (the collection's id) are new in 2.1; the two
+ *  sets of roles are what earlier versions show. */
+export interface Discovery { english?: string; id: string; name: string; createdAt: string; light: Record<string, string>; dark: Record<string, string>; colors?: string[]; palette?: string }
 export interface Workspace {
   version: number;
   nameScheme: number;
@@ -34,6 +42,14 @@ export interface Workspace {
   fullGlass?: boolean;
   /** New in 2.0: closing the window hides it in the tray instead of quitting. */
   minimizeToTray?: boolean;
+  /** How much each mood appeals, from -6 to 6, learned from what is saved and used. */
+  dailyTaste?: Record<string, number>;
+  /** Today's palette arrives in its envelope. */
+  dailyEnvelope?: boolean;
+  /** Seven new palettes a week from the project's releases. Not there until the user has answered. */
+  weeklyPalettes?: "on" | "off";
+  /** Moodboards (lib/boards.ts). Absent from a library that has none. */
+  boards?: Board[];
   /** Theme Forge documents, newest first. Absent from a library that has none. */
   themes?: ThemeDocument[];
 }
@@ -43,6 +59,8 @@ export interface ChangeSet {
   base: number;
   canUndo: boolean;
   canRedo: boolean;
+  undoName: string | null;
+  redoName: string | null;
   changes: {
     color?: string;
     history?: string[];
@@ -51,9 +69,12 @@ export interface ChangeSet {
     /** A Theme Forge edit: the theme as it now stands, or the id of the theme that was deleted. */
     theme?: ThemeDocument;
     themeDeleted?: string;
+    /** The palettes whose roles the changed theme holds. */
+    palettes?: { id: string; roles: Record<string, string>; theme: string | null; themeMode: "light" | "dark" | null }[];
   };
 }
-export interface Snapshot { revision:number;workspace: Workspace; canUndo: boolean; canRedo: boolean }
+/** `undoName` and `redoName` name the edit undo and redo would act on (lib/steps-names.ts). */
+export interface Snapshot { revision:number;workspace: Workspace; canUndo: boolean; canRedo: boolean; undoName: string | null; redoName: string | null }
 export interface Boot extends Snapshot { profile:string; recoveryNotice: string | null; platform: string; session: string; version: string; preview: boolean }
 export interface ColorInfo {
   hex: string;
@@ -71,7 +92,32 @@ export interface ColorInfo {
   black: number;
 }
 export interface Frame extends ColorInfo { harmony: { hex: string; ink: string }[]; hsl: [number, number, number]; hsv: [number, number, number] }
+/** A palette file as Rust read it (crates/store/src/import.rs), before anything is saved. */
+export interface ImportPreview {
+  palette: Palette;
+  skipped: string[];
+  skippedCount: number;
+  translucent: number;
+  converted: number;
+  unique: number;
+  duplicates: number;
+}
 export interface NameRow { hex: string; name: string; english: string; prevName?: string; prevEnglish?: string; ink: string; base: string; family: string; shade: string }
+/** Ground, ink, lead, second, pop (src/palette_engine.rs). */
+export type Five = [string, string, string, string, string];
+export interface Words { ar: string; en: string }
+export interface Edition { id: string; name: Words; note: Words; until?: string }
+/** A palette of the collection (src/collection.rs). */
+export interface CollectionPalette {
+  id: string; name: Words; note: Words; colors: Five; moods: string[]; uses: string[]; edition: string; date: string; art: string;
+  on: Five; family: string; weight: "light" | "mid" | "deep"; weekly?: boolean;
+}
+export interface CollectionSet { license: string; editions: Edition[]; palettes: CollectionPalette[]; moods: string[]; uses: string[]; taste: Record<string, number> }
+export interface PaletteFill { part: string; hex: string; on: string; border: string | null }
+/** The five colors at work in light or dark. `surface`, `muted`, `line`, `link` and the borders are derived. */
+export interface PaletteScheme { dark: boolean; background: string; surface: string; text: string; muted: string; line: string; link: string; linkDerived: boolean; fills: [PaletteFill, PaletteFill, PaletteFill] }
+export interface PaletteFacts { pairs: { a: number; b: number; ratio: number; use: "text" | "large" | "decoration" }[]; alike: { vision: "protan" | "deutan" | "tritan"; a: number; b: number }[] }
+export interface PaletteView { colors: Five; on: Five; light: PaletteScheme; dark: PaletteScheme; facts: PaletteFacts }
 export interface AppError { code: string; message: string; detail?: string }
 export type Op =
   | { op: "setColor"; hex: string }
@@ -82,7 +128,9 @@ export type Op =
   | { op: "addPalette"; name: string; colors: string[] }
   | { op: "renamePalette"; id: string; name: string }
   | { op: "deletePalette"; id: string }
-  | { op: "setCollection"; id: string; collection: string }
+  | { op: "setProject"; kind: string; id: string; project: string }
+  | { op: "renameProject"; from: string; to: string }
+  | { op: "deleteProject"; name: string; contents: boolean }
   | { op: "setRoles"; id: string; roles: Record<string, string> }
   | { op: "addColors"; palette: string; hexes: string[] }
   | { op: "renameColor"; palette: string; id: string; name: string }
@@ -94,6 +142,9 @@ export type Op =
   | { op: "import"; palette: Palette; into: string | null }
   | { op: "saveGradient"; gradient: Gradient }
   | { op: "deleteGradient"; id: string }
+  | { op: "paletteTheme"; palette: string; id: string }
+  | { op: "saveBoard"; board: Board }
+  | { op: "deleteBoard"; id: string }
   | { op: "archive"; discovery: Discovery }
   | { op: "brandLock"; role: string; hex: string | null }
   | { op: "createTheme"; id: string; name: string; source: Partial<ThemeSource>; colors: { hex: string; percent: number }[] }
@@ -193,6 +244,8 @@ export interface ThemeDocument {
   export: { format: string; file: string; at: string; standard: string };
   /** The fonts chosen for headings and body text; absent when there are none. */
   typography?: ThemeTypography;
+  /** The project it is in, by name. A theme that holds a palette's roles is in the palette's. */
+  collection?: string;
 }
 
 // Font Finder's answers, as crates/fonts/src/service.rs gives them. The engine owns every judgement

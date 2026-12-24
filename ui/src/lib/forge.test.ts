@@ -38,6 +38,7 @@ import {
   kebab,
   newThemeId,
   nextIndex,
+  ofSource,
   openFinding,
   pairIds,
   newSample,
@@ -86,6 +87,15 @@ describe("names for what Rust decides", () => {
     expect(sorted(Object.keys(ROLE_USES))).toEqual(sorted(ROLES));
     expect(sorted(Object.keys(doc.modes))).toEqual(sorted(MODES));
     expect(Number(modRs.match(/pub const MAX_NAME: usize = (\d+);/)?.[1])).toBe(MAX_NAME);
+  });
+  it("speak of a palette when the theme was made from one", () => {
+    const made = { ...doc, source: { ...doc.source, kind: "palette" } } as ThemeDocument;
+    const about = [...Object.values(RULE_TEXT), ...Object.values(ORIGIN_NAMES), ...Object.values(ORIGIN_TEXT), "ألوان صورتك", "لون المصدر من صورتك، في الوضعين"];
+    for (const text of about.flatMap((ar) => [ar, catalog[ar]])) {
+      expect(ofSource(doc, text)).toBe(text);
+      expect(ofSource(made, text)).not.toMatch(/صور|image|picture/i);
+    }
+    expect(ofSource(made, catalog["ألوان صورتك"])).toBe("Your palette's colors");
   });
   it("put every role in exactly one group", () => {
     expect(sorted(ROLE_GROUPS.flatMap((g) => g.roles))).toEqual(sorted(ROLES));

@@ -4,7 +4,7 @@
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import { addToPalette, useInContrast } from "../lib/actions";
+  import { addToPalette, anchorOf, sendColors, useInContrast } from "../lib/actions";
   import type { NameRow } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import DeckView from "../components/DeckView.svelte";
@@ -23,7 +23,7 @@
   const top = $derived(app.ws!.history[index] ?? "");
 
   async function clear() {
-    if (await app.confirm("مسح السجل", "مسح سجل الألوان؟", true)) { await app.edit([{ op: "clearHistory" }]); index = 0; }
+    if (await app.edit([{ op: "clearHistory" }], "مُسح السجل ({0})", { args: [app.ws!.history.length] })) index = 0;
   }
   async function actions(e: MouseEvent) {
     const i = await app.choose(
@@ -51,11 +51,12 @@
     {#snippet actions()}
       <button class="round" onclick={() => app.copy(top)} title={t("نسخ اللون")} aria-label={t("نسخ اللون")}><Icon name="copy" size={16} /></button>
       <button class="round" onclick={() => { app.edit([{ op: "setColor", hex: top }]); app.page = 0; }} title={t("فتح في الملتقط")} aria-label={t("فتح في الملتقط")}><Icon name="color-picker" size={16} /></button>
-      <button class="round" onclick={() => addToPalette([top])} title={t("إضافة إلى لوحة")} aria-label={t("إضافة إلى لوحة")}><Icon name="plus" size={16} /></button>
+      <button class="round" onclick={(e) => addToPalette([top], anchorOf(e))} aria-haspopup="menu" title={t("إضافة إلى لوحة")} aria-label={t("إضافة إلى لوحة")}><Icon name="plus" size={16} /></button>
       <button class="round" onclick={actions} title={t("إجراءات اللون")} aria-label={t("إجراءات اللون")}><Icon name="dots" size={16} /></button>
-      <button class="round" onclick={() => app.edit([{ op: "forget", hex: top }])} title={t("حذف من السجل")} aria-label={t("حذف من السجل")}><Icon name="trash" size={16} /></button>
+      <button class="round" onclick={() => app.edit([{ op: "forget", hex: top }], "حُذف {0}", { args: [name(top)], color: top })} title={t("حذف من السجل")} aria-label={t("حذف من السجل")}><Icon name="trash" size={16} /></button>
     {/snippet}
     {#snippet extra()}
+      <button class="round" onclick={(e) => sendColors({ name: t("السجل"), colors: items }, anchorOf(e))} aria-haspopup="menu" title={t("إرسال السجل إلى…")} aria-label={t("إرسال السجل إلى…")}><Icon name="send" size={16} /></button>
       <button class="round" onclick={clear} title={t("مسح السجل")} aria-label={t("مسح السجل")}><Icon name="trash" size={16} /></button>
     {/snippet}
     {#snippet below()}

@@ -5,13 +5,23 @@
 
 <script lang="ts">
   import { app } from "../lib/app.svelte";
+  import { collection } from "../lib/collection.svelte";
   import { t } from "../lib/i18n";
   import { ipc } from "../lib/ipc";
-  import { TOOLS } from "../lib/tools";
   import Sheet from "./Sheet.svelte";
   import Toggle from "./Toggle.svelte";
   import Choice from "./Choice.svelte";
   import Icon from "./Icon.svelte";
+  let space = $state<{ used: number; limit: number; unused: number } | null>(null);
+  ipc.boardUsage().then((v) => (space = v)).catch(() => {});
+  async function tidy() {
+    if (!(await app.confirm("حذف الصور غير المستخدمة", "لن يعيدها التراجع بعد ذلك.", true, "حذفها الآن"))) return;
+    try {
+      const freed = await ipc.boardTidy();
+      space = await ipc.boardUsage();
+      app.toast("حُرّر {0} ميغابايت", undefined, [(freed / 1048576).toFixed(1)]);
+    } catch (e) { app.fail(e); }
+  }
 
   const ws = $derived(app.ws!);
   let limit = $state(app.ws?.limit ?? 32);
@@ -34,7 +44,7 @@
     updates.busy = false;
   }
   async function install() {
-    if (!(await app.confirm("تثبيت التحديث", "يُعاد تشغيل PickerHub بعد التثبيت، وتبقى مكتبتك كما هي"))) return;
+    if (!(await app.confirm("تثبيت التحديث", "يُعاد تشغيل PickerHub بعد التثبيت، وتبقى مكتبتك كما هي", false, "تثبيت وإعادة تشغيل"))) return;
     updates.busy = true;
     try {
       await ipc.updateInstall();
@@ -51,7 +61,7 @@
     }
   }
   async function restore() {
-    if (!(await app.confirm("استعادة نسخة احتياطية", "تحلّ النسخة محل مكتبتك وباقة اليوم، بعد حفظ نسخة من مكتبتك الحالية"))) return;
+    if (!(await app.confirm("استعادة نسخة احتياطية", "تحلّ النسخة محل مكتبتك وباقة اليوم، بعد حفظ نسخة من مكتبتك الحالية", true, "استعادة"))) return;
     try {
       const s = await ipc.backupRestore();
       if (s) {
@@ -71,6 +81,8 @@
       { id: "appearance", label: "المظهر والحركة", icon: "sun" },
       tray ? { id: "window", label: "النافذة", icon: "square" } : null,
       { id: "picker", label: "القطّارة", icon: "color-picker" },
+      { id: "daily", label: "باقة اليوم", icon: "sparkles" },
+      { id: "boards", label: "لوحات الإلهام", icon: "layout-board" },
       { id: "library", label: "المكتبة المحلية", icon: "folder" },
       { id: "updates", label: "التحديثات", icon: "refresh" },
       { id: "support", label: "الدعم والتشخيص", icon: "history" },
@@ -144,10 +156,23 @@
         <Toggle label="تكبير النص" checked={!!ws.comfortableText} onchange={(value) => app.setting("comfortableText", value)} />
         <Toggle label="تقليل الحركة" checked={ws.reduceMotion} onchange={(v) => app.setting("reduceMotion", v)} />
         <Toggle label="تقليل الشفافية" checked={ws.reduceTransparency} onchange={(v) => app.setting("reduceTransparency", v)} />
-        <Toggle label="خلفية محايدة" hint="خلفية سادة لمقارنة الألوان بدقة" checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
+        <Toggle label="خلفية محايدة" hint="خلفية سادة في كل الأدوات. أدوات الحكم على اللون تستخدمها دائماً." checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
         <Toggle label="تثبيت قائمة الأدوات" checked={!!ws.pinnedNavigation} onchange={(value) => app.setting("pinnedNavigation", value)} />
         <Toggle label="مؤشر اليد المخصص" checked={!!ws.customCursor} onchange={(value) => app.setting("customCursor", value)} />
         <Toggle label="زجاج كامل" hint="تمويه حي خلف اللوحات، قد يُبطئ الأجهزة الأضعف" checked={!!ws.fullGlass} onchange={(v) => app.setting("fullGlass", v)} />
+      {:else if section === "daily"}
+        <Toggle label="ظرف مغلق كل صباح" hint="تفتح لوحة اليوم من ظرفها مرة واحدة في اليوم" checked={!!ws.dailyEnvelope} onchange={(v) => app.setting("dailyEnvelope", v)} />
+        {#if collection.weekly}
+          <Toggle label="سبع لوحات جديدة كل أسبوع" hint="ملف واحد صغير موقّع من صفحة المشروع على GitHub. لا حساب ولا معرّف، ولا يُرسل شيء عنك أو عن مكتبتك. يرى GitHub عنوان جهازك على الإنترنت كما في أي تنزيل." checked={ws.weeklyPalettes === "on"} onchange={(v) => collection.setWeekly(v)} />
+        {:else}
+          <p class="muted small">{t("كل اللوحات مضمّنة في التطبيق، ولا يتصل هذا الإصدار بالشبكة لأجلها.")}</p>
+        {/if}
+      {:else if section === "boards"}
+        {#if space}
+          <div class="line"><span>{t("صور لوحات الإلهام")}<br /><span class="muted small">{t("تُحفظ بجانب مكتبتك: {0} من {1} ميغابايت", (space.used / 1048576).toFixed(space.used < 10485760 ? 1 : 0), Math.round(space.limit / 1048576))}</span></span></div>
+          <div class="line"><span>{t("صور لا تظهر في أي لوحة")}<br /><span class="muted small">{t(space.unused ? "{0} ميغابايت. تُحذف وحدها بعد شهر، ويمكنك حذفها الآن." : "لا شيء", (space.unused / 1048576).toFixed(1))}</span></span>
+            <button class="pill" disabled={!space.unused} onclick={tidy}>{t("حذفها الآن")}</button></div>
+        {/if}
       {:else if section === "window"}
         <Toggle label="الإغلاق إلى شريط النظام" hint="يبقى PickerHub يعمل، وتنهيه من قائمة أيقونته" checked={!!ws.minimizeToTray} onchange={(v) => app.setting("minimizeToTray", v)} />
       {:else if section === "picker"}
@@ -177,7 +202,7 @@
           <dl>
             <div><dt>{t("القطّارة")}</dt><dd><kbd>F8</kbd></dd></div>
             <div><dt>{t("الأوامر")}</dt><dd><kbd>{mac ? "⌘ K" : "Ctrl+K"}</kbd></dd></div>
-            <div><dt>{t("فتح أداة")}</dt><dd><kbd>{mac ? `⌘ 1…${TOOLS.length}` : `Ctrl+1…${TOOLS.length}`}</kbd></dd></div>
+            <div><dt>{t("فتح أداة")}</dt><dd><kbd>{mac ? "⌘ 1…9, 0" : "Ctrl+1…9, 0"}</kbd></dd></div>
             <div><dt>{t("الإعدادات")}</dt><dd><kbd>{mac ? "⌘ ," : "Ctrl+,"}</kbd></dd></div>
             <div><dt>{t("تراجع")}</dt><dd><kbd>{mac ? "⌘ Z" : "Ctrl+Z"}</kbd></dd></div>
             <div><dt>{t("إعادة")}</dt><dd><kbd>{mac ? "⇧ ⌘ Z" : "Ctrl+Shift+Z"}</kbd></dd></div>

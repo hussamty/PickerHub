@@ -1,8 +1,9 @@
-//! The library as it is saved in `workspace.json`, schema 2.
+//! The library as it is saved in `workspace.json`, schema 2 (or 3: [`Workspace::settle`]).
 //!
 //! Field names and defaults follow the schema used by PickerHub 1.x, so a file written
 //! by PickerHub 1.x opens here and a file written here opens in 1.x. Fields this version does not
 //! know are kept in `extra` and written back unchanged.
+use crate::boards::{Board, MAX_BOARDS};
 use crate::error::StoreError;
 use pickerhub::forge::{self, ThemeDocument};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -10,11 +11,16 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
 pub const SCHEMA: i64 = 2;
+/// Written once a library holds more themes than PickerHub 2.0 accepts. 2.0 then says that it comes from a
+/// newer PickerHub, where it would otherwise take it for damaged and go back to an older copy.
+pub const SCHEMA_MANY_THEMES: i64 = 3;
 pub const MAX_PALETTES: usize = 256;
 pub const MAX_COLORS: usize = 2048;
 pub const MAX_GRADIENTS: usize = 512;
 pub const MAX_DISCOVERIES: usize = 90;
-pub const MAX_THEMES: usize = 32;
+/// Every palette can have a theme for its roles (`roles.rs`), beside the 32 that 2.0 allowed.
+pub const MAX_THEMES: usize = MAX_PALETTES + MAX_THEMES_2_0;
+const MAX_THEMES_2_0: usize = 32;
 pub const ROLES: [&str; 7] = [
     "background",
     "surface",
@@ -192,6 +198,9 @@ pub struct Workspace {
         deserialize_with = "read_themes"
     )]
     pub themes: Vec<ThemeDocument>,
+    /// Moodboards (crates/store/src/boards.rs). Left out when there are none, like the themes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub boards: Vec<Board>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -205,7 +214,9 @@ fn read_themes<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ThemeDocument>, D:
 }
 /// Whether a stored library, or a theme in it, was written by a newer PickerHub.
 pub fn newer(root: &Value) -> bool {
-    root["version"].as_i64().is_some_and(|n| n > SCHEMA)
+    root["version"]
+        .as_i64()
+        .is_some_and(|n| n > SCHEMA_MANY_THEMES)
         || root["themes"].as_array().is_some_and(|themes| {
             themes
                 .iter()
@@ -240,6 +251,7 @@ impl Default for Workspace {
             palettes: vec![Palette::default()],
             gradients: Vec::new(),
             themes: Vec::new(),
+            boards: Vec::new(),
             extra: Map::new(),
         }
     }
@@ -252,7 +264,7 @@ pub fn parse_hex(s: &str) -> Option<pickerhub::color::Color> {
     is_hex(s).then(|| pickerhub::color::Color::unpack(u32::from_str_radix(&s[1..], 16).unwrap()))
 }
 /// A name the user can see: not blank and at most 100 UTF-16 units, as .NET counts string length.
-fn is_name(s: &str) -> bool {
+pub fn is_name(s: &str) -> bool {
     !s.trim().is_empty() && s.encode_utf16().count() <= 100
 }
 fn ids_valid<'a>(ids: impl Iterator<Item = &'a str>) -> bool {
@@ -312,15 +324,12 @@ impl Workspace {
         if w.version == 1 {
             w.version = SCHEMA;
         }
-        if w.version > SCHEMA {
-            return Err(StoreError::NewerVersion);
-        }
         for d in &mut w.discoveries {
             if !d.extra.contains_key("english")
-                && let Some(theme) = pickerhub::daily::THEMES.iter().find(|t| t.name == d.name)
+                && let Some(english) = crate::old_names::english(&d.name)
             {
                 d.extra
-                    .insert("english".into(), Value::String(theme.english.into()));
+                    .insert("english".into(), Value::String(english.into()));
             }
         }
         w.validate()?;
@@ -331,8 +340,17 @@ impl Workspace {
         Ok(w)
     }
 
+    /// The version this library is written with, for what it holds now.
+    pub fn settle(&mut self) {
+        self.version = if self.themes.len() > MAX_THEMES_2_0 {
+            SCHEMA_MANY_THEMES
+        } else {
+            SCHEMA
+        };
+    }
+
     pub fn validate(&self) -> Result<(), StoreError> {
-        let ok = self.version == SCHEMA
+        let ok = matches!(self.version, SCHEMA | SCHEMA_MANY_THEMES)
             && is_hex(&self.color)
             && matches!(self.theme.as_str(), "light" | "dark")
             && matches!(
@@ -395,7 +413,10 @@ impl Workspace {
             && ids_valid(self.gradients.iter().map(|g| g.id.as_str()))
             && self.themes.len() <= MAX_THEMES
             && self.themes.iter().all(forge::validate)
-            && ids_valid(self.themes.iter().map(|t| t.id.as_str()));
+            && ids_valid(self.themes.iter().map(|t| t.id.as_str()))
+            && self.boards.len() <= MAX_BOARDS
+            && self.boards.iter().all(Board::valid)
+            && ids_valid(self.boards.iter().map(|b| b.id.as_str()));
         if ok {
             Ok(())
         } else {

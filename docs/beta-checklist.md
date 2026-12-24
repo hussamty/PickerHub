@@ -54,6 +54,39 @@ Mark each line **pass**, **fail** (with what you saw) or **n/a**.
 | Add the expanded pack, restart, remove it | | | | | |
 | Two minutes after the last match no `--font-engine` process is left | | | | | |
 
+### Projects, moodboards and themes
+
+| Check | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| A library from 2.0.1-beta.2 opens: `workspace.v2.0-backup.json` appears beside it once a palette has roles, and every role keeps its exact color | | | |
+| A project exports as one ZIP; its page opens in a browser with the network off, and the ZIP opens the project on another computer | | | |
+| Pictures dropped on a moodboard from the file manager and from a browser arrive, and a pasted one too | | | |
+| A palette's QR code is read by an ordinary phone camera | | | |
+| The weekly palettes ask once, and nothing goes online before the answer or after a no (builds with a key only) | | | |
+
+### Narrow windows and touch
+
+| Check | Result |
+| --- | --- |
+| The window narrows to 380 px: the tools move to the bottom, and nothing is cut off on any page | |
+| A touch screen: buttons are easy to hit, lists and rows scroll under the finger, and dragging a color or a board item doesn't scroll the page | |
+| A tablet or a convertible: going from mouse to finger and back changes the button sizes and nothing else | |
+
+### The phone
+
+On a real phone, not an emulator ([mobile.md](mobile.md)). Note the model and the Android version.
+
+| Check | Result |
+| --- | --- |
+| The camera opens within two seconds, follows the hand without visible lag, and stays on the back lens | |
+| A printed swatch, set by white paper under a warm lamp, under daylight and in shade: how far each reading is from its known color | |
+| A QR code on the computer's screen and one on paper are both found | |
+| The light turns on and off, and off when the page is left | |
+| Sharing a palette by message arrives as a file the desktop app imports | |
+| Half an hour with the camera open: the phone gets warm, not hot; note the battery used | |
+| TalkBack reads every button by name, and Arabic is read as Arabic | |
+| Text at the phone's largest size: nothing is cut off | |
+
 ## 3. Displays
 
 | Check | Result |

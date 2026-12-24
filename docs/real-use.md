@@ -17,9 +17,9 @@ If you use Quick Pick frequently, enable **Global shortcut from any window** and
 
 ## Use the colors in a project
 
-1. In **Palettes**, create a palette for a current project. Assign it a project name through **Palette tools → Project**. Add a few real swatches, then use **Search projects** later to recover one by name or HEX.
+1. In **Palettes**, create a palette for a current project. Put it in a project through **Palette tools → Project…**. Add a few real swatches, then use **Search every color** (Ctrl+K) later to recover one by name or HEX. In **Projects**, add the job's themes, gradients and moodboards, and export it all when the job is done.
 2. Open a reference image in **Analyze image**. Click the specific pixel you want, or focus the image and use the arrow keys and **Enter**. Use **Copy color**, **Open in editor**, or **Color actions** on the sample. If a large pasted image shows the reduced-preview notice, open the original file for source-resolution sampling.
-3. From a swatch’s **Color actions**, choose **Use as text** or **Use as background**. Repeat with the other color. Review the contrast result, then choose **Save text and background roles** and select the project palette. Find those roles under **Palette tools → Semantic color roles**, where you can export CSS or design tokens.
+3. From a swatch’s **Color actions**, choose **Use as text** or **Use as background**. Repeat with the other color. Review the contrast result, then choose **Save both roles in** your palette. Find them under **Palette tools → Color roles**, which opens the palette's thirteen roles in Theme Forge, with their checks, repairs and exports.
 
 ## Measure a slow palette search
 

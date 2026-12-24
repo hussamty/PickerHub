@@ -31,7 +31,7 @@
   }
   async function remove(s: FontSourceInfo) {
     const pack = s.kind === "pack";
-    if (!(await app.confirm(t("إزالة «{0}» من مكتشف الخطوط؟", s.name), pack ? "تُحذف نسخة الحزمة التي استوردها PickerHub. يمكنك استيرادها من جديد." : "تبقى ملفاتك في مكانها، ولا تُحذف من جهازك.", pack))) return;
+    if (!(await app.confirm(t("إزالة «{0}» من مكتشف الخطوط؟", s.name), pack ? "تُحذف نسخة الحزمة التي استوردها PickerHub. يمكنك استيرادها من جديد." : "تبقى ملفاتك في مكانها، ولا تُحذف من جهازك.", pack, pack ? "حذف الحزمة" : "إزالة"))) return;
     if (await fonts.remove(s.id)) app.toast("أُزيل {0}", undefined, [s.name]);
   }
   const ICONS = { pack: "books", file: "typography", folder: "folder" };

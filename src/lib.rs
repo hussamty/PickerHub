@@ -1,8 +1,11 @@
 //! PickerHub core. See docs/architecture.md.
+pub mod clock;
+pub mod collection;
 pub mod color;
-pub mod daily;
+pub mod css_color;
 pub mod forge;
 pub mod names;
+pub mod palette_engine;
 pub mod vision;
 use color::Color;
 use serde_json::{Value, json};
@@ -396,7 +399,7 @@ mod tests {
         let v = Color::unpack(0x87ceeb).describe();
         assert_eq!(v["name"], "أزرق سماوي");
         assert_eq!(v["formats"]["RGB"], "rgb(135, 206, 235)");
-        assert_eq!(v["formats"]["HSL"], "hsl(197, 71%, 73%)");
+        assert_eq!(v["formats"]["HSL"], "hsl(197.4, 71.4%, 72.5%)");
     }
     #[test]
     fn hsl_round_trip() {
@@ -412,9 +415,43 @@ mod tests {
     }
     #[test]
     fn harmonies() {
-        let c = Color(255, 0, 0);
-        assert_eq!(c.harmonies(1), ["#FF0000", "#00FFFF"]);
-        assert_eq!(c.harmonies(2), ["#FF0000", "#00FF00", "#0000FF"]);
+        for c in [
+            Color(255, 0, 0),
+            Color(0x28, 0x56, 0xB4),
+            Color(0xD9, 0xA4, 0x41),
+            Color(0x5F, 0x6F, 0x52),
+        ] {
+            let (l, _, h) = names::oklch(c);
+            for (kind, turns) in [
+                (0, &[-60., -30., 0., 30., 60.][..]),
+                (1, &[0., 180.]),
+                (2, &[0., 120., 240.]),
+                (3, &[0., 150., 210.]),
+                (6, &[0., 90., 180., 270.]),
+                (7, &[0., 60., 180., 240.]),
+            ] {
+                let colors = c.harmonies(kind);
+                assert_eq!(colors.len(), turns.len());
+                assert!(
+                    colors.contains(&c.hex()),
+                    "the color itself is kept as it is"
+                );
+                for (hex, turn) in colors.iter().zip(turns) {
+                    let (to_l, chroma, to_h) = names::oklch(hex_color(&json!(hex)));
+                    assert!(
+                        (to_l - l).abs() < 0.012,
+                        "{hex} is lighter or darker than {}",
+                        c.hex()
+                    );
+                    let off = (to_h - h - turn + 540.).rem_euclid(360.) - 180.;
+                    assert!(
+                        chroma < 0.02 || off.abs() < 4.,
+                        "{hex} is {off} degrees off"
+                    );
+                }
+            }
+        }
+        assert_eq!(Color(128, 128, 128).harmonies(2), ["#808080"; 3]);
     }
     #[test]
     fn alternatives_meet_threshold() {

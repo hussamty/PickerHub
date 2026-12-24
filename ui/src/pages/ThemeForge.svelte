@@ -7,7 +7,8 @@
   import { app } from "../lib/app.svelte";
   import { ipc, superseded } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import { images, isImage } from "../lib/images.svelte";
+  import { images } from "../lib/images.svelte";
+  import { readable } from "../lib/pictures";
   import { forge, refocus } from "../lib/forge.svelte";
   import { health, newThemeId, themeInput, themeName } from "../lib/forge";
   import type { ImageResult } from "../lib/types";
@@ -50,10 +51,8 @@
     if (forge.extraction.current(ticket)) forge.busy = false;
   }
   function fromFile(file: File) {
-    if (!isImage(file)) return app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP.");
-    if (file.size > 32 << 20) return app.fail("اختر صورة أصغر من 32 ميغابايت.");
     read(async (ticket) => {
-      const buffer = await file.arrayBuffer();
+      const buffer = await (await readable(file)).arrayBuffer();
       if (!forge.extraction.current(ticket)) return null;
       return ipc.analyzeImage(new Uint8Array(buffer), file.name, COUNT, "forge");
     });
@@ -132,13 +131,7 @@
   });
 
   function openTheme(id: string) {
-    forge.themeId = id;
-    forge.panel = 0;
-    forge.role = "primary";
-    forge.pair = "";
-    forge.failingOnly = false;
-    forge.details = true;
-    forge.mode = themes.find((d) => d.id === id)?.source.natural === "dark" ? "dark" : "light";
+    forge.open(id, themes.find((d) => d.id === id)?.source.natural);
     refocus("#forge-theme-title");
   }
 

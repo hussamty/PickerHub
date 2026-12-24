@@ -6,11 +6,11 @@
   import { onMount } from "svelte";
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
-  import { TOOLS } from "../lib/tools";
+  import { GROUPS, TOOLS } from "../lib/tools";
   import { usingKeyboard } from "../lib/modality";
   import Icon from "./Icon.svelte";
 
-  const CLOSED = 58, OPEN = 236, LIP = 18;
+  const CLOSED = 58, OPEN = 236, LIP = 18, HEAD = 22, TOP = 66, BOTTOM = 10;
   let el: HTMLElement;
   let list: HTMLElement;
   let hovering = $state(false);
@@ -51,9 +51,11 @@
   $effect(() => { void app.page; void rowH; requestAnimationFrame(mark); });
 
   function fit() {
-    const rows = TOOLS.length + 2, rules = 2;
-    const chrome = 16 + 2 * (LIP + 7) + 3 * (rows + rules - 1) + rules * 11;
-    rowH = Math.max(30, Math.min(44, Math.floor((window.innerHeight - 64 - chrome) / rows)));
+    // The menu's own row, the tools and Settings, with a heading over each group and a line above Settings.
+    const rows = TOOLS.length + 2, heads = GROUPS.length;
+    const chrome = 16 + 2 * (LIP + 7) + 3 * (rows + heads) + heads * HEAD + 11;
+    // The panel itself is a lip shorter at each end than this box, and stands between the title bar and the edge.
+    rowH = Math.max(28, Math.min(44, Math.floor((window.innerHeight - TOP - BOTTOM + 2 * LIP - chrome) / rows)));
   }
 
   // The menu opens for focus only when the keyboard brought it: focus a script hands back after a
@@ -102,11 +104,16 @@
     <div class="row title" aria-hidden="true" onpointerenter={() => (hoverShown = false)}>
       <span class="ico"><Icon name="dots" size={20} /></span><span class="label">{t("القائمة")}</span>
     </div>
-    <span class="rule"></span>
-    {#each TOOLS as tool, i}
-      <button class="row" class:active={app.page === i} data-tool={i} onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.page = i)} aria-current={app.page === i ? "page" : undefined} aria-label={t(tool.title)}>
-        <span class="ico"><Icon name={tool.icon} size={20} /></span><span class="label">{t(tool.title)}</span>
-      </button>
+    {#each GROUPS as group (group.name)}
+      <div class="group" role="group" aria-label={t(group.name)}>
+        <div class="head" style:height="{HEAD}px" aria-hidden="true" onpointerenter={() => (hoverShown = false)}><span class="ico"><i></i></span><span class="label">{t(group.name)}</span></div>
+        {#each group.pages as i (i)}
+          {@const tool = TOOLS[i]}
+          <button class="row" class:active={app.page === i} data-tool={i} onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.page = i)} aria-current={app.page === i ? "page" : undefined} aria-label={t(tool.title)}>
+            <span class="ico"><Icon name={tool.icon} size={20} /></span><span class="label">{t(tool.title)}</span>
+          </button>
+        {/each}
+      </div>
     {/each}
     <span class="rule"></span>
     <button class="row" onpointerenter={(e) => follow(e.currentTarget)} onclick={() => (app.settingsOpen = true)} aria-label={t("الإعدادات")}>
@@ -132,8 +139,9 @@
     --icon-x: calc((100% - 44px) * var(--rtl) + 22px);
     position: absolute;
     inset-inline-start: 0;
-    top: 50%;
-    transform: translate3d(0, calc(-50% - 8px), 0);
+    /* Halfway between the title bar and the window's lower edge (TOP and BOTTOM above). */
+    top: calc(50% + 28px);
+    transform: translate3d(0, -50%, 0);
     z-index: var(--z-spine);
     box-sizing: border-box;
     padding: calc(18px + 7px) 7px;
@@ -262,6 +270,33 @@
   .open .label {
     opacity: 1;
     transition: opacity calc(var(--dur-spine) * 0.7) var(--ease-out) calc(var(--dur-spine) * 0.15);
+  }
+  /* The markers are placed by a row's distance from the top of the list, so a group is no box of its own. */
+  .group {
+    display: contents;
+  }
+  /* Closed, a short line in the icons' column; open, the group's name in line with the tools' names. */
+  .head {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    align-items: center;
+    flex: none;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .head .ico {
+    height: 100%;
+  }
+  .head i {
+    width: 18px;
+    height: 1px;
+    background: var(--line);
+  }
+  .head .label {
+    padding-inline: 14px 4px;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    text-align: start;
   }
   .rule {
     height: 1px;

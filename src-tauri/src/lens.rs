@@ -446,7 +446,10 @@ pub async fn start_sharing(app: AppHandle) -> Result<bool, AppError> {
         let lens = app.state::<Lens>();
         let mut sharing = lens.sharing.lock().await;
         if sharing.is_none() {
-            match pickerhub_capture::screencast::Sharing::start().await? {
+            match pickerhub_capture::screencast::Sharing::start()
+                .await
+                .map_err(crate::capture::refused)?
+            {
                 Some(s) => *sharing = Some(s),
                 None => return Ok(false),
             }

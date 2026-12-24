@@ -1,12 +1,15 @@
 <script lang="ts">
   import { app } from "../lib/app.svelte";
-  import { ipc } from "../lib/ipc";
+  import { fileName, ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import { isHex, normalHex } from "../lib/actions";
   import type { Gradient, Stop } from "../lib/types";
+  import { KINDS, alphaOf, barCss, gradientCss, gradientSvg, kindOf, pixels, setKind, stopColor } from "../lib/gradient";
+  import { pageSteps } from "../lib/page-steps.svelte";
+  import { projects } from "../lib/projects.svelte";
   import { onDestroy, untrack } from "svelte";
   import Icon from "../components/Icon.svelte";
   import Choice from "../components/Choice.svelte";
+  import ColorField from "../components/ColorField.svelte";
   import Select from "../components/Select.svelte";
 
   const INTERPOLATIONS = ["sRGB", "OKLCH", "OKLab"] as const;
@@ -16,43 +19,29 @@
   const ORIGINS = ["center", "top", "bottom", "left", "right"] as const;
   const ORIGIN_LABELS = ["الوسط", "الأعلى", "الأسفل", "اليسار", "اليمين"];
   const ANGLES = [0, 45, 90, 135, 180] as const;
+  const PICTURES = [
+    { label: "صورة PNG", hint: "1920 × 1080", w: 1920, h: 1080 },
+    { label: "صورة PNG مربعة", hint: "1080 × 1080", w: 1080, h: 1080 },
+    { label: "صورة PNG للهاتف", hint: "1080 × 1920", w: 1080, h: 1920 },
+  ];
 
   const fresh = (): Gradient => ({ id: "", name: t("تدرجي"), type: "linear", angle: 90, stops: [{ hex: "#2856B4", pos: 0 }, { hex: "#87CEEB", pos: 100 }] });
   const initial = app.gradientDraft ?? app.ws!.gradients[0] ?? fresh();
   let draft = $state<Gradient>(structuredClone($state.snapshot(initial)));
-  const initialBaseline = app.gradientBaseline ?? JSON.stringify(initial);
-  let baseline = $state(initialBaseline);
+  let baseline = $state(app.gradientBaseline ?? JSON.stringify(initial));
   const dirty = $derived(JSON.stringify(draft) !== baseline);
-  let last = JSON.stringify(initial);
-  const previous = $state<string[]>(last !== initialBaseline ? [initialBaseline] : []);
-  const following = $state<string[]>([]);
-  function travelDraft(forward: boolean) {
-    const source = forward ? following : previous;
-    const next = source.pop();
-    if (!next) return;
-    (forward ? previous : following).push(last);
-    last = next;
-    draft = JSON.parse(next);
-    active = Math.min(active, draft.stops.length - 1);
-  }
+  // An unsaved draft reopens with one step back: to the gradient as it was saved.
+  const steps = pageSteps<Gradient>(
+    () => draft,
+    (was) => {
+      draft = was;
+      active = Math.min(active, was.stops.length - 1);
+    },
+    untrack(() => JSON.parse(baseline)),
+  );
   $effect(() => {
-    app.draftUndo = previous.length ? () => travelDraft(false) : null;
-    app.draftRedo = following.length ? () => travelDraft(true) : null;
-    return () => { app.draftUndo = null; app.draftRedo = null; };
-  });
-  $effect(() => {
-    const current = JSON.stringify(draft),
-      saved = baseline;
-    if (current !== last) {
-      untrack(() => {
-        previous.push(last);
-        if (previous.length > 40) previous.shift();
-        following.length = 0;
-      });
-      last = current;
-    }
-    app.gradientDraft = JSON.parse(current);
-    app.gradientBaseline = saved;
+    app.gradientDraft = JSON.parse(JSON.stringify(draft));
+    app.gradientBaseline = baseline;
     const timer = setTimeout(() => app.saveSession(), 250);
     return () => clearTimeout(timer);
   });
@@ -77,23 +66,15 @@
   let active = $state(0);
   let bar: HTMLElement;
 
-  const sorted = $derived([...draft.stops].sort((a, b) => a.pos - b.pos));
-  const interpolation = $derived(draft.interpolation ? " in " + draft.interpolation : "");
-  const radial = $derived((draft.shape ?? "circle") + " at " + (draft.origin ?? "center"));
-  const css = $derived(
-    draft.type === "linear"
-      ? `linear-gradient(${draft.angle}deg${interpolation}, ${sorted.map((s) => `${s.hex} ${s.pos}%`).join(", ")})`
-      : `radial-gradient(${radial}${interpolation}, ${sorted.map((s) => `${s.hex} ${s.pos}%`).join(", ")})`,
-  );
+  const kind = $derived(kindOf(draft));
+  const css = $derived(gradientCss(draft));
   const stop = $derived<Stop | undefined>(draft.stops[active]);
 
   function open(g: Gradient) {
     draft = structuredClone($state.snapshot(g));
     active = 0;
     baseline = JSON.stringify(draft);
-    last = baseline;
-    previous.length = 0;
-    following.length = 0;
+    steps.reset(baseline);
   }
   function addStop(e?: MouseEvent) {
     if (draft.stops.length >= 32) return;
@@ -106,12 +87,15 @@
     active = i;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
+    el.onpointermove = (ev) => {
       const r = bar.getBoundingClientRect();
       draft.stops[i].pos = Math.max(0, Math.min(100, Math.round(((ev.clientX - r.left) / r.width) * 100)));
     };
-    el.onpointermove = move;
-    el.onpointerup = () => { el.onpointermove = null; el.onpointerup = null; };
+    el.onpointerup = el.onpointercancel = () => (el.onpointermove = el.onpointerup = el.onpointercancel = null);
+  }
+  function setAlpha(s: Stop, value: number) {
+    if (value >= 100) delete s.alpha;
+    else s.alpha = Math.max(0, Math.round(value));
   }
   async function save() {
     const name = draft.name.trim() || (await app.prompt("اسم التدرج", t("تدرجي")));
@@ -122,24 +106,52 @@
     open(gradient);
     return true;
   }
+  const saved = $derived(app.ws!.gradients.find((g) => g.id === draft.id));
+  /** Another project for a saved gradient: known here at once, and no edit of the gradient itself. */
+  async function project(e: MouseEvent) {
+    const g = saved!;
+    await projects.choose("gradient", g.id, g.name, g.collection ?? "", (e.currentTarget as HTMLElement).getBoundingClientRect());
+    const was = JSON.parse(baseline) as Gradient;
+    for (const x of [draft, was]) {
+      delete x.collection;
+      if (saved?.collection) x.collection = saved.collection;
+    }
+    baseline = JSON.stringify(was);
+  }
   async function remove(g: Gradient) {
-    if (!(await app.confirm("حذف التدرج", "حذف التدرج؟", true))) return;
-    if (!(await app.edit([{ op: "deleteGradient", id: g.id }]))) return;
+    if (!(await app.edit([{ op: "deleteGradient", id: g.id }], "حُذف التدرج {0}", { args: [g.name] }))) return;
     if (draft.id === g.id) open(fresh());
   }
-  async function exportCss() {
-    try { if (await ipc.exportText(`${draft.name.replace(/[\\/:*?"<>|]/g, "-") || "gradient"}.css`, `.gradient {\n  background: ${css};\n}\n`)) app.toast("حُفظ الملف"); }
-    catch (e) { app.fail(e); }
+  /** The gradient as a file: CSS, an SVG where one can hold it, or a picture at a common size. */
+  async function exportAs(e: MouseEvent) {
+    const file = fileName(draft.name);
+    const svg = kind !== "conic";
+    const choice = await app.choose("تصدير التدرج", [{ label: "ملف CSS", hint: ".css" }, ...(svg ? [{ label: "رسم SVG", hint: ".svg" }] : []), ...PICTURES.map(({ label, hint }) => ({ label, hint }))], (e.currentTarget as HTMLElement).getBoundingClientRect());
+    if (choice == null) return;
+    try {
+      let saved: string | null;
+      if (choice === 0) saved = await ipc.exportText(`${file}.css`, `.gradient {\n  background: ${css};\n}\n`);
+      else if (svg && choice === 1) saved = await ipc.exportText(`${file}.svg`, gradientSvg($state.snapshot(draft))!);
+      else {
+        const { w, h } = PICTURES[choice - (svg ? 2 : 1)];
+        const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
+        canvas.getContext("2d")!.putImageData(new ImageData(pixels($state.snapshot(draft), w, h), w, h), 0, 0);
+        const png = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+        if (!png) throw new Error("canvas");
+        saved = await ipc.exportPng(draft.name, png);
+      }
+      if (saved) app.toast("حُفظ الملف");
+    } catch (error) { app.fail(error); }
   }
 </script>
 
 <div class="grid">
   <section class="glass card editor" aria-label={t("محرّر التدرجات")}>
-    <div class="preview" style:background={css}></div>
+    <div class="preview"><span style:background={css}></span></div>
 
     <div class="line">
       <input class="field name" dir="auto" bind:value={draft.name} maxlength="100" aria-label={t("اسم التدرج")} placeholder={t("اسم التدرج")} />
-      <Choice options={["خطي", "دائري"]} value={draft.type === "linear" ? 0 : 1} onchange={(i) => (draft.type = i ? "radial" : "linear")} label="النوع" />
+      <Choice options={["خطي", "دائري", "مخروطي"]} value={KINDS.indexOf(kind)} onchange={(i) => setKind(draft, KINDS[i])} label="النوع" />
     </div>
 
     <div class="group">
@@ -148,9 +160,10 @@
         <span class="muted small">{t("انقر مرتين على الشريط لإضافة نقطة")}</span>
       </div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="bar" dir="ltr" bind:this={bar} style:background={`linear-gradient(90deg, ${sorted.map((s) => `${s.hex} ${s.pos}%`).join(", ")})`} ondblclick={(e) => { if (e.target === bar) addStop(e); }}>
+      <div class="bar" dir="ltr" bind:this={bar} ondblclick={(e) => { if (!(e.target as HTMLElement).closest(".knob")) addStop(e); }}>
+        <span class="blend" style:--blend={barCss(draft)}></span>
         {#each draft.stops as s, i}
-          <button class="knob" class:on={i === active} style:left="{s.pos}%" style:background={s.hex}
+          <button class="knob" class:on={i === active} style:left="{s.pos}%" style:--stop={stopColor(s)}
             aria-label={t("موضع النقطة") + " " + s.pos + "%"}
             aria-pressed={i === active}
             onfocus={() => (active = i)} onclick={() => (active = i)}
@@ -161,13 +174,13 @@
       </div>
       {#if stop}
         <div class="line stop">
-          <label class="inline"><span class="muted">{t("لون النقطة")}</span>
-            <span class="chip" style:background={stop.hex} aria-hidden="true"></span>
-            <input class="field code hex" dir="ltr" value={stop.hex} maxlength="7" aria-label={t("لون النقطة")}
-              onchange={(e) => { const v = (e.currentTarget as HTMLInputElement).value; if (isHex(v)) stop.hex = normalHex(v); else app.fail("أدخل ست خانات HEX."); }} />
-          </label>
+          <ColorField hex={stop.hex} label="لون النقطة" oninput={(h) => (stop.hex = h)} onchange={(h) => (stop.hex = h)} />
           <label class="inline"><span class="muted">{t("موضع النقطة")}</span>
             <input class="field code pos" dir="ltr" type="number" min="0" max="100" value={stop.pos} required oninput={(e) => { if (e.currentTarget.validity.valid) stop.pos = e.currentTarget.valueAsNumber; }} onblur={(e) => { e.currentTarget.value = String(stop.pos); }} aria-label={t("موضع النقطة")} />
+          </label>
+          <label class="inline"><span class="muted">{t("الشفافية")}</span>
+            <input class="alpha" dir="ltr" type="range" min="0" max="100" value={alphaOf(stop)} oninput={(e) => setAlpha(stop, e.currentTarget.valueAsNumber)} aria-label={t("شفافية النقطة")} />
+            <span class="code percent">{alphaOf(stop)}%</span>
           </label>
           <button class="pill" onclick={() => (stop.hex = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون المحدد")}</button>
         </div>
@@ -176,7 +189,7 @@
         <button class="pill" onclick={() => addStop()} disabled={draft.stops.length >= 32}><Icon name="plus" size={16} />{t("إضافة نقطة")}</button>
         <button class="pill" disabled={draft.stops.length <= 2} onclick={() => { draft.stops.splice(active, 1); active = Math.min(active, draft.stops.length - 1); }}><Icon name="minus" size={16} />{t("إزالة النقطة")}</button>
         <button class="pill pill-quiet" onclick={() => draft.stops.forEach((s) => (s.pos = 100 - s.pos))}><Icon name="arrows-exchange" size={16} />{t("عكس النقاط")}</button>
-        <button class="pill pill-quiet" onclick={() => sorted.forEach((s, i) => (s.pos = Math.round((i * 100) / (sorted.length - 1))))}>{t("توزيع النقاط")}</button>
+        <button class="pill pill-quiet" onclick={() => [...draft.stops].sort((a, b) => a.pos - b.pos).forEach((s, i, all) => (s.pos = Math.round((i * 100) / (all.length - 1))))}>{t("توزيع النقاط")}</button>
       </div>
     </div>
 
@@ -184,12 +197,15 @@
       <span class="eyebrow">{t("الشكل والمزج")}</span>
       <div class="line">
         <Select options={INTERPOLATIONS} raw value={Math.max(0, INTERP_VALUES.indexOf((draft.interpolation ?? "") as "" | "oklch" | "oklab"))} onchange={(i) => (draft.interpolation = INTERP_VALUES[i])} label="مزج الألوان" width={112} />
-        {#if draft.type === "linear"}
+        {#if kind !== "radial"}
           <input class="angle" dir="ltr" type="range" min="0" max="360" bind:value={draft.angle} aria-label={t("الزاوية")} />
           <span class="code angle-value">{draft.angle}°</span>
           <Choice options={ANGLES.map((a) => a + "°")} raw value={ANGLES.indexOf(draft.angle as (typeof ANGLES)[number])} onchange={(i) => (draft.angle = ANGLES[i])} label="الزاوية" />
-        {:else}
+        {/if}
+        {#if kind === "radial"}
           <Select options={SHAPE_LABELS} value={Math.max(0, SHAPES.indexOf((draft.shape ?? "circle") as "circle" | "ellipse"))} onchange={(i) => (draft.shape = SHAPES[i])} label="الشكل" width={128} />
+        {/if}
+        {#if kind !== "linear"}
           <Select options={ORIGIN_LABELS} value={Math.max(0, ORIGINS.indexOf((draft.origin ?? "center") as "center" | "top" | "bottom" | "left" | "right"))} onchange={(i) => (draft.origin = ORIGINS[i])} label="الموضع" width={112} />
         {/if}
       </div>
@@ -199,9 +215,9 @@
     <div class="line actions">
       <button class="pill pill-accent" onclick={save}><Icon name="device-floppy" size={16} />{t("حفظ التدرج")}</button>
       <button class="pill" onclick={() => app.copy(`background: ${css};`, true)}><Icon name="copy" size={16} />{t("نسخ CSS")}</button>
-      <button class="pill" onclick={exportCss}><Icon name="download" size={16} />{t("تصدير CSS")}</button>
+      <button class="pill" onclick={exportAs} aria-haspopup="menu"><Icon name="download" size={16} />{t("تصدير")}</button>
       <button class="pill pill-quiet" onclick={() => { draft.id = ""; draft.name += " (2)"; }}>{t("نسخ التدرج")}</button>
-      <button class="round" disabled={!previous.length} onclick={() => travelDraft(false)} title={t("تراجع عن تعديل التدرج")} aria-label={t("تراجع عن تعديل التدرج")}><Icon name="arrow-back-up" size={16} class="flip-rtl" /></button>
+      {#if saved}<button class="pill pill-quiet" onclick={project} aria-haspopup="menu"><Icon name="folder" size={16} />{saved.collection || t("المشروع…")}</button>{/if}
       {#if dirty}<span class="unsaved" role="status">{t("تعديلات غير محفوظة")}</span>{/if}
     </div>
   </section>
@@ -216,10 +232,9 @@
     {/if}
     <ul>
       {#each app.ws!.gradients as g (g.id)}
-        {@const sw = [...g.stops].sort((a, b) => a.pos - b.pos).map((s) => `${s.hex} ${s.pos}%`).join(", ")}
         <li class:on={g.id === draft.id}>
           <button class="item" onclick={() => replaceDraft(g)} aria-current={g.id === draft.id || undefined}>
-            <span class="thumb" style:background={`${g.type}-gradient(${g.type === "linear" ? g.angle + "deg" : (g.shape ?? "circle") + " at " + (g.origin ?? "center")}${g.interpolation ? " in " + g.interpolation : ""}, ${sw})`}></span>
+            <span class="thumb"><span style:background={gradientCss(g)}></span></span>
             <span dir="auto">{g.name}</span>
           </button>
           <button class="round small-round" onclick={() => remove(g)} title={t("حذف التدرج")} aria-label={t("حذف التدرج") + " " + g.name}><Icon name="trash" size={15} /></button>
@@ -288,10 +303,21 @@
   .actions {
     padding-top: 4px;
   }
+  /* What is see-through shows a checkerboard, as in every picture editor. */
+  .preview,
+  .thumb {
+    background: repeating-conic-gradient(#d8d8d4 0 25%, #fff 0 50%) 0 0 / 14px 14px;
+  }
   .preview {
     height: 148px;
     border-radius: 18px;
     border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .preview span,
+  .thumb span {
+    display: block;
+    height: 100%;
   }
   .line {
     display: flex;
@@ -309,8 +335,13 @@
     margin-block: 4px;
     /* Half a knob of room each side: a stop at 0% or 100% stays inside the panel. */
     margin-inline: 9px;
+  }
+  .blend {
+    position: absolute;
+    inset: 0;
+    background: var(--blend), repeating-conic-gradient(#d8d8d4 0 25%, #fff 0 50%) 0 0 / 14px 14px;
     border-radius: 12px;
-    border: 1px solid var(--line);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .knob {
     all: unset;
@@ -321,18 +352,29 @@
     translate: -50% -50%;
     border-radius: 9px;
     border: 3px solid #fff;
+    background: linear-gradient(var(--stop), var(--stop)), repeating-conic-gradient(#d8d8d4 0 25%, #fff 0 50%) 0 0 / 10px 10px;
     box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 3px 8px rgb(0 0 0 / 0.35);
     cursor: ew-resize;
     --hand: grab;
     touch-action: none;
+  }
+  /* Wider than it looks, for a finger. */
+  :global(:root.touch) .knob::before {
+    content: "";
+    position: absolute;
+    inset: -3px -14px;
   }
   /* The selected stop wears the loupe: a yellow frame between two black lines. */
   .knob.on {
     border-color: var(--color-brand);
     box-shadow: 0 0 0 1px #111, 0 0 0 3px var(--canvas), 0 3px 8px rgb(0 0 0 / 0.35);
   }
-  .hex {
-    width: 120px;
+  .alpha {
+    width: 110px;
+  }
+  .percent {
+    min-width: 5ch;
+    font-size: var(--text-label);
   }
   .pos {
     width: 86px;
@@ -389,8 +431,10 @@
   .thumb {
     width: 44px;
     height: 28px;
+    flex: none;
     border-radius: 8px;
-    box-shadow: inset 0 0 0 1px var(--line);
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--line);
   }
   .small-round {
     width: 34px;

@@ -44,6 +44,16 @@ class Forge {
    *  while the app runs, so the preview comes back as it was left. */
   view = $state({ scene: 0, compare: false, width: 0, vision: 0, language: "" });
 
+  /** Shows a theme from its beginning: its roles, in the mode its colors are nearest to. */
+  open(id: string, natural: string | undefined) {
+    this.themeId = id;
+    this.panel = 0;
+    this.role = "primary";
+    this.pair = "";
+    this.failingOnly = false;
+    this.details = true;
+    this.mode = natural === "dark" ? "dark" : "light";
+  }
   /** Opens a pair's details in the matrix, in one mode: the editor follows that mode. */
   inspect(pair: string, mode: string) {
     this.pair = pair;

@@ -139,6 +139,49 @@ fn the_library_limits_its_themes() {
     assert!(w.validate().is_err());
 }
 
+/// 2.0 reads `version` 3 as a newer PickerHub's library and leaves the file alone; as `version` 2 it would
+/// take 33 themes for damage and put an older copy in its place.
+#[test]
+fn more_themes_than_2_0_accepts_are_marked() {
+    let mut w = Workspace {
+        themes: (0..32).map(|i| theme(&format!("t{i}"))).collect(),
+        ..Workspace::default()
+    };
+    w.settle();
+    assert_eq!(w.version, 2);
+    w.themes.push(theme("one-more"));
+    w.settle();
+    assert_eq!(w.version, 3);
+    assert_eq!(Workspace::parse(&w.to_json()).unwrap(), w);
+    w.themes.pop();
+    w.settle();
+    assert_eq!(w.version, 2);
+}
+
+#[test]
+fn a_library_with_roles_is_copied_aside_once_before_they_become_themes() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("PickerHub");
+    let copy = folder.join("workspace.v2.0-backup.json");
+    let mut store = Store::open(folder.clone()).unwrap();
+    let mut w = Workspace::default();
+    store.save(&w).unwrap();
+    store.load().unwrap();
+    assert!(!copy.exists(), "it has no roles to keep");
+    w.palettes[0]
+        .roles
+        .insert("primary".into(), "#1C63C7".into());
+    store.save(&w).unwrap();
+    store.load().unwrap();
+    let first = fs::read_to_string(&copy).unwrap();
+    assert_eq!(Workspace::parse(&first).unwrap(), w);
+    let id = w.palettes[0].id.clone();
+    pickerhub_store::roles::link(&mut w, &id, "t1", "2027-01-02T03:04:05Z").unwrap();
+    store.save(&w).unwrap();
+    store.load().unwrap();
+    assert_eq!(fs::read_to_string(&copy).unwrap(), first, "once is enough");
+}
+
 #[test]
 fn backups_carry_themes() {
     let dir = tempfile::tempdir().unwrap();

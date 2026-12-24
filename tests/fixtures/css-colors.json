@@ -1,0 +1,331 @@
+{
+ "about": "CSS color text and what it means in sRGB. Read by src/css_color.rs and ui/src/lib/css-color.ts, so both read a color the same way. `meant` is what the writer probably intended, when CSS reads the text as something surprising. `clipped` marks colors outside sRGB. Values were checked against culori 4.0.2.",
+ "valid": [
+  {
+   "text": "#336699",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "336699",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "#369",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "369",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "#33669980",
+   "hex": "#336699",
+   "alpha": 0.501961
+  },
+  {
+   "text": "#3698",
+   "hex": "#336699",
+   "alpha": 0.533333
+  },
+  {
+   "text": " #336699; ",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "rgb(51 102 153)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "rgb(51, 102, 153)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "rgb(20% 40% 60%)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "rgba(51, 102, 153, 0.5)",
+   "hex": "#336699",
+   "alpha": 0.5
+  },
+  {
+   "text": "rgb(51 102 153 / 25%)",
+   "hex": "#336699",
+   "alpha": 0.25
+  },
+  {
+   "text": "rgb(none 102 153)",
+   "hex": "#006699",
+   "alpha": 1
+  },
+  {
+   "text": "rgb(300 -20 153)",
+   "hex": "#FF0099",
+   "alpha": 1
+  },
+  {
+   "text": "hsl(210 50 40)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "hsl(210 50% 40%)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "hsl(210, 50%, 40%)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "hsl(100grad 50% 40%)",
+   "hex": "#669933",
+   "alpha": 1
+  },
+  {
+   "text": "hsl(0.5turn 60% 45%)",
+   "hex": "#2EB8B8",
+   "alpha": 1
+  },
+  {
+   "text": "hsl(3.14159265rad 60% 45%)",
+   "hex": "#2EB8B8",
+   "alpha": 1
+  },
+  {
+   "text": "hsla(210 50% 40% / 0.5)",
+   "hex": "#336699",
+   "alpha": 0.5
+  },
+  {
+   "text": "hsl(-150 50% 40%)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "hwb(210 20% 40%)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "hwb(90deg 40% 80%)",
+   "hex": "#555555",
+   "alpha": 1
+  },
+  {
+   "text": "lab(52 -20 30)",
+   "hex": "#668546",
+   "alpha": 1
+  },
+  {
+   "text": "lab(70% 25 -35)",
+   "hex": "#C09CEB",
+   "alpha": 1
+  },
+  {
+   "text": "lch(60 40 250)",
+   "hex": "#3F9AD2",
+   "alpha": 1
+  },
+  {
+   "text": "lch(75% 30 30deg)",
+   "hex": "#EDA69E",
+   "alpha": 1
+  },
+  {
+   "text": "oklch(0.62 0.12 250)",
+   "hex": "#488ACB",
+   "alpha": 1
+  },
+  {
+   "text": "oklch(62% 0.12 250deg)",
+   "hex": "#488ACB",
+   "alpha": 1
+  },
+  {
+   "text": "oklch(62% 30% 250 / 40%)",
+   "hex": "#488ACB",
+   "alpha": 0.4
+  },
+  {
+   "text": "oklab(0.7 -0.05 0.09)",
+   "hex": "#97A85B",
+   "alpha": 1
+  },
+  {
+   "text": "oklab(70% -12.5% 22.5%)",
+   "hex": "#97A85B",
+   "alpha": 1
+  },
+  {
+   "text": "color(srgb 0.2 0.4 0.6)",
+   "hex": "#336699",
+   "alpha": 1
+  },
+  {
+   "text": "color(srgb-linear 0.2 0.4 0.6)",
+   "hex": "#7CAACB",
+   "alpha": 1
+  },
+  {
+   "text": "color(display-p3 0.4 0.5 0.6)",
+   "hex": "#5F809C",
+   "alpha": 1
+  },
+  {
+   "text": "color(a98-rgb 0.4 0.5 0.6)",
+   "hex": "#59819B",
+   "alpha": 1
+  },
+  {
+   "text": "color(prophoto-rgb 0.4 0.5 0.45)",
+   "hex": "#5D9784",
+   "alpha": 1
+  },
+  {
+   "text": "color(xyz 0.3 0.35 0.4)",
+   "hex": "#85A6A3",
+   "alpha": 1
+  },
+  {
+   "text": "color(xyz-d50 0.3 0.35 0.3)",
+   "hex": "#83A7A2",
+   "alpha": 1
+  },
+  {
+   "text": "rebeccapurple",
+   "hex": "#663399",
+   "alpha": 1
+  },
+  {
+   "text": "SkyBlue",
+   "hex": "#87CEEB",
+   "alpha": 1
+  },
+  {
+   "text": "transparent",
+   "hex": "#000000",
+   "alpha": 0
+  },
+  {
+   "text": "210°, 67%, 60%",
+   "hex": "#326699",
+   "alpha": 1
+  },
+  {
+   "text": "hsv(210 67% 60%)",
+   "hex": "#326699",
+   "alpha": 1
+  },
+  {
+   "text": "hsb(210, 67%, 60%)",
+   "hex": "#326699",
+   "alpha": 1
+  },
+  {
+   "text": "67%, 33%, 0%, 40%",
+   "hex": "#326799",
+   "alpha": 1
+  },
+  {
+   "text": "cmyk(67%, 33%, 0%, 40%)",
+   "hex": "#326799",
+   "alpha": 1
+  },
+  {
+   "text": "cmyk(67 33 0 40)",
+   "hex": "#326799",
+   "alpha": 1
+  },
+  {
+   "text": "oklch(70% 0.4 150)",
+   "hex": "#00BE58",
+   "alpha": 1,
+   "clipped": true
+  },
+  {
+   "text": "color(display-p3 0 1 0)",
+   "hex": "#00F74F",
+   "alpha": 1,
+   "clipped": true
+  },
+  {
+   "text": "color(display-p3 1 0.2 0.1)",
+   "hex": "#FF4934",
+   "alpha": 1,
+   "clipped": true
+  },
+  {
+   "text": "lch(50 120 40)",
+   "hex": "#ED0025",
+   "alpha": 1,
+   "clipped": true
+  },
+  {
+   "text": "oklch(70 0.1 200)",
+   "hex": "#FFFFFF",
+   "alpha": 1,
+   "meant": {
+    "text": "oklch(70% 0.1 200)",
+    "hex": "#40B1B7"
+   }
+  },
+  {
+   "text": "oklab(70 -0.05 0.09)",
+   "hex": "#FFFFFF",
+   "alpha": 1,
+   "meant": {
+    "text": "oklab(70% -0.05 0.09)",
+    "hex": "#97A85B"
+   }
+  },
+  {
+   "text": "hsl(210 0.5 0.4)",
+   "hex": "#010101",
+   "alpha": 1,
+   "meant": {
+    "text": "hsl(210 50% 40%)",
+    "hex": "#336699"
+   }
+  },
+  {
+   "text": "rgb(0.2 0.4 0.6)",
+   "hex": "#000001",
+   "alpha": 1,
+   "meant": {
+    "text": "rgb(51 102 153)",
+    "hex": "#336699"
+   }
+  }
+ ],
+ "invalid": [
+  "",
+  "12",
+  "#12345",
+  "#GGGGGG",
+  "rgb(1,2)",
+  "rgb(1 2 3 4 5)",
+  "hsl(red 50% 40%)",
+  "notacolor",
+  "8px",
+  "var(--x)",
+  "currentcolor",
+  "url(#a)",
+  "oklch(70%)",
+  "color(unknown 0 0 0)",
+  "linear-gradient(red, blue)",
+  "10%, 20%",
+  "rgb(1 2 3",
+  "calc(1px + 2px)",
+  "1rem 2rem"
+ ]
+}

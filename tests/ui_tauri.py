@@ -20,16 +20,13 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = pathlib.Path(os.environ.get("PICKERHUB_APP", ROOT / "target/debug/pickerhub"))
 FIXTURE = ROOT / "crates/store/tests/fixtures/v12-escaped.json"
+MESA = pathlib.Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 # The tools in the spine, counted where they are listed.
 PAGES = len(re.findall(r"\{ title:", (ROOT / "ui/src/lib/tools.ts").read_text()))
 
 
-def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout: int = 60, data: pathlib.Path | None = None) -> str:
-    """Opens the app on a copy of the fixture library, runs `script` and returns what it reported.
-    Give `data` to keep the library (and WebView storage) for another run: the app reopened."""
-    if data is None:
-        with tempfile.TemporaryDirectory() as tmp:
-            return run(script, shot, wait, timeout, pathlib.Path(tmp))
+def environment(data: pathlib.Path) -> dict[str, str]:
+    """What the app is started with: a copy of the fixture library in `data`, and nothing of this machine's own."""
     library = data / "PickerHub"
     if not (library / "workspace.json").exists():
         library.mkdir(parents=True, exist_ok=True)
@@ -38,9 +35,22 @@ def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout
     # Its own config, cache and data folders: the window state and WebKit's files of the PickerHub
     # installed on this machine (same identifier) are never read or overwritten by a test.
     home = data / "xdg"
-    env = dict(os.environ, PICKERHUB_DATA_DIR=str(data), PICKERHUB_EVAL=script, PICKERHUB_WAIT=str(wait), GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
+    env = dict(os.environ, PICKERHUB_DATA_DIR=str(data), GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
                XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"), XDG_DATA_HOME=str(home / "data"))
     env.pop("WAYLAND_DISPLAY", None)
+    # Drawn by Mesa, as on CI: on Xvfb, NVIDIA's library now and then crashes and takes the page with it.
+    if MESA.exists():
+        env.setdefault("__EGL_VENDOR_LIBRARY_FILENAMES", str(MESA))
+    return env
+
+
+def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout: int = 60, data: pathlib.Path | None = None) -> str:
+    """Opens the app on a copy of the fixture library, runs `script` and returns what it reported.
+    Give `data` to keep the library (and WebView storage) for another run: the app reopened."""
+    if data is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            return run(script, shot, wait, timeout, pathlib.Path(tmp))
+    env = environment(data) | {"PICKERHUB_EVAL": script, "PICKERHUB_WAIT": str(wait)}
     if shot:
         env["PICKERHUB_SHOT"] = str(shot)
     # A private session bus: the single-instance guard never sees (or raises) a PickerHub the user has open.
@@ -108,13 +118,46 @@ FONT_VIEWS = """
   };
 """
 
+# What Releases 3 to 5 added: a moodboard with one of everything on it, a project, text tested on a gradient
+# and a picture, the search over every color and the contrast of every pair. `url` is a small picture.
+NEW_VIEWS = """
+  const newViews = async (seen, url) => {
+    const ready = async (test) => { for (let i = 0; i < 200 && !test(); i++) await wait(50); if (!test()) throw new Error("never came: " + test); };
+    const shut = async () => { document.querySelector("[role=dialog]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(350); };
+    const app = h.app, colors = ["#F5F8FC", "#0D2648", "#1C63C7", "#E7B93F", "#D8497B"];
+    await app.edit([{ op: "addPalette", name: "Harbour", colors }]);
+    app.paletteId = app.ws.palettes.at(-1).id;
+    h.page(9); await wait(300);
+    const item = (id, kind, size, more) => ({ id, kind, size, ...more });
+    await app.edit([{ op: "saveBoard", board: { id: "tour", name: "Tour", items: [
+      item("i1", "color", "small", { colors: ["#D8497B"] }), item("i2", "palette", "wide", { colors, text: "Harbour" }),
+      item("i3", "gradient", "wide", { gradient: { id: "g", name: "Dusk", kind: "linear", angle: 90, stops: [{ hex: "#0D2648", pos: 0 }, { hex: "#E7B93F", pos: 100 }] } }),
+      item("i4", "note", "small", { text: "Calm, then one loud color" }) ] } }]);
+    h.drop(url, "tour.png"); await ready(() => document.querySelector(".tile img")); await wait(500); await seen("moodboard");
+    await app.edit([{ op: "setProject", kind: "board", id: "tour", project: "Tour" }, { op: "setProject", kind: "palette", id: app.paletteId, project: "Tour" }]);
+    h.page(10); await ready(() => document.querySelector(".project img")); await wait(300); await seen("projects");
+    [...document.querySelectorAll(".project")].find((b) => b.textContent.includes("Tour")).click(); await ready(() => document.querySelector(".cards .blank")); await wait(400); await seen("project");
+    document.querySelector(".cards .blank").click(); await ready(() => document.querySelector(".sheet")); await wait(400); await seen("project-add"); await shut();
+    [...document.querySelectorAll("button")].find((b) => /كل المشاريع|All projects/.test(b.getAttribute("aria-label") || "")).click(); await wait(200);
+    h.page(2); await wait(300); document.querySelectorAll(".ground [role=radio]")[1].click(); await wait(400); await seen("text-on-gradient");
+    document.querySelectorAll(".ground [role=radio]")[2].click(); await wait(200);
+    h.drop(url, "tour.png"); await ready(() => document.querySelector(".verdict")); await wait(400); await seen("text-on-picture");
+    document.querySelectorAll(".ground [role=radio]")[0].click();
+    app.searching = true; h.page(1); await ready(() => document.querySelector(".sheet")); await wait(400);
+    const near = document.querySelector(".sheet .near input"); near.value = "#1C63C7"; near.dispatchEvent(new Event("input", { bubbles: true })); near.dispatchEvent(new Event("change", { bubbles: true }));
+    await wait(500); await seen("search"); app.searching = false; await shut();
+    app.matrix = { name: "Harbour", colors: colors.map((hex) => ({ hex, name: hex })) }; await wait(500); await seen("matrix"); app.matrix = null; await wait(300);
+  };
+"""
+
 # Walks every page in both themes and both languages, opens the sheets, menus and dialogs, plays the
 # envelope and the image guide, and reports every Content-Security-Policy refusal on the way.
 CSP_SWEEP = """
 (async () => {
   const h = __pickerhub, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-""" + FONT_VIEWS + """
+""" + FONT_VIEWS + NEW_VIEWS + """
   await h.setting("reduceMotion", false);
+  await h.setting("dailyEnvelope", true);
   for (const lang of ["ar", "en"]) for (const theme of ["dark", "light"]) {
     await h.language(lang); await h.theme(theme);
     for (let p = 0; p < h.tools; p++) {
@@ -137,6 +180,7 @@ CSP_SWEEP = """
   document.querySelector(".theme-bar .pill-accent")?.click(); await wait(600);
   document.querySelector("[role=dialog]")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
   await fontViews(async () => {});
+  await newViews(async () => {}, c.toDataURL("image/png"));
   h.page(6); await wait(400);
   [...document.querySelectorAll("button.open")][0]?.click(); await wait(3200);
   h.report(JSON.stringify(h.violations()));
@@ -158,8 +202,9 @@ def csp() -> bool:
 A11Y_SWEEP = """
 (async () => {
   const h = __pickerhub, wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = {};
-""" + FONT_VIEWS + """
+""" + FONT_VIEWS + NEW_VIEWS + """
   const add = (where, list) => { for (const v of list || []) { const k = v.id; (out[k] ??= { impact: v.impact, help: v.help, where: [], nodes: new Set() }); out[k].where.push(where); v.nodes.forEach((n) => out[k].nodes.add(n)); } };
+  await h.setting("dailyEnvelope", true);
   for (const [lang, theme] of [["ar", "dark"], ["en", "light"]]) {
     await h.language(lang); await h.theme(theme);
     for (let p = 0; p < h.tools; p++) { h.page(p); await wait(400); add(`${lang}-${theme}-${p}`, await h.axe()); }
@@ -190,7 +235,13 @@ A11Y_SWEEP = """
   document.querySelector(".theme-bar .pill-accent")?.click(); await wait(900); add("forge-export", await h.axe());
   document.querySelector(".sheet")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await wait(400);
   await fontViews(async (name) => add(name, await h.axe()));
-  h.page(6); await wait(300); [...document.querySelectorAll("button.open")][0]?.click(); await wait(4000); add("daily-open", await h.axe());
+  for (const [lang, theme] of [["en", "light"], ["ar", "dark"]]) {
+    await h.language(lang); await h.theme(theme);
+    await newViews(async (name) => add(`${lang}-${theme}-${name}`, await h.axe()), c.toDataURL("image/png"));
+  }
+  // The envelope was asked for at the start and is still sealed; then the palette, its facts and the gallery.
+  h.page(6); await wait(300); [...document.querySelectorAll("button.open")][0]?.click(); await wait(4200); add("daily-open", await h.axe());
+  h.app.daily.place = "gallery"; await wait(700); add("gallery", await h.axe());
   h.report(JSON.stringify(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { ...v, nodes: [...v.nodes].slice(0, 8), where: [...new Set(v.where)] }]))));
 })().catch((e) => __pickerhub.report("ERR " + e));
 """

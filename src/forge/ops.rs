@@ -1,7 +1,7 @@
 //! Changes to a theme, as the designer makes them. Each one checks what it is given, changes the
 //! document, records the change with every color that moved along with it (so it can be explained
 //! and reverted on its own) and works the findings out again. The library records each operation
-//! for undo as well (src-tauri/src/edit.rs).
+//! for undo as well (crates/shell/src/edit.rs).
 use super::rules::{self, SourceColor};
 use super::{
     Change, Follow, ForgeError, MAX_CHANGES, MAX_NAME, MODES, ROLES, SCHEMA, Source, ThemeDocument,

@@ -2,7 +2,7 @@
 //! pictures, the font files and every decision about a license stay on this side.
 pub mod engine;
 pub mod host;
-pub mod sources;
+pub use pickerhub_shell::sources;
 pub mod wire;
 
 use crate::images::{self, Picture};
@@ -85,28 +85,23 @@ async fn present(app: &AppHandle, id: &str) -> Result<Response, AppError> {
     }
 }
 
-/// A dropped or example picture, sent as the raw request body.
+/// A dropped or example picture: its bytes, with its name in a header beside them.
 #[tauri::command]
 pub async fn font_open(
     app: AppHandle,
     request: tauri::ipc::Request<'_>,
 ) -> Result<Response, AppError> {
-    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err(invalid());
-    };
+    let bytes = pickerhub_shell::body::bytes(&request)?;
     if bytes.len() > images::MAX_BYTES {
         return Err(images::too_large());
     }
-    let name = request.headers().get("x-name");
-    let name = name
-        .and_then(|v| v.to_str().ok())
-        .map(images::percent_decode);
-    let title = name.unwrap_or_else(|| "image".into());
-    show(&app, title, Picture::Encoded(bytes.clone())).await
+    let title = pickerhub_shell::body::header(&request, "x-name");
+    let title = title.unwrap_or_else(|| "image".into());
+    show(&app, title, Picture::Encoded(bytes.into_owned())).await
 }
 #[tauri::command]
 pub async fn font_open_file(app: AppHandle) -> Result<Response, AppError> {
-    let path = match crate::shot::chosen() {
+    let path = match crate::files::chosen() {
         Some(path) => Some(path),
         None => images::pick_file(&app)?,
     };
@@ -116,6 +111,9 @@ pub async fn font_open_file(app: AppHandle) -> Result<Response, AppError> {
     let (name, bytes) = tauri::async_runtime::spawn_blocking(move || images::read_file(&path))
         .await
         .map_err(|_| images::unreadable())??;
+    if let Some(reply) = images::foreign(&name, &bytes) {
+        return Ok(reply);
+    }
     show(&app, name, Picture::Encoded(bytes)).await
 }
 #[tauri::command]
@@ -124,6 +122,11 @@ pub async fn font_paste(app: AppHandle) -> Result<Response, AppError> {
     let (name, picture) = tauri::async_runtime::spawn_blocking(move || images::clipboard(&reader))
         .await
         .map_err(|_| images::unreadable())??;
+    if let Picture::Encoded(bytes) = &picture
+        && let Some(reply) = images::foreign(&name, bytes)
+    {
+        return Ok(reply);
+    }
     show(&app, name, picture).await
 }
 /// A region of the screen, drawn by the person.
@@ -295,7 +298,7 @@ pub async fn font_import(
 ) -> Result<Option<Value>, AppError> {
     plain(&job)?;
     let dialog = app.dialog().file();
-    let path = match (crate::shot::chosen(), kind.as_str()) {
+    let path = match (crate::files::chosen(), kind.as_str()) {
         (Some(path), _) => Some(path),
         (_, "folder") => dialog
             .blocking_pick_folder()
@@ -371,7 +374,7 @@ pub async fn font_save(
         .chars()
         .filter(|c| c.is_alphanumeric())
         .collect();
-    crate::commands::save_dialog(&app, &format!("{family}.zip"), zip)
+    crate::files::save(&app, &format!("{family}.zip"), zip)
 }
 /// Opens a face's official page or download in the browser. The address comes from the reviewed
 /// catalog in the engine, never from the page or from a font.
@@ -390,7 +393,7 @@ pub async fn font_link(
     if !url.starts_with("https://") {
         return Err(invalid());
     }
-    if !crate::shot::testing() {
+    if !crate::files::testing() {
         tauri_plugin_opener::open_url(&url, None::<&str>)
             .map_err(|e| AppError::new("open_failed", "تعذّر فتح المتصفح.").with_detail(e))?;
     }

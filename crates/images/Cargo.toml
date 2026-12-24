@@ -1,0 +1,19 @@
+[package]
+name = "pickerhub-images"
+version = "2.1.0-beta.1"
+edition = "2024"
+license = "MIT"
+description = "PickerHub's pictures: decoded within limits, brought to sRGB, and read for their colors"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+# The release `image` itself uses, so the build holds one copy.
+moxcms = "0.8"
+pickerhub = { path = "../.." }
+serde_json = "1"
+# AVIF: the container, and the AV1 picture in it. No assembly, so no assembler is needed to build.
+avif-parse = "2"
+# QR codes, made and read, for passing a small palette from screen to camera.
+qrcodegen = "1.8"
+rqrr = { version = "0.11", default-features = false }
+re_rav1d = { version = "0.1", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }

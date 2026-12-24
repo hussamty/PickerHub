@@ -3,10 +3,13 @@
   import { app } from "../lib/app.svelte";
   import { ipc, superseded } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import { addToPalette, exportColors, useInContrast } from "../lib/actions";
+  import { addToPalette, anchorOf, exportColors, newPalette, sendColors, useInContrast } from "../lib/actions";
   import type { ImageColor, ImageResult } from "../lib/types";
   import Icon from "../components/Icon.svelte";
-  import { images, isImage } from "../lib/images.svelte";
+  import { images } from "../lib/images.svelte";
+  import { MAX_BYTES, PICTURES, isImage, readable } from "../lib/pictures";
+  import { sharedColors } from "../lib/shared-colors";
+  import { boards } from "../lib/boards.svelte";
   import { fonts } from "../lib/fonts.svelte";
   import { FONT_PAGE } from "../lib/tools";
   import ImageGuide from "../components/ImageGuide.svelte";
@@ -14,7 +17,7 @@
   const COMPACT = 5;
 
   let all = $state(app.tools.imageExpanded);
-  let cursor = $state<{ x: number; y: number; hex: string } | null>(null);
+  let cursor = $state<{ x: number; y: number; hex: string; /** The point in the original picture. */ real?: { x: number; y: number } } | null>(null);
   let opacity = $state(1);
   let pixelName = $state("");
   $effect(() => {
@@ -86,17 +89,10 @@
     });
   }
   async function fromFile(file: File) {
-    if (!isImage(file)) {
-      app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP.");
-      return;
-    }
-    if (file.size > 32 << 20) {
-      app.fail("اختر صورة أصغر من 32 ميغابايت.");
-      return;
-    }
     const expected = images.generation + 1;
     await take(async () => {
-      const buffer = await file.arrayBuffer();
+      const picture = await readable(file);
+      const buffer = await picture.arrayBuffer();
       if (expected !== images.generation) return null;
       return ipc.analyzeImage(new Uint8Array(buffer), file.name, images.count, "images");
     });
@@ -112,25 +108,49 @@
       return { ...next, width: original.width, height: original.height, source: original.source };
     });
   }
+  const MOST = 8;
+  /** Reads several pictures one after the other. A file that can't be read, or one past the eighth, is
+   *  named with the reason; the others go on. */
   async function compare(files: FileList | null) {
     if (!files?.length) return;
     const generation = ++images.generation;
+    const list = [...files];
     images.busy = true;
     images.comparisons = [];
-    try {
-      for (const file of Array.from(files).slice(0, 8)) {
-        if (generation !== images.generation) return;
-        if (file.size > 32 << 20) throw new Error(t("اختر صورة أصغر من 32 ميغابايت."));
-        const analysis = await ipc.analyzeImage(new Uint8Array(await file.arrayBuffer()), file.name, images.count);
-        URL.revokeObjectURL(analysis.preview);
-        if (generation === images.generation) images.comparisons.push({ name: file.name, colors: analysis.colors.map((c) => c.hex) });
+    images.leftOut = [];
+    let read = 0;
+    for (const file of list) {
+      if (generation !== images.generation) return;
+      const leave = (why: string) => images.leftOut.push({ name: file.name, why });
+      if (!isImage(file)) leave("ليست صورة");
+      else if (file.size > MAX_BYTES) leave("أكبر من 32 ميغابايت");
+      else if (read >= MOST) leave("تُقارن ثماني صور معاً على الأكثر");
+      else {
+        read++;
+        try {
+          const analysis = await ipc.analyzeImage(new Uint8Array(await (await readable(file)).arrayBuffer()), file.name, images.count);
+          URL.revokeObjectURL(analysis.preview);
+          if (generation === images.generation) images.comparisons.push({ name: file.name, colors: analysis.colors.map((c) => ({ hex: c.hex, percent: c.percent })) });
+        } catch (e) {
+          if (superseded(e)) return;
+          leave("تعذّرت قراءتها");
+        }
       }
-    } catch (e) {
-      if (generation === images.generation) app.fail(e);
-    } finally {
-      if (generation === images.generation) images.busy = false;
     }
+    if (generation === images.generation) images.busy = false;
   }
+  /** The picture itself, as it is shown here, goes on the moodboard. */
+  async function toBoard() {
+    if (!canvas || !result) return;
+    const name = bare(result.name);
+    canvas.toBlob(async (b) => {
+      if (!b) return;
+      await boards.addPictures([new File([b], `${name}.png`, { type: "image/png" })]);
+      app.toast("أُضيف إلى {0}", undefined, [boards.current?.name ?? ""]);
+    }, "image/png");
+  }
+  const bare = (file: string) => file.replace(/\.[a-z0-9]{2,5}$/i, "");
+  const shared = $derived(sharedColors(images.comparisons));
   function paste(e: ClipboardEvent) {
     if (e.target instanceof HTMLInputElement) return;
     const file = [...(e.clipboardData?.files ?? [])][0];
@@ -173,6 +193,7 @@
       return;
     }
     opacity = alpha / 255;
+    exact(x, y);
     cursor = {
       x,
       y,
@@ -183,6 +204,20 @@
           .join("")
           .toUpperCase(),
     };
+  }
+  let asked = 0;
+  /** The preview is at most 768 px, so each of its pixels stands for many. The original's own pixel takes
+   *  its place as soon as it is read; when the original is gone, the preview's stays. */
+  async function exact(x: number, y: number) {
+    const from = result;
+    const turn = ++asked;
+    if (!from?.source || (from.width === from.previewWidth && from.height === from.previewHeight)) return;
+    try {
+      const p = await ipc.imagePixel(from.source, (x + 0.5) / from.previewWidth, (y + 0.5) / from.previewHeight);
+      if (turn !== asked || !cursor || result !== from || !p.alpha) return;
+      opacity = p.alpha;
+      cursor = { ...cursor, hex: p.hex, real: { x: p.x, y: p.y } };
+    } catch { /* The preview's color is on show already. */ }
   }
   function keys(e: KeyboardEvent) {
     if (!result) return;
@@ -196,7 +231,7 @@
   async function colorActions(c: ImageColor, anchor: DOMRect) {
     const i = await app.choose(
       name(c),
-      ["نسخ اللون", "فتح في الملتقط", "إضافة إلى لوحة", "استخدام كلون للنص", "استخدام كلون للخلفية"],
+      ["نسخ اللون", "فتح في الملتقط", "إضافة إلى لوحة…", "استخدام كلون للنص", "استخدام كلون للخلفية"],
       anchor,
     );
     if (i === 0) app.copy(c.hex);
@@ -204,17 +239,12 @@
       app.edit([{ op: "setColor", hex: c.hex }]);
       app.page = 0;
     }
-    if (i === 2) addToPalette([c.hex]);
+    if (i === 2) addToPalette([c.hex], anchor);
     if (i === 3) useInContrast(c.hex, "fg");
     if (i === 4) useInContrast(c.hex, "bg");
   }
-  async function savePalette() {
-    const n = await app.prompt("لوحة جديدة من صورة", result!.name, "اسم اللوحة");
-    if (n && (await app.edit([{ op: "addPalette", name: n, colors: shown.map((c) => c.hex) }]))) {
-      app.paletteId = app.ws!.palettes.at(-1)!.id;
-      app.toast("حُفظت الباقة كلوحة جديدة");
-    }
-  }
+  const savePalette = () => newPalette(bare(result!.name), shown.map((c) => c.hex), "لوحة جديدة من صورة");
+  const source = $derived({ name: result?.name.replace(/\.[a-z0-9]{2,5}$/i, "") ?? "", colors: shown.map((c) => ({ hex: c.hex, name: name(c), share: c.percent })) });
   $effect(() => {
     app.tools.imageExpanded = all;
   });
@@ -226,22 +256,22 @@
   {#if !result}
     <div class="target">
       <span class="well" aria-hidden="true"><Icon name="photo" size={26} /></span>
-      <h2>{t("أفلت صورة هنا")}</h2>
+      <h2>{t(app.phone ? "ألوان من صورة" : "أفلت صورة هنا")}</h2>
       <p class="muted">{t("PNG أو JPG أو WEBP، حتى 32 ميغابايت")}</p>
       <div class="row center">
         <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count, "images"))}><Icon name="upload" size={16} />{t("اختيار صورة")}</button>
-        <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count, "images"))}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
+        <button class="pill desk" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count, "images"))}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
         <button class="pill pill-quiet" disabled={images.busy} onclick={example}>{t("تجربة مثال")}</button>
       </div>
     </div>
   {:else}
     <div class="row">
       <button class="pill pill-accent" disabled={images.busy} onclick={() => take(() => ipc.analyzeImageFile(images.count, "images"))}><Icon name="upload" size={16} />{t("تغيير الصورة")}</button>
-      <button class="pill" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count, "images"))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
+      <button class="pill desk" disabled={images.busy} onclick={() => take(() => ipc.pasteImage(images.count, "images"))}><Icon name="copy" size={16} />{t("لصق صورة")}</button>
     </div>
   {/if}
   <div class="row options">
-    <label class="pill pill-quiet compare-btn"><Icon name="palette" size={16} />{t("مقارنة صور")} <input class="compare-input" type="file" accept="image/png,image/jpeg,image/webp" multiple onchange={(e) => compare(e.currentTarget.files)} /></label>
+    <label class="pill pill-quiet compare-btn"><Icon name="palette" size={16} />{t("مقارنة صور")} <input class="compare-input" type="file" accept={PICTURES} multiple onchange={(e) => compare(e.currentTarget.files)} /></label>
     <label class="count-ctrl"><span class="muted">{t("عدد الألوان")}</span> <input type="range" min="3" max="16" bind:value={images.count} onchange={recluster} /> <span class="code">{images.count}</span></label>
     {#if images.busy}
       <span class="busy" role="status">{t("جارٍ تحليل الصورة…")}</span>
@@ -250,16 +280,40 @@
   </div>
 </section>
 
-{#if images.comparisons.length}
+{#if images.comparisons.length || images.leftOut.length}
   <section class="glass comparisons" aria-label={t("مقارنة صور")}>
-    {#each images.comparisons as comparison}
+    {#if images.comparisons.length > 1}
+      <div class="compare-row together">
+        <strong>{t("ألوان مشتركة")}</strong>
+        {#if shared.length}
+          <div class="chips">
+            {#each shared as c (c.hex)}<button class="chip swatch-button" style:background={c.hex} title={`${c.hex} · ${t("في {0} صور", c.pictures.length)}`} aria-label={`${t("نسخ اللون")} ${c.hex}، ${t("في {0} صور", c.pictures.length)}`} onclick={() => app.copy(c.hex)}></button>{/each}
+          </div>
+          <div class="row-actions">
+            <button class="pill" onclick={() => newPalette(t("ألوان مشتركة"), shared.map((c) => c.hex), "لوحة جديدة من صورة")}>{t("حفظ كلوحة")}</button>
+            <button class="round" onclick={(e) => sendColors({ name: t("ألوان مشتركة"), colors: shared }, anchorOf(e))} aria-haspopup="menu" title={t("إرسال إلى…")} aria-label={t("إرسال إلى…") + ": " + t("ألوان مشتركة")}><Icon name="send" size={16} /></button>
+          </div>
+        {:else}<span class="muted">{t("لا لون يتكرر في صورتين.")}</span>{/if}
+      </div>
+    {/if}
+    {#each images.comparisons as comparison, i (i + comparison.name)}
       <div class="compare-row">
         <strong dir="auto">{comparison.name}</strong>
-        <div class="chips" dir="ltr">
-          {#each comparison.colors as hex}<button class="chip swatch-button" style:background={hex} title={hex} aria-label="{t('نسخ اللون')} {hex}" onclick={() => app.copy(hex)}></button>{/each}
+        <div class="chips">
+          {#each comparison.colors as c, k (k)}<button class="chip swatch-button" style:background={c.hex} title={c.hex} aria-label="{t('نسخ اللون')} {c.hex}" onclick={() => app.copy(c.hex)}></button>{/each}
+        </div>
+        <div class="row-actions">
+          <button class="pill" onclick={() => newPalette(bare(comparison.name), comparison.colors.map((c) => c.hex), "لوحة جديدة من صورة")}>{t("حفظ كلوحة")}</button>
+          <button class="round" onclick={(e) => sendColors({ name: bare(comparison.name), colors: comparison.colors.map((c) => ({ hex: c.hex, share: c.percent })) }, anchorOf(e))} aria-haspopup="menu" title={t("إرسال إلى…")} aria-label={t("إرسال إلى…") + ": " + comparison.name}><Icon name="send" size={16} /></button>
         </div>
       </div>
     {/each}
+    {#if images.leftOut.length}
+      <div class="left-out" role="status">
+        <p><b>{t("صور لم تُقارن: {0}", images.leftOut.length)}</b></p>
+        <ul>{#each images.leftOut as x, i (i + x.name)}<li><bdi>{x.name}</bdi> <span class="muted">{t(x.why)}</span></li>{/each}</ul>
+      </div>
+    {/if}
   </section>
 {/if}
 {#if result}
@@ -268,9 +322,10 @@
       <h2 dir="auto">{result.name}</h2>
       <div class="row">
         <button class="pill pill-accent" onclick={savePalette} title={t("حفظ الألوان المعروضة كلوحة")}><Icon name="device-floppy" size={16} />{t("حفظ اللوحة")} ({shown.length})</button>
-        {#if result.source}<button class="pill" onclick={() => { fonts.pending = result!.source!; app.page = FONT_PAGE; }}><Icon name="typography" size={16} />{t("العثور على خطوط هذه الصورة")}</button>{/if}
+        {#if result.source && !app.phone}<button class="pill" onclick={() => { fonts.pending = result!.source!; app.page = FONT_PAGE; }}><Icon name="typography" size={16} />{t("العثور على خطوط هذه الصورة")}</button>{/if}
         <button class="round" onclick={() => exportColors(result!.name, shown.map((c) => [name(c), c.hex]))} title={t("تصدير الألوان المعروضة")} aria-label={t("تصدير الألوان المعروضة")}><Icon name="download" size={16} /></button>
-        <button class="round" onclick={() => addToPalette(shown.map((c) => c.hex))} title={t("إضافة إلى لوحة")} aria-label={t("إضافة إلى لوحة")}><Icon name="plus" size={16} /></button>
+        <button class="pill" onclick={(e) => sendColors(source, anchorOf(e))} aria-haspopup="menu"><Icon name="send" size={16} />{t("إرسال إلى…")}</button>
+        <button class="pill" onclick={toBoard}><Icon name="layout-board" size={16} />{t("الصورة إلى لوحة إلهام")}</button>
       </div>
     </header>
 
@@ -297,10 +352,10 @@
       <div class="pixel row">
         <button class="pill" onclick={() => useInContrast(cursor!.hex,"fg")}>{t("فحص التباين")}</button>
         <span class="chip big" style:background={cursor.hex}></span>
-        <span class="code">{cursor.x}, {cursor.y} · {cursor.hex} · {pixelName} · {Math.round(opacity * 100)}%</span>
+        <span class="code">{cursor.real?.x ?? cursor.x}, {cursor.real?.y ?? cursor.y} · {cursor.hex} · {pixelName} · {Math.round(opacity * 100)}%</span>
         <button class="pill" onclick={() => app.copy(cursor!.hex)}>{t("نسخ اللون")}</button>
         <button class="pill" onclick={() => { app.edit([{ op: "setColor", hex: cursor!.hex }]); app.page = 0; }}>{t("فتح في الملتقط")}</button>
-        <button class="pill" onclick={() => addToPalette([cursor!.hex])}>{t("إضافة إلى لوحة")}</button>
+        <button class="pill" onclick={(e) => addToPalette([cursor!.hex], anchorOf(e))} aria-haspopup="menu">{t("إضافة إلى لوحة…")}</button>
       </div>
     {/if}
   </section>
@@ -357,6 +412,21 @@
     justify-content: space-between;
     gap: 16px;
     flex-wrap: wrap;
+  }
+  .together {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .row-actions {
+    display: flex;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .left-out {
+    font-size: var(--text-label);
+  }
+  .left-out li {
+    margin-top: 4px;
   }
   .compare-row strong {
     font-weight: 500;

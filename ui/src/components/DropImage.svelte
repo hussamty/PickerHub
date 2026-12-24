@@ -7,10 +7,13 @@
   import { onMount } from "svelte";
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
-  import { images, isImage } from "../lib/images.svelte";
+  import { images } from "../lib/images.svelte";
+  import { backdrop } from "../lib/backdrop.svelte";
+  import { boards } from "../lib/boards.svelte";
+  import { isImage } from "../lib/pictures";
   import { forge } from "../lib/forge.svelte";
   import { fonts } from "../lib/fonts.svelte";
-  import { FONT_PAGE, FORGE_PAGE } from "../lib/tools";
+  import { BOARD_PAGE, FONT_PAGE, FORGE_PAGE } from "../lib/tools";
   import Icon from "./Icon.svelte";
 
   let active = $state(false);
@@ -66,14 +69,20 @@
       end();
       if (busy()) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
+      if (app.page === BOARD_PAGE && files.some(isImage)) {
+        app.settingsOpen = false;
+        boards.pending = files;
+        return;
+      }
       const file = files.find(isImage);
       if (!file) {
-        app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP.");
+        app.fail("اختر صورة بصيغة PNG أو JPG أو WEBP أو AVIF أو SVG أو GIF أو BMP.");
         return;
       }
       app.settingsOpen = false;
       if (app.page === FORGE_PAGE) forge.pending = file;
       else if (app.page === FONT_PAGE) fonts.pending = file;
+      else if (app.page === 2 && backdrop.kind === "picture") backdrop.pending = file;
       else {
         images.pending = file;
         app.page = 3;

@@ -12,7 +12,7 @@
   {#each steps as step, i}
     <li class:done={i < current} aria-current={i === current ? "step" : undefined}>
       <span aria-hidden="true">{#if i < current}<Icon name="check" size={15} />{:else}{i + 1}{/if}</span>
-      {t(step)}
+      <b>{t(step)}</b>
     </li>
   {/each}
 </ol>
@@ -27,4 +27,11 @@
   [aria-current] { color: var(--ink); font-weight: 700; }
   [aria-current] span { background: var(--color-brand); color: var(--color-brand-ink); }
   .done span { background: var(--ink); color: var(--canvas); }
+  b { font-weight: inherit; }
+  /* A narrow window names the step you are on and numbers the others. */
+  @media (max-width: 640px) {
+    ol { flex-wrap: nowrap; margin-inline-start: 0; }
+    li:not([aria-current]) b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    li + li::before { width: 18px; margin-inline: 8px 0; }
+  }
 </style>

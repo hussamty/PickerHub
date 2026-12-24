@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what the user is sharing right now can be read by another app (crates/shell/src/files.rs, `Phone`). -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+  <cache-path name="shared" path="files/out/" />
+</paths>

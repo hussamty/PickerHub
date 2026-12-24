@@ -20,6 +20,22 @@ export async function pick() {
   }
 }
 
+/** The eyedropper for a color field: the picked color, or null when it was cancelled. */
+export async function pickColor(): Promise<string | null> {
+  if (busy) return null;
+  busy = true;
+  try {
+    const r = await ipc.pick();
+    if (r) app.set(r.snapshot);
+    return r?.hex ?? null;
+  } catch (e) {
+    app.fail(e);
+    return null;
+  } finally {
+    busy = false;
+  }
+}
+
 /** Picks again and again until Escape, adding each color to a palette. */
 export async function pickMany(palette: string) {
   if (busy) return;

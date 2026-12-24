@@ -2,14 +2,14 @@
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
-  import { FORMATS, FORMAT_MENU, useInContrast } from "../lib/actions";
+  import { FORMATS, FORMAT_MENU, addTo, anchorOf, checkContrast, choosePalette, openRoles, paletteName, sendColors, useInContrast } from "../lib/actions";
+  import { shownName } from "../lib/color-names";
   import { pickMany } from "../lib/pick";
-  import type { Swatch } from "../lib/types";
+  import { projects } from "../lib/projects.svelte";
+  import type { ImportPreview, Swatch } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import Select from "../components/Select.svelte";
   import Choice from "../components/Choice.svelte";
-  import Roles from "../components/Roles.svelte";
-  import Matrix from "../components/Matrix.svelte";
   import ProjectSearch from "../components/ProjectSearch.svelte";
   import DeckView from "../components/DeckView.svelte";
 
@@ -25,23 +25,15 @@
   let simulated = $state<Record<string, string[]>>({});
   let selected = $state<Set<string>>(new Set());
   let english = $state<Record<string, NameRow>>({});
-  const displayName = (c: Swatch) => {
-    if (app.language !== "en") return c.name;
-    const row = english[c.hex];
-    if (!row) return c.name;
-    if (row.name === c.name) return row.english;
-    if (row.prevName === c.name) return row.prevEnglish ?? row.english;
-    return c.name;
-  };
+  const displayName = (c: Swatch) => shownName(c.name, english[c.hex]);
   let inks = $state<Record<string, string>>({});
-  let roleFocus = $state("");
   let renaming = $state(""),
     renameText = $state("");
   async function finishRename(c: Swatch) {
     if (renameText.trim() && (await app.edit([{ op: "renameColor", palette: palette.id, id: c.id, name: renameText.trim() }])))
       renaming = "";
   }
-  let sheet = $state<"" | "roles" | "matrix" | "search">("");
+  let sheet = $state<"" | "search">("");
   function selectCard(index: number) {
     filters.cardId = filtered[index]?.id ?? "";
   }
@@ -133,8 +125,7 @@
       selected = new Set([swatch]);
     }
     if (role) {
-      roleFocus = role;
-      sheet = "roles";
+      await openRoles(app.palette!, role);
     }
   }
   function toggle(id: string) {
@@ -149,46 +140,35 @@
     if (!name) return;
     if (await app.edit([{ op: "addPalette", name, colors: [] }])) app.paletteId = app.ws!.palettes.at(-1)!.id;
   }
-  async function exportPalette(colors?: Swatch[], anchor?: DOMRect) {
-    const choice = await app.choose(colors ? "تصدير المحدد" : "تصدير اللوحة", FORMAT_MENU, anchor);
+  async function exportPalette(anchor?: DOMRect) {
+    const choice = await app.choose("تصدير اللوحة", FORMAT_MENU, anchor);
     if (choice == null) return;
     try {
-      const saved = colors
-        ? await ipc.exportColors(palette.name, colors.map((c) => [c.name, c.hex]), FORMATS[choice])
-        : await ipc.exportPalette(palette.id, FORMATS[choice]);
-      if (saved) app.toast("حُفظ الملف");
+      if (await ipc.exportPalette(palette.id, FORMATS[choice])) app.toast("حُفظ الملف");
     } catch (e) { app.fail(e); }
   }
-  async function importPalette() {
-    try {
-      const preview = await ipc.importPalette(palette.id);
-      if (!preview) return;
-      const i = await app.choose(
-        t("{0} لون في الملف", preview.palette.colors.length) + " · " + t("الدمج في {0}: إضافة {1} وتجاوز {2} مكررة", palette.name, preview.unique, preview.duplicates),
-        ["إنشاء لوحة جديدة", "دمج في اللوحة الحالية"],
-      );
-      if (i == null) return;
-      if (await app.edit([{ op: "import", palette: preview.palette, into: i === 1 ? palette.id : null }])) {
-        if (i === 0) app.paletteId = app.ws!.palettes.at(-1)!.id;
-        app.toast("استُوردت اللوحة.");
-      }
-    } catch (e) { app.fail(e); }
+  /** Moves colors to a palette the person picks, or to a new one. */
+  async function movePicked(ids: string[], anchor?: DOMRect) {
+    let to = await choosePalette("نقل إلى لوحة", anchor, palette.id);
+    if (to === null) return;
+    if (!to) {
+      const name = await app.prompt("لوحة جديدة", "", "اسم اللوحة");
+      if (!name || !(await app.edit([{ op: "addPalette", name, colors: [] }]))) return;
+      to = app.ws!.palettes.at(-1)!.id;
+    }
+    const target = app.ws!.palettes.find((p) => p.id === to)!;
+    if (await app.edit([{ op: "moveColorsTo", from: palette.id, to, ids }], ids.length > 1 ? "نُقلت الألوان ({1}) إلى {0}" : "نُقل اللون إلى {0}", { args: [target.name, ids.length] })) selected = new Set();
   }
-  async function movePicked(ids: string[]) {
-    const others = app.ws!.palettes.filter((p) => p.id !== palette.id);
-    if (!others.length) { app.fail("أنشئ لوحة ثانية أولاً."); return; }
-    const i = await app.choose("نقل إلى لوحة", others.map((p) => ({ label: p.collection ? `${p.collection} · ${p.name}` : p.name, raw: true })));
-    if (i == null) return;
-    if (await app.edit([{ op: "moveColorsTo", from: palette.id, to: others[i].id, ids }])) selected = new Set();
+  async function remove(ids: string[]) {
+    const one = ids.length === 1 ? palette.colors.find((c) => c.id === ids[0]) : undefined;
+    const done = one ? app.edit([{ op: "deleteColors", palette: palette.id, ids }], "حُذف {0}", { args: [displayName(one)], color: one.hex }) : app.edit([{ op: "deleteColors", palette: palette.id, ids }], "حُذفت الألوان المحددة ({0})", { args: [ids.length] });
+    if (await done) selected = new Set([...selected].filter((id) => !ids.includes(id)));
   }
-  async function deletePicked() {
-    if (!(await app.confirm("حذف المحدد", "حذف الألوان المحددة؟ يمكنك التراجع.", true))) return;
-    if (await app.edit([{ op: "deleteColors", palette: palette.id, ids: [...selected] }])) selected = new Set();
-  }
+  const source = (colors: Swatch[]) => ({ name: palette.name, colors: colors.map((c) => ({ hex: c.hex, name: displayName(c) })) });
   async function tools(e: MouseEvent) {
     const actions = [
       "تسمية اللوحة",
-      "اسم المشروع",
+      { label: "المشروع…", hint: palette.collection },
       "أدوار الألوان",
       "مصفوفة التباين",
       "استيراد لوحة",
@@ -196,26 +176,23 @@
       "إزالة المكرر",
       "حذف اللوحة",
     ];
-    const i = await app.choose("أدوات اللوحة", actions, (e.currentTarget as HTMLElement).getBoundingClientRect());
+    const anchor = anchorOf(e);
+    const i = await app.choose("أدوات اللوحة", actions, anchor);
     if (i === 0) {
       const n = await app.prompt("تسمية اللوحة", palette.name, "اسم اللوحة");
       if (n) app.edit([{ op: "renamePalette", id: palette.id, name: n }]);
     }
-    if (i === 1) {
-      const n = await app.prompt("اسم المشروع", palette.collection, "اسم المشروع");
-      if (n != null) app.edit([{ op: "setCollection", id: palette.id, collection: n }]);
-    }
-    if (i === 2) sheet = "roles";
-    if (i === 3) sheet = "matrix";
-    if (i === 4) importPalette();
+    if (i === 1) projects.choose("palette", palette.id, palette.name, palette.collection, anchor);
+    if (i === 2) openRoles(palette);
+    if (i === 3) checkContrast(source(picked.length ? picked : palette.colors));
+    if (i === 4) app.importPalette();
     if (i === 5) sheet = "search";
     if (i === 6) {
-      const before = palette.colors.length;
-      if (await app.edit([{ op: "dedupe", palette: palette.id }]))
-        app.toast("أزيلت الألوان المكررة: {0}", undefined, [before - app.palette!.colors.length]);
+      const extra = palette.colors.length - new Set(palette.colors.map((c) => c.hex)).size;
+      if (extra) app.edit([{ op: "dedupe", palette: palette.id }], "أزيلت الألوان المكررة: {0}", { args: [extra] });
+      else app.toast("لا ألوان مكررة في هذه اللوحة.");
     }
-    if (i === 7 && (await app.confirm("حذف اللوحة", t("حذف «") + palette.name + t("» بكل ألوانها؟"), true)))
-      app.edit([{ op: "deletePalette", id: palette.id }]);
+    if (i === 7) app.edit([{ op: "deletePalette", id: palette.id }], "حُذفت اللوحة {0}", { args: [palette.name] });
   }
   async function swatchMenu(c: Swatch, e: MouseEvent) {
     const i = await app.choose(
@@ -244,7 +221,7 @@
         document.getElementById("rename-swatch")?.focus();
       }
     }
-    if (i === 1) movePicked([c.id]);
+    if (i === 1) movePicked([c.id], anchorOf(e));
     if (i === 2) {
       app.edit([{ op: "setColor", hex: c.hex }]);
       app.page = 0;
@@ -253,28 +230,29 @@
     if (i === 4) useInContrast(c.hex, "bg");
     if (i === 5 && at > 0) app.edit([{ op: "moveColor", palette: palette.id, id: c.id, to: at - 1 }]);
     if (i === 6) app.edit([{ op: "moveColor", palette: palette.id, id: c.id, to: at + 1 }]);
-    if (i === 7) app.edit([{ op: "deleteColors", palette: palette.id, ids: [c.id] }]);
+    if (i === 7) remove([c.id]);
   }
-  const paletteNames = $derived(app.ws!.palettes.map((p) => (p.collection ? `${p.collection} · ${p.name}` : p.name)));
+  const paletteNames = $derived(app.ws!.palettes.map(paletteName));
 </script>
 
 <div class="toolbar">
   <div class="group">
     <Select options={paletteNames} raw value={app.ws!.palettes.findIndex((p) => p.id === palette.id)} onchange={(i) => (app.paletteId = app.ws!.palettes[i].id)} label="لوحات الألوان" width={184} />
-    <button class="round" onclick={newPalette} title={t("لوحة جديدة")} aria-label={t("لوحة جديدة")}><Icon name="plus" size={17} /></button>
+    <button class="round first" onclick={newPalette} title={t("لوحة جديدة")} aria-label={t("لوحة جديدة")}><Icon name="plus" size={17} /></button>
   </div>
   <div class="group">
-    <button class="pill pill-accent" onclick={() => app.edit([{ op: "addColors", palette: palette.id, hexes: [app.ws!.color] }], "أُضيفت إلى اللوحة الحالية")}>
+    <button class="pill pill-accent" onclick={() => addTo(palette.id, [app.ws!.color])}>
       <span class="swatch-dot" style:background={app.ws!.color} aria-hidden="true"></span>{t("إضافة اللون المحدد")}
     </button>
-    <button class="pill" onclick={() => pickMany(palette.id)}><Icon name="color-picker" size={16} />{t("التقاط متعدد")}</button>
+    <button class="pill desk" onclick={() => pickMany(palette.id)}><Icon name="color-picker" size={16} />{t("التقاط متعدد")}</button>
   </div>
   <span class="grow"></span>
   <div class="group">
     <Choice options={VIEW_LABELS} value={VIEWS.indexOf(view)} onchange={(i) => app.setting("libraryView", VIEWS[i])} label="طريقة العرض" />
     <button class="round" class:on={searching} aria-pressed={searching} onclick={() => { searching = !searching; if (!searching) filters.query = ""; }} title={t("البحث في ألوان اللوحة")} aria-label={t("البحث في ألوان اللوحة")}><Icon name="search" size={17} /></button>
-    <button class="round" onclick={(e) => exportPalette(undefined, e.currentTarget.getBoundingClientRect())} title={t("تصدير اللوحة")} aria-label={t("تصدير اللوحة")} aria-haspopup="menu"><Icon name="download" size={17} /></button>
-    <button class="round" onclick={tools} title={t("أدوات اللوحة")} aria-label={t("أدوات اللوحة")} aria-haspopup="menu"><Icon name="dots" size={17} /></button>
+    <button class="round" onclick={(e) => sendColors(source(palette.colors), anchorOf(e))} disabled={!palette.colors.length} title={t("إرسال إلى أداة أخرى")} aria-label={t("إرسال إلى أداة أخرى")} aria-haspopup="menu"><Icon name="send" size={17} /></button>
+    <button class="round" onclick={(e) => exportPalette(anchorOf(e))} title={t("تصدير اللوحة")} aria-label={t("تصدير اللوحة")} aria-haspopup="menu"><Icon name="download" size={17} /></button>
+    <button class="round all" onclick={tools} title={t("أدوات اللوحة")} aria-label={t("أدوات اللوحة")} aria-haspopup="menu"><Icon name="dots" size={17} /></button>
   </div>
 </div>
 
@@ -283,7 +261,7 @@
     <!-- svelte-ignore a11y_autofocus -->
     <input class="field search" dir="auto" bind:value={filters.query} placeholder={t("ابحث بالاسم أو HEX")} autofocus aria-label={t("البحث في ألوان اللوحة")} onkeydown={(e) => { if (e.key === "Escape" && !filters.query) searching = false; }} />
   {/if}
-  <label class="fav"><input type="checkbox" bind:checked={filters.favorites} /><span>{t("المفضلة فقط")}</span></label>
+  <label class="fav"><input class="tick" type="checkbox" bind:checked={filters.favorites} /><span>{t("المفضلة فقط")}</span></label>
   <Select label="ترتيب الألوان" options={["ترتيب اللوحة", "تدرج اللون", "تشابه مع اللون الحالي"]} value={filters.sort} onchange={(i) => { filters.sort = i; filters.pageIndex = 0; }} />
   {#if view !== "deck"}<Select label="محاكاة رؤية الألوان" options={["رؤية عادية", "عمى الأحمر (Protanopia)", "عمى الأخضر (Deuteranopia)", "عمى الأزرق (Tritanopia)"]} value={filters.simulation} onchange={(i) => (filters.simulation = i)} />{/if}
   <span class="muted code count" title={t("عدد الألوان في اللوحة")}>{palette.colors.length} / 2048</span>
@@ -293,13 +271,9 @@
     {#snippet actions()}
       {@const c = filtered[card]}
       {#if c}
-        <button class="round" onclick={() => app.copy(c.hex)} title={t("نسخ اللون")} aria-label={t("نسخ اللون")}><Icon name="copy" size={16} /></button>
-        <button class="round" onclick={() => { app.edit([{ op: "setColor", hex: c.hex }]); app.page = 0; }} title={t("فتح في الملتقط")} aria-label={t("فتح في الملتقط")}><Icon name="color-picker" size={16} /></button>
-        <button class="round" onclick={(e) => swatchMenu(c,e)} title={t("إجراءات اللون")} aria-label={t("إجراءات اللون")}><Icon name="dots" size={16} /></button>
-        <button class="round" disabled={card === 0 || !!filters.sort} onclick={() => reorderCard(c,-1)} title={t("تقديم")} aria-label={t("تقديم")}><Icon name="arrow-up" size={16} /></button>
-        <button class="round" disabled={card >= filtered.length - 1 || !!filters.sort} onclick={() => reorderCard(c,1)} title={t("تأخير")} aria-label={t("تأخير")}><Icon name="arrow-down" size={16} /></button>
-        <button class="round" onclick={() => movePicked([c.id])} title={t("نقل إلى لوحة")} aria-label={t("نقل إلى لوحة")}><Icon name="folder" size={16} /></button>
-        <button class="round" onclick={() => app.edit([{ op: "deleteColors", palette: palette.id, ids: [c.id] }])} title={t("حذف اللون")} aria-label={t("حذف اللون")}><Icon name="trash" size={16} /></button>
+        <button class="pill" onclick={() => app.copy(c.hex)}><Icon name="copy" size={16} />{t("نسخ اللون")}</button>
+        <button class="pill" onclick={() => { app.edit([{ op: "setColor", hex: c.hex }]); app.page = 0; }}><Icon name="color-picker" size={16} />{t("فتح في الملتقط")}</button>
+        <button class="round" onclick={(e) => swatchMenu(c, e)} aria-haspopup="menu" title={t("إجراءات اللون")} aria-label={t("إجراءات اللون")}><Icon name="dots" size={16} /></button>
       {/if}
     {/snippet}
   </DeckView>
@@ -320,9 +294,9 @@
       {#if selected.size}
         <span class="muted">{t("المحدد: ")}<span class="code">{selected.size}</span></span>
         <button class="pill" onclick={() => app.copy(picked.map((c) => c.hex).join("\n"), true)}>{t("نسخ المحدد")}</button>
-        <button class="pill" onclick={(e) => exportPalette(picked, e.currentTarget.getBoundingClientRect())}>{t("تصدير المحدد")}</button>
-        <button class="pill" onclick={() => movePicked([...selected])}>{t("نقل المحدد")}</button>
-        <button class="pill" onclick={deletePicked}>{t("حذف المحدد")}</button>
+        <button class="pill" onclick={(e) => sendColors(source(picked), anchorOf(e))} aria-haspopup="menu"><Icon name="send" size={16} />{t("إرسال المحدد إلى…")}</button>
+        <button class="pill" onclick={(e) => movePicked([...selected], anchorOf(e))} aria-haspopup="menu">{t("نقل المحدد")}</button>
+        <button class="pill" onclick={() => remove([...selected])}>{t("حذف المحدد")}</button>
         <button class="pill" onclick={() => (selected = new Set())}>{t("إلغاء التحديد")}</button>
       {:else}
         <button class="pill" onclick={() => (selected = new Set(shown.map((c) => c.id)))}>{t("تحديد الصفحة")}</button>
@@ -360,9 +334,7 @@
 
 {/if}
 
-{#if sheet === "roles"}<Roles palette={palette} focusRole={roleFocus} onclose={() => {sheet="";roleFocus="";}} />{/if}
-{#if sheet === "matrix"}<Matrix colors={(picked.length ? picked : palette.colors).slice(0, 12)} onclose={() => (sheet = "")} />{/if}
-{#if sheet === "search"}<ProjectSearch onjump={jump} onclose={() => (sheet = "")} />{/if}
+{#if sheet === "search" || app.searching}<ProjectSearch onjump={(...to) => { app.searching = false; jump(...to); }} onclose={() => { sheet = ""; app.searching = false; }} />{/if}
 
 <style>
   .toolbar {
@@ -373,8 +345,28 @@
   }
   .group {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+  }
+  /* A narrow window: which palette and what to do with all of it, then what to add, then how it is shown. */
+  @media (max-width: 760px) {
+    .toolbar {
+      gap: 8px;
+    }
+    .toolbar .group {
+      display: contents;
+    }
+    .toolbar .grow {
+      display: none;
+    }
+    .toolbar :global(.select),
+    .toolbar .first {
+      order: -2;
+    }
+    .toolbar .all {
+      order: -1;
+    }
   }
   .round.on {
     background: var(--color-brand);
@@ -410,31 +402,6 @@
     align-items: center;
     gap: 8px;
     cursor: pointer;
-  }
-  label.fav input {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 18px;
-    height: 18px;
-    border-radius: 6px;
-    border: 1.5px solid var(--line);
-    background: var(--tint);
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
-  }
-  label.fav input:checked {
-    background: var(--color-brand);
-    border-color: transparent;
-  }
-  label.fav input:checked::after {
-    content: "";
-    width: 5px;
-    height: 9px;
-    border: solid var(--color-brand-ink);
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg) translate(-0.5px, -0.5px);
   }
   .count {
     margin-inline-start: auto;

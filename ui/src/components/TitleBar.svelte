@@ -70,10 +70,10 @@
     {app.saveFailure ? t("تعذّر حفظ المكتبة") : app.saving ? t("جارٍ الحفظ…") : t("محفوظ محلياً")}
   </span>{/if}
   <div class="grow" data-tauri-drag-region></div>
-  <button class="round" disabled={!app.draftUndo && !app.canUndo} onclick={() => app.undo()} title={t("تراجع · Ctrl+Z")} aria-label={t("تراجع · Ctrl+Z")}>
+  <button class="round" disabled={!app.pageSteps?.canUndo && !app.canUndo} onclick={() => app.undo()} title={t("تراجع · Ctrl+Z")} aria-label={t("تراجع · Ctrl+Z")}>
     <Icon name="arrow-back-up" size={17} class="flip-rtl" />
   </button>
-  <button class="round" disabled={!app.draftRedo && !app.canRedo} onclick={() => app.redo()} title={t("إعادة · Ctrl+Shift+Z")} aria-label={t("إعادة · Ctrl+Shift+Z")}>
+  <button class="round" disabled={!app.pageSteps?.canRedo && !app.canRedo} onclick={() => app.redo()} title={t("إعادة · Ctrl+Shift+Z")} aria-label={t("إعادة · Ctrl+Shift+Z")}>
     <Icon name="arrow-forward-up" size={17} class="flip-rtl" />
   </button>
   <ThemeSwitch />
@@ -106,10 +106,10 @@
     letter-spacing: -0.01em;
   }
   .pick {
-    min-height: 38px;
+    min-height: max(38px, var(--hit));
   }
   .mode {
-    min-height: 38px;
+    min-height: max(38px, var(--hit));
     padding-inline: 12px;
     font-size: var(--text-caption);
     font-weight: 500;
@@ -156,8 +156,8 @@
     all: unset;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: max(36px, var(--hit));
+    height: max(36px, var(--hit));
     border-radius: 10px;
     cursor: pointer;
     color: var(--ink);
@@ -170,5 +170,26 @@
     background: #c42b1c;
     color: white;
   }
-  @media (max-width: 640px) { .word { display:none; } }
+  @media (max-width: 640px) {
+    .word,
+    .mode span {
+      display: none;
+    }
+  }
+  /* A narrow window keeps the eyedropper, undo and the window's own buttons; the theme is in Settings. */
+  @media (max-width: 520px) {
+    .pick span,
+    .pick kbd,
+    .sep,
+    .bar > :global(.switch) {
+      display: none;
+    }
+    .pick {
+      padding-inline: 14px;
+    }
+    .bar {
+      gap: 6px;
+      padding-inline: 10px 6px;
+    }
+  }
 </style>

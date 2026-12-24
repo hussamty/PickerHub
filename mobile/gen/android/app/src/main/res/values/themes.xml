@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Day and night, so that the page is told which one the phone is set to. -->
+    <style name="Theme.pickerhub_mobile" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/plate</item>
+    </style>
+</resources>

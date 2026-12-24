@@ -2,25 +2,18 @@
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t, colorName } from "../lib/i18n";
-  import { addToPalette, exportColors, useInContrast } from "../lib/actions";
+  import { addToPalette, anchorOf, exportColors, sendColors, useInContrast } from "../lib/actions";
   import type { Frame } from "../lib/types";
   import { onDestroy } from "svelte";
-  import {
-    parseColor,
-    hex as toHex,
-    composite,
-    oklch,
-    perceptual as lchColor,
-    inSrgbGamut,
-    hsvToHex,
-    formatsForHex,
-    inkForHex,
-  } from "../lib/color-tools";
+  import { hex as toHex, oklch, perceptual as lchColor, inSrgbGamut, formatsForHex, inkForHex } from "../lib/color-tools";
+  import { readTyped, type Note } from "../lib/typed";
   import Icon from "../components/Icon.svelte";
   import Select from "../components/Select.svelte";
   import Choice from "../components/Choice.svelte";
+  import Spectrum from "../components/Spectrum.svelte";
+  import ColorNotes from "../components/ColorNotes.svelte";
 
-  const KINDS = ["متجاورة", "متكاملة", "ثلاثية", "متكاملة منقسمة", "أحادية اللون", "عالية التباين"];
+  const KINDS = ["متجاورة", "متكاملة", "ثلاثية", "متكاملة منقسمة", "أحادية اللون", "عالية التباين", "مربعة", "رباعية"];
   const MAIN = ["HEX", "RGB", "HSL", "OKLCH"] as const;
   const MORE = ["RGBA", "HSV", "HSB", "CMYK"] as const;
 
@@ -29,14 +22,18 @@
   let hexText = $state(app.ws!.color);
   let more = $state(app.tools.formats);
   // The spectrum and OKLCH sliders preview locally at 0 ms while dragging and commit once on settle.
-  let hsv = $state<[number, number, number]>([0, 0, 0]);
   let previewHex = $state<string | null>(null);
   let previewLch = $state<[number, number, number] | null>(null);
   let dragging = $state(false);
-  let harmonicRaf = 0;
+  // What was changed or suspected about the typed color, until the color becomes another one.
+  let notes = $state<Note[]>([]);
+  let noted = "";
+  $effect(() => {
+    if (app.ws!.color !== noted) notes = [];
+  });
 
   let generation = 0;
-  async function load(hex: string, fromSpectrum = false) {
+  async function load(hex: string) {
     try {
       const revision = ++generation;
       const f = await ipc.frame(hex, kind);
@@ -45,7 +42,6 @@
       if (!dragging) {
         previewHex = null;
         previewLch = null;
-        if (!fromSpectrum) hsv = [...f.hsv];
         if (document.activeElement?.id !== "hex-field") hexText = f.hex;
       }
     } catch (e) {
@@ -55,7 +51,6 @@
   $effect(() => { load(app.ws!.color); void kind; });
 
   onDestroy(() => {
-    cancelAnimationFrame(harmonicRaf);
     generation++;
   });
   let commitRevision = 0;
@@ -89,43 +84,15 @@
     if (document.activeElement?.id !== "hex-field") hexText = hex;
     void liveFrame(hex);
   }
-  function spectrum(e: PointerEvent, el: HTMLElement) {
-    const r = el.getBoundingClientRect();
-    const s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    const v = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-    hsv = [hsv[0], s, v];
-    showLive(hsvToHex(hsv[0], s, v));
-  }
-  function hue(value: number) {
-    hsv = [value, hsv[1], hsv[2]];
-    showLive(hsvToHex(value, hsv[1], hsv[2]));
-  }
-  async function settle() {
+  async function settle(target: string) {
     dragging = false;
     generation++;
     const revision = ++commitRevision;
-    try {
-      const target = previewHex ?? hsvToHex(...hsv);
-      previewLch = null;
-      await commit(target);
-      await load(target, true);
-      if (revision === commitRevision) previewHex = null;
-    } catch (e) {
-      app.fail(e);
-    }
-  }
-  function spectrumKeys(e: KeyboardEvent) {
-    const step = e.shiftKey ? 0.1 : 0.01;
-    let [h, s, v] = hsv;
-    if (e.key === "ArrowLeft") s -= step;
-    else if (e.key === "ArrowRight") s += step;
-    else if (e.key === "ArrowUp") v += step;
-    else if (e.key === "ArrowDown") v -= step;
-    else return;
-    e.preventDefault();
-    hsv = [h, Math.min(1, Math.max(0, s)), Math.min(1, Math.max(0, v))];
-    previewHex = hsvToHex(...hsv);
-    settle();
+    previewHex = target;
+    previewLch = null;
+    await commit(target);
+    await load(target);
+    if (revision === commitRevision) previewHex = null;
   }
   let perceptual = $state(app.tools.perceptual);
   const shownHex = $derived(previewHex ?? frame?.hex ?? "#000000");
@@ -160,28 +127,27 @@
     }
   }
   function applyHex() {
-    try {
-      const color = parseColor(hexText);
-      const next = color.alpha < 1 ? composite(color.hex, app.contrastBg, color.alpha) : color.hex;
-      hexText = next;
-      previewHex = null;
-      previewLch = null;
-      commit(next);
-    } catch {
-      app.fail("قيمة لون غير صالحة");
-    }
+    const typed = readTyped(hexText, app.contrastBg);
+    if (typed) use(typed.hex, typed.notes);
+    else app.fail("قيمة لون غير صالحة");
+  }
+  /** Takes a typed color, or the other reading a note offered. */
+  function use(hex: string, about: Note[] = []) {
+    hexText = hex;
+    previewHex = null;
+    previewLch = null;
+    noted = hex;
+    notes = about;
+    commit(hex);
   }
   async function actions(e: MouseEvent) {
-    const hex = shownHex;
-    const i = await app.choose(
-      "إجراءات اللون",
-      ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة", "تصدير اللون"],
-      (e.currentTarget as HTMLElement).getBoundingClientRect(),
-    );
+    const hex = shownHex,
+      anchor = anchorOf(e);
+    const i = await app.choose("إجراءات اللون", ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة…", "تصدير اللون"], anchor);
     if (i === 0) app.copy(hex);
     if (i === 1) useInContrast(hex, "fg");
     if (i === 2) useInContrast(hex, "bg");
-    if (i === 3) addToPalette([hex]);
+    if (i === 3) addToPalette([hex], anchor);
     if (i === 4 && frame) exportColors(colorName(frame), [[colorName(frame), hex]]);
   }
   const allFormats = $derived([...MAIN, ...MORE].map((k) => `${k}: ${shownFormats[k]}`).join("\n"));
@@ -213,13 +179,14 @@
 
       <section class="glass card">
         <div class="head">
-          <label class="eyebrow" for="hex-field">{t("قيمة اللون")} <span class="code">HEX · RGB · HSL · OKLCH</span></label>
+          <label class="eyebrow" for="hex-field">{t("قيمة اللون")} <span class="muted">{t("أي صيغة CSS أو HSV أو CMYK")}</span></label>
           <Choice options={["HSV", "OKLCH"]} raw value={perceptual ? 1 : 0} onchange={(i) => (perceptual = i === 1)} label="مساحة الضبط" />
         </div>
         <form class="hexrow" onsubmit={(e) => { e.preventDefault(); applyHex(); }}>
-          <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" aria-label={t("قيمة HEX")} />
-          <button class="round" type="submit" title={t("اعتماد HEX")} aria-label={t("اعتماد HEX")}><Icon name="check" size={17} /></button>
+          <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" autocomplete="off" aria-label={t("قيمة اللون")} />
+          <button class="round" type="submit" title={t("اعتماد اللون")} aria-label={t("اعتماد اللون")}><Icon name="check" size={17} /></button>
         </form>
+        <ColorNotes {notes} onpick={use} />
         {#if perceptual}
           <div class="lch-grid" dir="ltr">
             {#each ["L","C","H"] as axis,i}
@@ -237,29 +204,14 @@
             {#if clipped}<small class="gamut-note">{t("ضُبط اللون ضمن نطاق sRGB")}</small>{/if}
           </div>
         {:else}
-        <div
-          class="spectrum"
-          dir="ltr"
-          role="slider"
-          tabindex="0"
-          aria-label={t("تشبع اللون وسطوعه")}
-          aria-valuetext={shownHex}
-          aria-valuenow={Math.round(hsv[1] * 100)}
-          style:--hue="hsl({hsv[0]} 100% 50%)"
-          onpointerdown={(e) => { dragging = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); spectrum(e, e.currentTarget as HTMLElement); }}
-          onpointermove={(e) => dragging && spectrum(e, e.currentTarget as HTMLElement)}
-          onpointerup={settle}
-          onpointercancel={settle}
-          onkeydown={spectrumKeys}
-        >
-          <span class="handle" style:left="{hsv[1] * 100}%" style:top="{(1 - hsv[2]) * 100}%" style:background={shownHex}></span>
-        </div>
-        <input class="hue" dir="ltr" type="range" min="0" max="359" step="1" value={Math.round(hsv[0])} aria-label={t("درجة اللون")}
-          oninput={(e) => { dragging = true; hue(+(e.currentTarget as HTMLInputElement).value); }} onchange={settle} />
+        <Spectrum hex={shownHex} oninput={(hex) => { dragging = true; showLive(hex); }} onchange={settle} />
         {/if}
-        <button class="pill pill-accent wide add" onclick={() => addToPalette([shownHex])}>
-          <Icon name="plus" size={16} /><span>{t("إضافة إلى لوحة")}</span><span class="dest" dir="auto">{app.palette?.name}</span>
-        </button>
+        <div class="add">
+          <button class="pill pill-accent" onclick={() => addToPalette([shownHex])}>
+            <Icon name="plus" size={16} /><span>{t("إضافة إلى")}</span><span class="dest" dir="auto">{app.palette?.name}</span>
+          </button>
+          <button class="pill pill-accent other" onclick={(e) => addToPalette([shownHex], anchorOf(e))} title={t("إضافة إلى لوحة أخرى")} aria-label={t("إضافة إلى لوحة أخرى")} aria-haspopup="menu"><Icon name="chevron-down" size={16} /></button>
+        </div>
       </section>
     </div>
 
@@ -290,7 +242,7 @@
           <h3>{t("تناغم الألوان")}</h3>
           <div class="tools">
             <Select options={KINDS} value={kind} onchange={(i) => (kind = i)} label="تناغم الألوان" width={150} />
-            <button class="round" onclick={() => addToPalette(frame!.harmony.map((h) => h.hex))} title={t("إضافة المجموعة إلى لوحة")} aria-label={t("إضافة المجموعة إلى لوحة")}><Icon name="plus" size={16} /></button>
+            <button class="round" onclick={(e) => sendColors({ name: t(KINDS[kind]), colors: frame!.harmony }, anchorOf(e))} title={t("إرسال المجموعة إلى…")} aria-label={t("إرسال المجموعة إلى…")} aria-haspopup="menu"><Icon name="send" size={16} /></button>
           </div>
         </header>
         <div class="strip" dir="ltr">
@@ -412,24 +364,35 @@
     align-self: end;
     font-size: var(--text-heading);
   }
-  .eyebrow .code {
-    font-size: var(--text-caption);
-    opacity: 0.8;
-    margin-inline-start: 4px;
+  .eyebrow .muted {
+    font-weight: 400;
+    letter-spacing: 0;
+    margin-inline-start: 6px;
   }
+  /* One button in two parts: the palette in use, and the list of the others. */
   .add {
     margin-top: 4px;
+    display: flex;
+    gap: 2px;
+  }
+  .add .pill:first-child {
+    flex: 1;
+    min-width: 0;
+    border-start-end-radius: 6px;
+    border-end-end-radius: 6px;
+  }
+  .add .other {
+    padding-inline: 12px;
+    border-start-start-radius: 6px;
+    border-end-start-radius: 6px;
   }
   .add .dest {
-    font-weight: 500;
-    opacity: 0.72;
-    max-width: 16ch;
+    max-width: 22ch;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .add .dest::before {
-    content: "·";
-    margin-inline-end: 8px;
+    text-decoration: underline;
+    text-underline-offset: 5px;
+    text-decoration-thickness: 1px;
   }
   .hexrow {
     display: flex;
@@ -440,45 +403,6 @@
   }
   .between {
     justify-content: space-between;
-  }
-  .spectrum {
-    position: relative;
-    height: 120px;
-    border-radius: 14px;
-    background:
-      linear-gradient(to top, #000, transparent),
-      linear-gradient(to right, #fff, var(--hue));
-    cursor: crosshair;
-    --hand: precision;
-    touch-action: none;
-  }
-  .handle {
-    position: absolute;
-    width: 14px;
-    height: 14px;
-    border-radius: 999px;
-    border: 2px solid #fff;
-    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.4);
-    translate: -50% -50%;
-    pointer-events: none;
-  }
-  .hue {
-    appearance: none;
-    width: 100%;
-    height: 4px;
-    border-radius: 999px;
-    background: linear-gradient(to right, #ff0 0%, #f00 2%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
-    background: linear-gradient(to right, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%));
-    margin: 10px 0 4px;
-  }
-  .hue::-webkit-slider-thumb {
-    appearance: none;
-    width: 20px;
-    height: 20px;
-    border-radius: 999px;
-    background: var(--color-brand);
-    border: 2px solid var(--canvas);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
   }
   .head {
     display: flex;

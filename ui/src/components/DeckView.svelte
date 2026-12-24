@@ -7,6 +7,7 @@
   // away from the reading edge and opens a little under the pointer. The top card flips to its
   // reverse; stepping deals the next one forward, and the one that leaves slides away to the side.
   import type { Snippet } from "svelte";
+  import { shownName } from "../lib/color-names";
   import { app } from "../lib/app.svelte";
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
@@ -145,14 +146,7 @@
     e.preventDefault();
   }
   const arabic = $derived(app.language === "ar");
-  const name = (s: Specimen) => {
-    if (arabic) return s.name;
-    const row = rows[s.hex];
-    if (!row) return s.name;
-    if (row.name === s.name) return row.english;
-    if (row.prevName === s.name) return row.prevEnglish ?? row.english;
-    return s.name;
-  };
+  const name = (s: Specimen) => shownName(s.name, rows[s.hex]);
   const family = (hex: string) => (rows[hex] ? (app.language === "en" ? rows[hex].family : rows[hex].base) : "");
   const strip = (v: string) => v.replace("rgb", "").replace("hsl", "").replace(/^\(|\)$/g, "");
 </script>
@@ -263,7 +257,7 @@
   }
   @media (max-width: 1000px) {
     .pair {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   .view {
@@ -279,6 +273,12 @@
     direction: ltr;
     outline: none;
     cursor: pointer;
+  }
+  /* The pile keeps its proportions in a narrow window and is drawn smaller. */
+  @media (max-width: 480px) {
+    .deck {
+      zoom: 0.8;
+    }
   }
   :global(:root.keyboard) .deck:focus-visible {
     outline: 2px solid var(--accent-stroke);

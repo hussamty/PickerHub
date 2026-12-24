@@ -78,6 +78,11 @@ export function hexToHs(color: string): { h: number; s: number; l: number; sv: n
   };
 }
 
+export function hexToHsv(color: string): [number, number, number] {
+  const { h, sv, v } = hexToHs(color);
+  return [h, sv, v];
+}
+
 export function hslToRgb01(h: number, s: number, l: number): [number, number, number] {
   const sat = clamp01(s),
     lit = clamp01(l);
@@ -97,10 +102,8 @@ export function hslToRgb01(h: number, s: number, l: number): [number, number, nu
   return [r + m, g + m, b + m];
 }
 
-export function rgb01ToOklab(r0: number, g0: number, b0: number): [number, number, number] {
-  const r = srgbToLinear(r0),
-    g = srgbToLinear(g0),
-    b = srgbToLinear(b0);
+/** OKLab from linear-light sRGB; channels outside 0..1 are colors outside sRGB. */
+export function linearToOklab(r: number, g: number, b: number): [number, number, number] {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -109,6 +112,9 @@ export function rgb01ToOklab(r0: number, g0: number, b0: number): [number, numbe
     1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
     0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ];
+}
+export function rgb01ToOklab(r: number, g: number, b: number): [number, number, number] {
+  return linearToOklab(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
 }
 
 function oklabToSrgbRaw(L: number, a: number, b: number): [number, number, number] {
@@ -145,34 +151,45 @@ export function inSrgbGamut(color: OklchColor): boolean {
   return r >= -eps && r <= 1 + eps && g >= -eps && g <= 1 + eps && b >= -eps && b <= 1 + eps;
 }
 
-export function oklchToRgb01(L: number, C: number, H: number): [number, number, number] {
-  if (L <= 0) return [0, 0, 0];
-  if (L >= 1) return [1, 1, 1];
-  const rad = (H * Math.PI) / 180;
-  const cos = Math.cos(rad),
-    sin = Math.sin(rad);
-  let rgb = oklabToSrgbRaw(L, C * cos, C * sin);
-  if (rgb[0] >= 0 && rgb[0] <= 1 && rgb[1] >= 0 && rgb[1] <= 1 && rgb[2] >= 0 && rgb[2] <= 1) {
-    return rgb;
+/** Half a step of an 8-bit channel: closer to the edge of sRGB than this is rounding, not a color
+ *  outside it. */
+const EDGE = 0.5 / 255;
+const inside = (rgb: readonly number[]) => rgb.every((v) => v >= -EDGE && v <= 1 + EDGE);
+
+/** An OKLab color as sRGB, and whether it lies outside: then it keeps its lightness and hue and gives
+ *  up only as much chroma as it must (the CSS Color 4 reduction). */
+export function mapOklab(L: number, a: number, b: number): { rgb: [number, number, number]; clipped: boolean } {
+  if (L >= 1 || L <= 0) {
+    const end = L >= 1 ? 1 : 0;
+    return { rgb: [end, end, end], clipped: false };
   }
-  // CSS Color 4 gamut reduction along constant lightness & hue in OKLCH
-  let low = 0,
-    high = Math.max(0, C);
-  for (let i = 0; i < 16; i++) {
-    const mid = (low + high) / 2;
-    const candidate = oklabToSrgbRaw(L, mid * cos, mid * sin);
-    if (candidate[0] >= 0 && candidate[0] <= 1 && candidate[1] >= 0 && candidate[1] <= 1 && candidate[2] >= 0 && candidate[2] <= 1) {
-      low = mid;
-      rgb = candidate;
-    } else {
-      high = mid;
+  let rgb = oklabToSrgbRaw(L, a, b);
+  const clipped = !inside(rgb);
+  if (clipped) {
+    let low = 0,
+      high = 1;
+    for (let i = 0; i < 24; i++) {
+      const mid = (low + high) / 2;
+      const candidate = oklabToSrgbRaw(L, a * mid, b * mid);
+      if (candidate.every((v) => v >= -1e-6 && v <= 1 + 1e-6)) {
+        low = mid;
+        rgb = candidate;
+      } else high = mid;
     }
+    if (low === 0) rgb = oklabToSrgbRaw(L, 0, 0);
   }
-  return [clamp01(rgb[0]), clamp01(rgb[1]), clamp01(rgb[2])];
+  return { rgb: rgb.map(clamp01) as [number, number, number], clipped };
+}
+/** An OKLab color with each channel simply cut to sRGB, as web views draw the blends of a gradient. */
+export function clipOklab(L: number, a: number, b: number): [number, number, number] {
+  return oklabToSrgbRaw(L, a, b).map(clamp01) as [number, number, number];
+}
+export function oklchToRgb01(L: number, C: number, H: number): [number, number, number] {
+  const rad = (H * Math.PI) / 180;
+  return mapOklab(L, Math.max(0, C) * Math.cos(rad), Math.max(0, C) * Math.sin(rad)).rgb;
 }
 
-export function hex(color: OklchColor | string): string {
-  if (typeof color === "string") return parseColor(color).hex;
+export function hex(color: OklchColor): string {
   return rgb01ToHex(...oklchToRgb01(color.coords[0], color.coords[1], color.coords[2]));
 }
 
@@ -207,109 +224,6 @@ export function contrastAPCA(bgHex: string, fgHex: string): number {
   return (C > 0 ? C - 0.027 : C + 0.027) * 100;
 }
 
-function parseAngle(raw: string): number {
-  const t = raw.trim().toLowerCase();
-  const n = parseFloat(t);
-  if (!Number.isFinite(n)) throw new Error("invalid angle");
-  if (t.endsWith("turn")) return n * 360;
-  if (t.endsWith("rad")) return (n * 180) / Math.PI;
-  if (t.endsWith("grad")) return n * 0.9;
-  return n;
-}
-
-function parseNum(raw: string, hundred = 100): number {
-  const t = raw.trim();
-  const n = parseFloat(t);
-  if (!Number.isFinite(n)) throw new Error("invalid component");
-  return t.endsWith("%") ? (n / 100) * hundred : n;
-}
-
-function parseAlpha(raw: string | undefined): number {
-  if (!raw) return 1;
-  return clamp01(parseNum(raw, 1));
-}
-
-function splitFnArgs(inner: string): { parts: string[]; alpha?: string } {
-  const [main, alpha] = inner.split("/");
-  const tokens = main.trim().includes(",")
-    ? main.split(",").map((s) => s.trim()).filter(Boolean)
-    : main.trim().split(/\s+/).filter(Boolean);
-  if (alpha !== undefined) return { parts: tokens, alpha: alpha.trim() };
-  if (tokens.length === 4) return { parts: tokens.slice(0, 3), alpha: tokens[3] };
-  return { parts: tokens };
-}
-
-let probeCtx: CanvasRenderingContext2D | null = null;
-export function parseColor(text: string): { hex: string; alpha: number } {
-  const value = text.trim();
-  if (!value) throw new Error("empty color");
-
-  const bareHex = value.startsWith("#") ? value.slice(1) : value;
-  if (/^[0-9a-f]{3}$/i.test(bareHex)) {
-    return { hex: "#" + [...bareHex].map((c) => c + c).join("").toUpperCase(), alpha: 1 };
-  }
-  if (/^[0-9a-f]{4}$/i.test(bareHex)) {
-    return {
-      hex: "#" + [...bareHex.slice(0, 3)].map((c) => c + c).join("").toUpperCase(),
-      alpha: parseInt(bareHex[3] + bareHex[3], 16) / 255,
-    };
-  }
-  if (/^[0-9a-f]{6}$/i.test(bareHex)) {
-    return { hex: "#" + bareHex.toUpperCase(), alpha: 1 };
-  }
-  if (/^[0-9a-f]{8}$/i.test(bareHex)) {
-    return { hex: "#" + bareHex.slice(0, 6).toUpperCase(), alpha: parseInt(bareHex.slice(6, 8), 16) / 255 };
-  }
-
-  const m = value.match(/^([a-z]+)\((.+)\)$/i);
-  if (m) {
-    const fn = m[1].toLowerCase();
-    const { parts, alpha } = splitFnArgs(m[2]);
-    const a = parseAlpha(alpha);
-    if ((fn === "rgb" || fn === "rgba") && parts.length === 3) {
-      const rgb = parts.map((p) => (p.includes("%") ? parseNum(p, 255) : parseFloat(p)) / 255);
-      if (rgb.some((v) => !Number.isFinite(v))) throw new Error("invalid rgb");
-      return { hex: rgb01ToHex(rgb[0], rgb[1], rgb[2]), alpha: a };
-    }
-    if ((fn === "hsl" || fn === "hsla") && parts.length === 3) {
-      const [h, s, l] = [parseAngle(parts[0]), parseNum(parts[1], 1), parseNum(parts[2], 1)];
-      return { hex: rgb01ToHex(...hslToRgb01(h, s, l)), alpha: a };
-    }
-    if (fn === "oklch" && parts.length === 3) {
-      const L = parseNum(parts[0], 1);
-      const C = parts[1].includes("%") ? parseNum(parts[1], 0.4) : parseFloat(parts[1]);
-      const H = parseAngle(parts[2]);
-      return { hex: rgb01ToHex(...oklchToRgb01(L, C, H)), alpha: a };
-    }
-    if (fn === "oklab" && parts.length === 3) {
-      const L = parseNum(parts[0], 1);
-      const aLab = parts[1].includes("%") ? parseNum(parts[1], 0.4) : parseFloat(parts[1]);
-      const bLab = parts[2].includes("%") ? parseNum(parts[2], 0.4) : parseFloat(parts[2]);
-      const [r, g, b] = oklabToSrgbRaw(L, aLab, bLab);
-      return { hex: rgb01ToHex(r, g, b), alpha: a };
-    }
-  }
-
-  if (typeof document !== "undefined") {
-    probeCtx ??= document.createElement("canvas").getContext("2d");
-    if (probeCtx) {
-      probeCtx.fillStyle = "#010203";
-      const normalized = value;
-      probeCtx.fillStyle = normalized;
-      const out = probeCtx.fillStyle;
-      if (out !== "#010203" || normalized.toLowerCase() === "#010203" || normalized.toLowerCase() === "rgb(1, 2, 3)") {
-        if (out.startsWith("#")) return { hex: out.toUpperCase(), alpha: 1 };
-        const mm = out.match(/^rgba?\(([^)]+)\)/i);
-        if (mm) {
-          const [r, g, b, al = "1"] = mm[1].split(",").map((s) => parseFloat(s.trim()));
-          return { hex: rgb01ToHex(r / 255, g / 255, b / 255), alpha: clamp01(Number(al)) };
-        }
-      }
-    }
-  }
-  throw new Error("Invalid color value");
-}
-
 export function composite(foreground: string, background: string, opacity: number): string {
   const fg = hexToRgb01(foreground),
     bg = hexToRgb01(background);
@@ -318,26 +232,6 @@ export function composite(foreground: string, background: string, opacity: numbe
     fg[1] * opacity + bg[1] * (1 - opacity),
     fg[2] * opacity + bg[2] * (1 - opacity),
   );
-}
-
-/** Search both ends of the lightness axis, retaining the closest passing color. */
-export function repairPair(fg: string, bg: string, opacity: number, target: number, role: "fg" | "bg") {
-  const [seed, chroma, hue] = oklch(role === "fg" ? fg : bg);
-  let closest: string | null = null,
-    distance = Infinity;
-  for (let index = 0; index <= 100; index++) {
-    const lightness = index / 100,
-      delta = Math.abs(lightness - seed);
-    if (delta >= distance) continue;
-    const value = hex(perceptual(lightness, chroma, hue));
-    const background = role === "bg" ? value : bg;
-    const visible = composite(role === "fg" ? value : fg, background, opacity);
-    if (contrastWCAG21(background, visible) >= target) {
-      closest = value;
-      distance = delta;
-    }
-  }
-  return closest;
 }
 
 /** Instant client-side color description for zero-latency slider drags. */
@@ -350,13 +244,15 @@ export function formatsForHex(value: string): Record<string, string> {
   const [okL, okC, okH] = oklch(value);
   const hi = Math.round(h) % 360;
   const pct = (x: number) => Math.round(x * 100);
+  // One decimal gives the same color back, whole numbers don't (src/color.rs, `hsl_text`).
+  const tenth = (x: number) => Math.round(x * 10) / 10;
   const cmy = (c: number) => (v === 0 ? 0 : pct(1 - c / v));
   const hsv = `${hi}°, ${pct(sv)}%, ${pct(v)}%`;
   return {
     HEX: value.toUpperCase(),
     RGB: `rgb(${r}, ${g}, ${b})`,
     RGBA: `rgba(${r}, ${g}, ${b}, 1)`,
-    HSL: `hsl(${hi}, ${pct(s)}%, ${pct(l)}%)`,
+    HSL: `hsl(${tenth(h) % 360}, ${tenth(s * 100)}%, ${tenth(l * 100)}%)`,
     HSV: hsv,
     HSB: hsv,
     OKLCH: `oklch(${(okL * 100).toFixed(2)}% ${okC.toFixed(5)} ${okH.toFixed(2)})`,

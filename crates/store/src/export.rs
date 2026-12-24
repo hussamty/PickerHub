@@ -1,12 +1,10 @@
-//! Text formats PickerHub writes and reads: palette exports, semantic roles, and palette JSON imports.
+//! The palette files PickerHub writes. `import` reads them back; a palette's roles are a theme, with exports
+//! of its own (`theme_export`).
 //! Output matches what 1.x writes (palette formats byte for byte, JSON exports value for value),
 //! so files made by either version are interchangeable.
 use crate::error::StoreError;
-use crate::model::{
-    MAX_COLORS, Palette, ROLES, Swatch, is_hex, refresh_automatic_names, roles_valid,
-};
+use crate::model::{Palette, Swatch};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 pub const PALETTE_FORMATS: [&str; 11] = [
     "css",
@@ -53,6 +51,28 @@ fn one_line(s: &str) -> String {
     s.replace("\r\n", " ").replace(['\r', '\n'], " ")
 }
 
+/// A palette as the interface shows it. Colors the app named itself are stored in Arabic; an English
+/// interface shows their English names, and so do the files it writes. Names people gave stay as they are.
+pub fn in_language(p: &Palette, language: &str) -> Palette {
+    let mut p = p.clone();
+    if language != "en" {
+        return p;
+    }
+    for c in &mut p.colors {
+        let Some(color) = crate::model::parse_hex(&c.hex) else {
+            continue;
+        };
+        let now = pickerhub::names::name(color);
+        let (old, old_english) = pickerhub::names::previous(color);
+        if c.name == now.arabic {
+            c.name = now.english.into();
+        } else if c.name == old {
+            c.name = old_english.into();
+        }
+    }
+    p
+}
+
 /// A file name for the palette, without characters the file systems refuse.
 pub fn file_name(p: &Palette, ext: &str) -> String {
     let name: String = p
@@ -90,12 +110,17 @@ pub fn palette(p: &Palette, format: &str) -> Result<String, StoreError> {
             let scales = lines(&|i, c| {
                 let [_, a, b] = crate::model::parse_hex(&c.hex).unwrap().oklab();
                 let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
-                let chroma = a.hypot(b);
                 pickerhub::color::TONE_STEPS
                     .iter()
-                .map(|(step, l)| format!("  --{}-{step}: oklch({l} {chroma:.4} {hue:.2});", token(c, i)))
-                .collect::<Vec<_>>()
-                .join("\n")
+                    .map(|(step, l)| {
+                        // The very light and very dark steps hold less chroma than the color does.
+                        // Past what sRGB can show, a browser picks some other color itself.
+                        let chroma = a.hypot(b).min(pickerhub::color::max_chroma(*l, hue));
+                        let chroma = (chroma * 1e4).floor() / 1e4;
+                        format!("  --{}-{step}: oklch({l} {chroma:.4} {hue:.2});", token(c, i))
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
             });
             format!(":root {{\n{}\n}}\n", scales.join("\n"))
         }
@@ -180,296 +205,6 @@ pub fn palette_bytes(p: &Palette, format: &str) -> Result<Vec<u8>, StoreError> {
     Ok(out)
 }
 
-/// Read literal sRGB variables, GIMP swatches or color tokens for the import preview.
-pub fn import_file(file: &str, bytes: &[u8]) -> Result<Palette, StoreError> {
-    let invalid = || StoreError::invalid("invalid_palette", "ملف اللوحة غير صالح.");
-    if bytes.len() > 2 << 20 {
-        return Err(invalid());
-    }
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| invalid())?
-        .trim_start_matches('\u{feff}');
-    let path = std::path::Path::new(file);
-    let ext = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-    let mut p = Palette {
-        name: path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("Palette")
-            .chars()
-            .take(100)
-            .collect(),
-        ..Default::default()
-    };
-    let mut pairs = Vec::new();
-    match ext.as_str() {
-        "css" | "scss" => {
-            for part in text.split(';') {
-                let decl = part.rsplit(['{', '}']).next().unwrap_or("").trim();
-                if let Some((key, value)) = decl.split_once(':')
-                    && let Some(name) = key
-                        .trim()
-                        .strip_prefix("--")
-                        .or_else(|| key.trim().strip_prefix('$'))
-                {
-                    pairs.push((name.to_owned(), value.trim().to_owned()));
-                }
-            }
-        }
-        "gpl" if text.starts_with("GIMP Palette") => {
-            for line in text.lines().skip(1) {
-                if let Some(name) = line.strip_prefix("Name:") {
-                    p.name = name.trim().chars().take(100).collect();
-                    continue;
-                }
-                if line.trim().is_empty() || line.starts_with(['#']) || line.starts_with("Columns:")
-                {
-                    continue;
-                }
-                let mut words = line.split_whitespace();
-                let mut channel = || {
-                    words
-                        .next()
-                        .and_then(|n| n.parse::<u8>().ok())
-                        .ok_or_else(invalid)
-                };
-                let hex = format!("#{:02X}{:02X}{:02X}", channel()?, channel()?, channel()?);
-                let name = words.collect::<Vec<_>>().join(" ");
-                pairs.push((if name.is_empty() { hex.clone() } else { name }, hex));
-            }
-        }
-        "json" => {
-            let root: Value = serde_json::from_str(text).map_err(|_| invalid())?;
-            if root.get("colors").is_some() {
-                return parse_palette(bytes);
-            }
-            /// A token's value, following aliases (`{group.token}`) a few links deep.
-            fn resolve<'a>(root: &'a Value, value: &'a Value) -> &'a Value {
-                let mut value = value;
-                for _ in 0..8 {
-                    let Some(path) = value
-                        .as_str()
-                        .and_then(|s| s.strip_prefix('{')?.strip_suffix('}'))
-                    else {
-                        break;
-                    };
-                    match path
-                        .split('.')
-                        .try_fold(root, |node, key| node.get(key))
-                        .and_then(|target| target.get("$value"))
-                    {
-                        Some(next) => value = next,
-                        None => break,
-                    }
-                }
-                value
-            }
-            fn walk(root: &Value, group: &Value, prefix: &str, pairs: &mut Vec<(String, String)>) {
-                if let Some(entries) = group.as_object() {
-                    for (key, value) in entries {
-                        if key.starts_with('$') {
-                            continue;
-                        }
-                        let name = if prefix.is_empty() {
-                            key.clone()
-                        } else {
-                            format!("{prefix}-{key}")
-                        };
-                        if let Some(token) = value.get("$value").map(|v| resolve(root, v)) {
-                            if let Some(hex) = token
-                                .as_str()
-                                .or_else(|| token.get("hex").and_then(Value::as_str))
-                            {
-                                pairs.push((name, hex.to_string()));
-                            } else if token["colorSpace"] == "srgb"
-                                && let Some(channels) = token["components"].as_array()
-                                && channels.len() == 3
-                                && channels
-                                    .iter()
-                                    .all(|c| c.as_f64().is_some_and(|v| (0.0..=1.0).contains(&v)))
-                            {
-                                let byte =
-                                    |i: usize| (channels[i].as_f64().unwrap() * 255.).round() as u8;
-                                pairs.push((
-                                    name,
-                                    format!("#{:02X}{:02X}{:02X}", byte(0), byte(1), byte(2)),
-                                ));
-                            }
-                        } else {
-                            walk(root, value, &name, pairs);
-                        }
-                    }
-                }
-            }
-            walk(&root, &root, "", &mut pairs);
-        }
-        _ => return Err(invalid()),
-    }
-    if pairs.is_empty() || pairs.len() > MAX_COLORS || p.name.trim().is_empty() {
-        return Err(invalid());
-    }
-    for (name, hex) in pairs {
-        let hex = if hex.len() == 4
-            && hex.starts_with('#')
-            && hex[1..].bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            format!(
-                "#{}",
-                hex[1..].chars().flat_map(|c| [c, c]).collect::<String>()
-            )
-        } else {
-            hex
-        };
-        if !is_hex(&hex) || name.trim().is_empty() || name.encode_utf16().count() > 100 {
-            return Err(invalid());
-        }
-        p.colors.push(Swatch {
-            name,
-            hex: hex.to_ascii_uppercase(),
-            ..Default::default()
-        });
-    }
-    Ok(p)
-}
-
-/// Reads a palette JSON exported by PickerHub (any version) as a new palette.
-pub fn parse_palette(bytes: &[u8]) -> Result<Palette, StoreError> {
-    let invalid = || {
-        StoreError::invalid(
-            "invalid_palette",
-            "ملف اللوحة غير صالح. اختر ملف JSON صدّرته من PickerHub.",
-        )
-    };
-    if bytes.len() > 2 << 20 {
-        return Err(invalid());
-    }
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| invalid())?
-        .trim_start_matches('\u{feff}');
-    let root: Value = serde_json::from_str(text).map_err(|_| invalid())?;
-    let name_of = |v: &Value| -> Result<String, StoreError> {
-        match v.get("name").and_then(Value::as_str) {
-            Some(s) if !s.trim().is_empty() && s.encode_utf16().count() <= 100 => Ok(s.to_string()),
-            _ => Err(invalid()),
-        }
-    };
-    let name = name_of(&root)?;
-    let colors = root
-        .get("colors")
-        .and_then(Value::as_array)
-        .ok_or_else(invalid)?;
-    if colors.is_empty() || colors.len() > MAX_COLORS {
-        return Err(invalid());
-    }
-    let mut p = Palette {
-        name,
-        ..Palette::default()
-    };
-    for item in colors {
-        let hex = item
-            .get("hex")
-            .and_then(Value::as_str)
-            .filter(|h| is_hex(h))
-            .ok_or_else(invalid)?;
-        p.colors.push(Swatch {
-            name: name_of(item)?,
-            hex: hex.to_ascii_uppercase(),
-            ..Swatch::default()
-        });
-    }
-    refresh_automatic_names(p.colors.iter_mut());
-    Ok(p)
-}
-
-/// The incoming colors that `existing` does not already hold, compared case-insensitively.
-pub fn unique_against(incoming: &Palette, existing: &[Swatch]) -> Vec<Swatch> {
-    let mut seen: std::collections::HashSet<String> = existing
-        .iter()
-        .map(|c| c.hex.to_ascii_uppercase())
-        .collect();
-    incoming
-        .colors
-        .iter()
-        .filter(|c| seen.insert(c.hex.to_ascii_uppercase()))
-        .cloned()
-        .collect()
-}
-
-pub type Themes = BTreeMap<String, BTreeMap<String, String>>;
-
-fn validate(themes: &Themes) -> Result<(), StoreError> {
-    if themes.is_empty()
-        || themes.iter().any(|(k, v)| {
-            !matches!(k.as_str(), "light" | "dark") || !roles_valid(v) || v.is_empty()
-        })
-    {
-        return Err(StoreError::invalid(
-            "roles_missing",
-            "Assign valid semantic roles before export.",
-        ));
-    }
-    Ok(())
-}
-
-pub fn semantic_tailwind(themes: &Themes) -> Result<String, StoreError> {
-    validate(themes)?;
-    let mut vars = Vec::new();
-    for (mode, roles) in ordered(themes) {
-        for (role, hex) in roles {
-            let prefix = if themes.len() == 1 {
-                String::new()
-            } else {
-                format!("{mode}-")
-            };
-            vars.push(format!("  --color-{prefix}{role}: {hex};"));
-        }
-    }
-    Ok(format!("@theme {{\n{}\n}}\n", vars.join("\n")))
-}
-
-pub fn semantic_css(themes: &Themes) -> Result<String, StoreError> {
-    validate(themes)?;
-    let block = |selector: &str, roles: &BTreeMap<String, String>| {
-        let body: Vec<String> = ROLES
-            .iter()
-            .filter_map(|r| {
-                roles
-                    .get(*r)
-                    .map(|hex| format!("  --color-{r}: {};", hex.to_ascii_uppercase()))
-            })
-            .collect();
-        format!("{selector} {{\n{}\n}}\n", body.join("\n"))
-    };
-    let mut css = String::from(
-        "/* PickerHub: sRGB semantic colors. Check contrast for your intended use. */\n",
-    );
-    // 1.x builds the themes light first, then dark, and writes them in that order.
-    for mode in ["light", "dark"] {
-        let Some(roles) = themes.get(mode) else {
-            continue;
-        };
-        let selector = if mode == "light" {
-            ":root, [data-theme=\"light\"]"
-        } else if themes.len() == 1 {
-            ":root, [data-theme=\"dark\"]"
-        } else {
-            "[data-theme=\"dark\"]"
-        };
-        css += &block(selector, roles);
-    }
-    if let Some(dark) = themes.get("dark") {
-        css += &format!(
-            "@media (prefers-color-scheme: dark) {{\n{}}}\n",
-            block(":root:not([data-theme=\"light\"])", dark)
-        );
-    }
-    Ok(css)
-}
-
 /// A DTCG color value (Color Module 2025.10): sRGB components with the hex fallback.
 pub(crate) fn dtcg_color(hex: &str) -> Value {
     let v = u32::from_str_radix(&hex[1..], 16).unwrap_or(0);
@@ -478,84 +213,6 @@ pub(crate) fn dtcg_color(hex: &str) -> Value {
         .map(|c| *c as f64 / 255.0)
         .collect();
     json!({"colorSpace": "srgb", "components": comps, "alpha": 1, "hex": hex.to_ascii_lowercase()})
-}
-
-/// Typed DTCG color tokens (Color Module 2025.10).
-pub fn semantic_tokens(themes: &Themes) -> Result<String, StoreError> {
-    validate(themes)?;
-    let mut out: Vec<(String, Value)> = Vec::new();
-    for (mode, roles) in ordered(themes) {
-        let mut group = serde_json::Map::new();
-        for (role, hex) in roles {
-            group.insert(
-                role.clone(),
-                json!({"$type": "color", "$value": dtcg_color(hex)}),
-            );
-        }
-        out.push((mode.clone(), Value::Object(group)));
-    }
-    let body: Vec<String> = out
-        .iter()
-        .map(|(k, v)| {
-            format!(
-                "{}: {}",
-                Value::from(k.as_str()),
-                indent_by(&serde_json::to_string_pretty(v).unwrap(), 2)
-            )
-        })
-        .collect();
-    Ok(format!("{{\n  {}\n}}", body.join(",\n  ")))
-}
-
-/// Light first, then dark: the order 1.x writes them in.
-fn ordered(themes: &Themes) -> impl Iterator<Item = (&String, &BTreeMap<String, String>)> {
-    ["light", "dark"]
-        .into_iter()
-        .filter_map(|m| themes.get_key_value(m))
-}
-fn indent(text: &str) -> String {
-    indent_by(text, 4)
-}
-fn indent_by(text: &str, n: usize) -> String {
-    text.replace('\n', &format!("\n{}", " ".repeat(n)))
-}
-
-/// Text and accent roles checked against both backgrounds.
-pub fn contrast_checks(colors: &BTreeMap<String, String>) -> Vec<Value> {
-    let mut rows = Vec::new();
-    for fg in ["text", "muted", "primary", "accent"] {
-        for bg in ["background", "surface"] {
-            if let (Some(f), Some(b)) = (colors.get(fg), colors.get(bg)) {
-                let (Some(f), Some(b)) = (crate::model::parse_hex(f), crate::model::parse_hex(b))
-                else {
-                    continue;
-                };
-                let ratio = f.ratio(b);
-                rows.push(
-                    json!({"foreground": fg, "background": bg, "ratio": ratio, "aa": ratio >= 4.5, "large": ratio >= 3.0, "aaa": ratio >= 7.0}),
-                );
-            }
-        }
-    }
-    rows
-}
-
-pub fn contrast_report(themes: &Themes) -> Result<String, StoreError> {
-    validate(themes)?;
-    // Written by hand to keep light before dark, as 1.x does; serde_json's map would sort the keys.
-    let body: Vec<String> = ordered(themes)
-        .map(|(k, v)| {
-            format!(
-                "{}: {}",
-                Value::from(k.as_str()),
-                indent(&serde_json::to_string_pretty(&contrast_checks(v)).unwrap())
-            )
-        })
-        .collect();
-    Ok(format!(
-        "{{\n  \"standard\": \"WCAG 2 contrast (opaque sRGB)\",\n  \"themes\": {{\n    {}\n  }}\n}}",
-        body.join(",\n    ")
-    ))
 }
 
 #[cfg(test)]
@@ -604,28 +261,45 @@ mod tests {
         );
     }
     #[test]
-    fn json_round_trip_and_dedupe() {
-        let p = sample();
-        let back = parse_palette(palette(&p, "json").unwrap().as_bytes()).unwrap();
-        assert_eq!(back.name, "Brand");
-        assert_eq!(back.colors.len(), 2);
-        assert_eq!(unique_against(&back, &p.colors[..1]).len(), 1);
-        assert!(parse_palette(b"{\"name\":\"x\",\"colors\":[]}").is_err());
+    fn an_english_interface_writes_english_names() {
+        let mut p = Palette {
+            colors: ["#87CEEB", "#D9573F"].map(Swatch::from_hex).into(),
+            ..Palette::default()
+        };
+        p.colors[1].name = "لون الواجهة".into();
+        let css = palette(&in_language(&p, "en"), "css").unwrap();
+        assert!(css.contains("--color-1-Sky-blue: #87CEEB;"), "{css}");
+        assert!(
+            css.contains("--color-2-لون-الواجهة"),
+            "a name someone gave stays"
+        );
+        assert_eq!(in_language(&p, "ar"), p);
+    }
+    /// The audit's case (Q2): 5 to 8 of the 11 steps lay outside sRGB, and all of them for yellow.
+    #[test]
+    fn every_step_of_a_scale_fits_srgb() {
+        let colors = [
+            "#336699", "#C8553D", "#2E7D5B", "#7C3AED", "#FFF000", "#00FF00", "#808080",
+        ];
+        let p = Palette {
+            colors: colors.iter().map(|h| Swatch::from_hex(h)).collect(),
+            ..Palette::default()
+        };
+        let css = palette(&p, "scale.css").unwrap();
+        let mut steps = 0;
+        for line in css.lines().filter(|l| l.contains("oklch")) {
+            let value = line.split_once(": ").unwrap().1;
+            let read = pickerhub::css_color::read(value).unwrap();
+            assert!(!read.clipped, "{line}");
+            steps += 1;
+        }
+        assert_eq!(steps, colors.len() * 11);
+        // Lightness and hue stay the color's own; a step that had room keeps its whole chroma.
+        assert!(css.contains("-600: oklch(0.54 "), "{css}");
     }
     #[test]
-    fn exchange_formats_keep_channel_order_and_import_previews() {
+    fn exchange_formats_keep_channel_order() {
         let p = sample();
-        for format in ["css", "scss", "gpl"] {
-            let result = import_file(
-                &format!("Brand.{format}"),
-                palette(&p, format).unwrap().as_bytes(),
-            )
-            .unwrap();
-            assert_eq!(
-                result.colors.iter().map(|c| &c.hex).collect::<Vec<_>>(),
-                p.colors.iter().map(|c| &c.hex).collect::<Vec<_>>()
-            );
-        }
         let ase = palette_bytes(&p, "ase").unwrap();
         assert_eq!(&ase[..12], b"ASEF\0\x01\0\0\0\0\0\x02");
         let size = u32::from_be_bytes(ase[14..18].try_into().unwrap()) as usize;
@@ -638,37 +312,5 @@ mod tests {
         assert!(palette(&p, "svg").unwrap().contains("#87CEEB"));
         assert!(palette(&p, "scale.css").unwrap().contains("-950: oklch("));
         assert!(palette(&p, "tailwind.css").unwrap().starts_with("@theme"));
-        let themes = Themes::from([(
-            "light".into(),
-            BTreeMap::from([("primary".into(), "#87CEEB".into())]),
-        )]);
-        assert!(
-            semantic_tailwind(&themes)
-                .unwrap()
-                .contains("--color-primary: #87CEEB")
-        );
-        let tokens = semantic_tokens(&themes).unwrap();
-        let incoming = import_file("tokens.json", tokens.as_bytes()).unwrap();
-        assert_eq!(incoming.colors[0].hex, "#87CEEB");
-    }
-    #[test]
-    fn semantic_exports() {
-        let mut themes = Themes::new();
-        themes.insert(
-            "dark".into(),
-            [
-                ("text".to_string(), "#ffffff".to_string()),
-                ("background".to_string(), "#111111".to_string()),
-            ]
-            .into(),
-        );
-        let css = semantic_css(&themes).unwrap();
-        assert!(css.contains(":root, [data-theme=\"dark\"] {\n  --color-background: #111111;\n  --color-text: #FFFFFF;\n}"));
-        assert!(
-            semantic_tokens(&themes)
-                .unwrap()
-                .contains("\"hex\": \"#ffffff\"")
-        );
-        assert!(contrast_report(&themes).unwrap().contains("\"aaa\": true"));
     }
 }

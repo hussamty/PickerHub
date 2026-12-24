@@ -106,6 +106,12 @@ export const LEVEL_NAMES: Record<string, string> = {
   fail: "أقل من المطلوب",
 };
 
+/** The texts here speak of a picture. A theme made from a palette says "palette" in its place, in either
+ *  language, and has no shares to tell: its colors came as equals. */
+export const fromPalette = (doc: ThemeDocument) => doc.source.kind === "palette";
+export const ofSource = (doc: ThemeDocument, text: string) =>
+  fromPalette(doc) ? text.replaceAll("صورتك", "لوحتك").replaceAll("الصورة", "اللوحة").replaceAll("image", "palette") : text;
+
 export const roleName = (role: string) => ROLE_NAMES[role] ?? role;
 export function pairRoles(pair: string): [string, string] {
   const [fg = "", bg = ""] = pair.split("/");
@@ -206,10 +212,7 @@ export function shareText(percent: number): string {
   return String(percent >= 10 ? Math.round(percent) : Math.round(percent * 10) / 10);
 }
 
-/** A ratio as WCAG reads it: cut, never rounded up, so 4.496 shows as 4.49 and not as a pass. */
-export function ratioText(ratio: number): string {
-  return (Math.floor(ratio * 100 + 1e-9) / 100).toFixed(2) + ":1";
-}
+export { ratioText } from "./contrast";
 /** How visible a change is, from its OKLab distance (about 0.02 is the smallest step people see). */
 export function deltaWords(delta: number): string {
   if (delta < 0.02) return "بالكاد يُلاحظ";

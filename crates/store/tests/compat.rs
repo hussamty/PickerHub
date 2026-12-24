@@ -69,7 +69,7 @@ fn invalid_and_newer_files_are_refused() {
         Err(StoreError::Invalid { .. })
     ));
     let mut v = json(&fixture("v12-escaped.json"));
-    v["version"] = 3.into();
+    v["version"] = 4.into();
     assert!(matches!(
         Workspace::parse(&v.to_string()),
         Err(StoreError::NewerVersion)
@@ -108,12 +108,12 @@ fn a_newer_library_is_never_replaced_by_an_older_backup() {
     store.save(&Workspace::default()).unwrap();
     store.save(&Workspace::default()).unwrap();
     let mut v = json(&fixture("v12-escaped.json"));
-    v["version"] = 3.into();
+    v["version"] = 4.into();
     fs::write(folder.join("workspace.json"), v.to_string()).unwrap();
     assert!(matches!(store.load(), Err(StoreError::NewerVersion)));
     assert_eq!(
         json(&fs::read_to_string(folder.join("workspace.json")).unwrap())["version"],
-        3
+        4
     );
 }
 

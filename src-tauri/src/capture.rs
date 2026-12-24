@@ -5,12 +5,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
-impl From<CaptureError> for AppError {
-    fn from(e: CaptureError) -> Self {
-        let mut a = AppError::new(e.code, e.message);
-        a.detail = e.detail;
-        a
-    }
+/// Why nothing was captured, as the interface receives it.
+pub fn refused(e: CaptureError) -> AppError {
+    let mut a = AppError::new(e.code, e.message);
+    a.detail = e.detail;
+    a
 }
 
 /// Runs the platform's eyedropper. `multiple` keeps picking until Escape (the lens backends only).
@@ -113,10 +112,12 @@ pub async fn pick_once(
     if window.is_some() && !stay_hidden {
         crate::system::show(app);
     }
-    let Some(rgb) = result? else { return Ok(None) };
+    let Some(rgb) = result.map_err(refused)? else {
+        return Ok(None);
+    };
     let hex = rgb.hex();
     let state = app.state::<AppState>();
-    let snapshot = state.edit(true, |w| {
+    let snapshot = state.edit(Some("pick"), |w| {
         w.remember(&hex);
         w.color = hex.clone();
         Ok(())
@@ -168,11 +169,15 @@ pub async fn pick_many(
     if window.is_some() {
         crate::system::show(&app);
     }
-    let picked: Vec<String> = outcome?.into_iter().map(|c| c.hex()).collect();
+    let picked: Vec<String> = outcome
+        .map_err(refused)?
+        .into_iter()
+        .map(|c| c.hex())
+        .collect();
     if picked.is_empty() {
         return Ok(state.snapshot());
     }
-    state.edit(true, |w| {
+    state.edit(Some("addColors"), |w| {
         for hex in &picked {
             w.remember(hex);
         }

@@ -1,17 +1,19 @@
 //! PickerHub 2: the Tauri shell around the Rust color core and library store.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod capture;
-mod commands;
-mod edit;
 mod fonts;
-mod images;
 mod lens;
+#[cfg(target_os = "linux")]
+mod page;
 mod region;
-mod shot;
-mod state;
-mod support;
+mod report;
 mod system;
 mod update;
+
+// What the phone companion shares with this app (crates/shell).
+use pickerhub_shell::{
+    boards, commands, edit, files, images, palettes, projects, shot, state, support, weekly,
+};
 
 use state::AppState;
 use tauri::{Manager, WindowEvent};
@@ -44,7 +46,7 @@ fn main() {
     }
 
     let builder = tauri::Builder::default();
-    // QA builds load the interface's test hooks (src-tauri/src/shot.rs).
+    // QA builds load the interface's test hooks (crates/shell/src/shot.rs).
     #[cfg(feature = "qa")]
     let builder = builder.plugin(shot::plugin());
     // The updater exists only in builds made with a release key (src-tauri/src/update.rs).
@@ -106,6 +108,8 @@ fn main() {
             system::observe(window, event);
         })
         .manage(lens::Lens::default())
+        .manage(weekly::Weekly::default())
+        .manage(images::Pixels::default())
         .manage(region::Regions::default())
         .invoke_handler(tauri::generate_handler![
             commands::boot,
@@ -122,17 +126,32 @@ fn main() {
             commands::export_palette,
             commands::export_colors,
             commands::export_text,
-            commands::semantic,
-            commands::contrast_checks,
+            commands::export_png,
             commands::theme_export,
             commands::import_palette,
-            commands::backup_export,
-            commands::backup_restore,
-            commands::daily,
-            commands::support_report,
+            commands::palette_code,
+            projects::backup_export,
+            projects::backup_restore,
+            projects::project_export,
+            projects::project_open,
+            palettes::collection,
+            palettes::palette_days,
+            palettes::palette_view,
+            palettes::palette_tune,
+            palettes::palette_shuffle,
+            palettes::palette_assign,
+            weekly::weekly_supported,
+            weekly::weekly_check,
+            report::support_report,
             shot::qa_report,
             images::analyze_image,
             images::cancel_image,
+            images::image_pixel,
+            boards::board_picture_add,
+            boards::board_picture_paste,
+            boards::board_picture,
+            boards::board_usage,
+            boards::board_tidy,
             images::analyze_image_file,
             images::paste_image,
             fonts::font_open,
@@ -192,6 +211,10 @@ fn main() {
             let folder = pickerhub_store::data_folder();
             match AppState::open(folder, preview) {
                 Ok(state) => {
+                    // Not after a recovery: the library that shows the pictures may be the lost one.
+                    if state.recovery_notice.is_none() {
+                        boards::tidy(&state);
+                    }
                     app.manage(state);
                 }
                 Err(e) => {
@@ -203,6 +226,10 @@ fn main() {
                         .blocking_show();
                     std::process::exit(1);
                 }
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                page::keep(&window);
             }
             // A desktop without a tray host still runs the app; only the menu is missing.
             if let Err(e) = system::tray(app.handle()) {

@@ -1,3 +1,42 @@
+# 2.1.0-beta.1 — palettes worth using, projects and a phone companion
+
+**Palette of the day**
+
+- Open a new palette every day from a hand-picked collection of 120, each with its own poster, in place of the locked envelope and its generated colors. Every palette is open all the time in a gallery that narrows by word, mood, use, hue, weight, edition or a color it should have. The envelope stays as an option in Settings.
+- See any palette at work on a website, an app, posters, charts and a brand, in Arabic or English, light or dark. Make it yours: lock colors, shuffle the rest, or make it warmer, deeper or livelier, with the contrast solved around the colors and never by moving them.
+- Say yes, once, to seven new palettes a week from the project's releases: one small signed file, nothing sent about you. Off until you answer, and absent from builds without a key.
+
+**Projects and one set of roles**
+
+- Keep everything for one job in a **project**: palettes, themes, gradients, fonts and moodboards. Export it all as one ZIP with a page that shows the project in any browser, offline, and files for the web, Adobe apps, GIMP, Tailwind and Design Tokens. The same file opens the whole project in PickerHub on another computer.
+- Open a palette's roles in Theme Forge. The seven roles palettes had are now the thirteen of a theme, in light and dark, with its checks, repairs and exports; the seven keep their exact colors, and a change on either side reaches the other. The library is copied aside first, as `workspace.v2.0-backup.json`.
+- Collect pictures, colors, palettes, gradients and notes on **moodboards**, and turn a board into the palette it comes down to. Pictures are kept on your computer only, smaller and without the place and camera data photos carry. A backup now brings them along, as a ZIP.
+- Find any color or word across your palettes, moodboards and the gallery with one search. Everything that shows colors can now send them to every other tool from the same menu.
+- Show a palette of up to 24 colors as a QR code that any phone's camera reads, and import one from a picture of it.
+- Find the tools in the side bar by what they are for: Collect, Build and Check.
+
+**Color you can trust**
+
+- Read pictures in their own color profile, so photos from phones and Adobe RGB files give their true colors. Open AVIF too, and SVG, GIF, BMP and HEIC where the system can draw them. Pick the original pixel, not the preview's.
+- Type a color in any field in any CSS form, HSV or CMYK. What had to be changed to fit is said. Choose colors everywhere with the same spectrum, palette and eyedropper.
+- Test text on a gradient or a picture. The worst place under the text decides, and the ways out that are offered really pass: an overlay, another place or another color, with the CSS for it.
+- See what a contrast result means for the size and weight of your text, fix a failing pair in one press, and compare every pair of a palette in a matrix that can be filtered, simulated for color blindness and saved as CSV.
+- Import palettes from CSS, SCSS, Less, JSON, Design Tokens, CSV, text, GPL, SVG, ASE and ACO, with a preview of what was read and what was not.
+- Build gradients in three shapes with see-through stops, blended in sRGB, OKLab or OKLCH, and save them as CSS, SVG or PNG. Harmonies turn in OKLCH, so their colors look equally bright, and square and tetradic join them.
+
+**Every window and a phone**
+
+- Work in a window as narrow as 380 px: the pages reflow and the tools move to a bar at the bottom. Under a finger, everything that is pressed is at least 44 px.
+- Take PickerHub on an Android phone. The companion reads colors with the camera, sets them right by a sheet of white paper, saves a palette from a QR code or a photo, and has the same daily palettes, contrast checks, projects and library as the desktop. It has no permission to use the network. Its package is on the releases page.
+
+**Undo, names and small things**
+
+- Take back a slider's drag, a contrast pair or a gradient step with Ctrl+Z, before the library's own steps. Deleting happens at once and offers Undo in the message.
+- Do more from Ctrl+K: a theme, a gradient or a contrast check from any palette, a new project, an import.
+- Write color names in the interface's language in every exported file.
+- Bring the window's page back by itself on Linux when a graphics driver ends its process, in place of a blank window. The library and its undo steps are untouched.
+- Allow a theme for every palette. A library with more than 32 themes can't be opened by 2.0.1-beta.2, which says that it comes from a newer version and leaves it as it is.
+
 # 2.0.1-beta.2 — Font Finder
 
 - Find the font in a picture with **Font Finder**, the ninth tool (Ctrl+9). Choose, paste or drop a picture, or capture a part of the screen; mark a line of Arabic or English text and PickerHub compares its letters with the fonts on your computer and with 26 open families that come with the app. It works offline: no account, no service, and the picture is never saved.

@@ -8,7 +8,8 @@
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { forge, PANELS, refocus, reveal } from "../lib/forge.svelte";
-  import { MODES, MODE_NAMES, health, shareText } from "../lib/forge";
+  import { MODES, MODE_NAMES, fromPalette, health, ofSource, shareText } from "../lib/forge";
+  import { projects } from "../lib/projects.svelte";
   import type { ThemeDocument } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Choice from "./Choice.svelte";
@@ -28,8 +29,11 @@
   let body = $state<HTMLElement>();
   const themes = $derived(app.ws?.themes ?? []);
   let preview = $state(false);
+  /** The palette whose roles these are. */
+  const owner = $derived(app.ws?.palettes.find((p) => p.theme === theme.id));
   const failing = $derived(health(theme).failing);
-  const panels = $derived(PANELS.map((p, i) => (i === 1 && failing ? t("{0} ({1})", t(p), failing) : t(p))));
+  // A theme's fonts are chosen in Font Finder, which a phone doesn't have.
+  const panels = $derived(PANELS.slice(0, app.phone ? 3 : 4).map((p, i) => (i === 1 && failing ? t("{0} ({1})", t(p), failing) : t(p))));
 
   // Another panel starts at its top, not wherever the last one was scrolled to.
   $effect(() => {
@@ -42,9 +46,8 @@
     if (name && name !== theme.name) await app.edit([{ op: "renameTheme", id: theme.id, name }], "أُعيدت تسمية السمة");
   }
   async function remove() {
-    if (!(await app.confirm("حذف السمة؟", "يمكنك استعادتها بزر التراجع.", true))) return;
     const id = theme.id;
-    if (await app.edit([{ op: "deleteTheme", id }], "حُذفت السمة")) if (forge.themeId === id) toStart();
+    if (await app.edit([{ op: "deleteTheme", id }], "حُذفت السمة {0}", { args: [theme.name] })) if (forge.themeId === id) toStart();
   }
   /** Back to the start screen, with focus on its first step rather than lost with this view. */
   function toStart() {
@@ -63,13 +66,14 @@
     const anchor = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const i = await app.choose(
       theme.name,
-      ["حفظ الوضع الفاتح كلوحة", "حفظ الوضع الداكن كلوحة", "إعادة تسمية السمة", { label: "حذف السمة", danger: true }],
+      ["حفظ الوضع الفاتح كلوحة", "حفظ الوضع الداكن كلوحة", { label: "المشروع…", hint: theme.collection }, "إعادة تسمية السمة", { label: "حذف السمة", danger: true }],
       anchor,
     );
     if (i === 0) toPalette("light");
     if (i === 1) toPalette("dark");
-    if (i === 2) rename();
-    if (i === 3) remove();
+    if (i === 2) projects.choose("theme", theme.id, theme.name, theme.collection ?? "", anchor);
+    if (i === 3) rename();
+    if (i === 4) remove();
   }
   /** A role picked in the preview opens in the editor, in the mode it was seen in. */
   function editRole(role: string, mode: string) {
@@ -97,6 +101,7 @@
     <button class="round" onclick={toStart} title={t("سماتك")} aria-label={t("سماتك")}><Icon name="chevron-left" class="flip-rtl" /></button>
     <div class="identity">
       <h2 id="forge-theme-title" tabindex="-1" dir="auto" title={theme.name}>{theme.name}</h2>
+      {#if owner}<button class="pill" onclick={() => { app.paletteId = owner.id; app.page = 1; }} title={t("هذه أدوار اللوحة {0}", owner.name)}><Icon name="palette" size={15} />{owner.name}</button>{/if}
       <button class="round small" onclick={rename} title={t("إعادة تسمية السمة")} aria-label={t("إعادة تسمية السمة")}><Icon name="pencil" size={15} /></button>
     </div>
     {#if themes.length > 1}
@@ -104,22 +109,22 @@
         <Select options={themes.map((d) => d.name)} raw value={themes.findIndex((d) => d.id === theme.id)} onchange={(i) => onopen(themes[i].id)} label="السمات" />
       </div>
     {/if}
-    <button class="pill" onclick={toStart}><Icon name="plus" size={16} />{t("سمة جديدة")}</button>
+    <button class="pill fresh" onclick={toStart}><Icon name="plus" size={16} />{t("سمة جديدة")}</button>
     <div class="view-switch">
       <Choice options={["تحرير", "معاينة تفاعلية"]} value={preview ? 1 : 0} onchange={(i) => (preview = i === 1)} label="طريقة العرض" />
     </div>
     <button class="pill pill-accent" onclick={() => (exporting = true)}><Icon name="download" size={16} />{t("تصدير")}</button>
-    <button class="round" onclick={more} title={t("خيارات السمة")} aria-label={t("خيارات السمة")}><Icon name="dots" size={17} /></button>
+    <button class="round more" onclick={more} title={t("خيارات السمة")} aria-label={t("خيارات السمة")}><Icon name="dots" size={17} /></button>
   </div>
   {#if !preview}
     <div class="palette">
       <div class="provenance">
-        <h3 id="forge-palette-title">{t("ألوان صورتك")}</h3>
-        <p class="muted"><bdi>{theme.source.label}</bdi> <span class="code">{theme.source.width} × {theme.source.height}</span></p>
+        <h3 id="forge-palette-title">{ofSource(theme, t("ألوان صورتك"))}</h3>
+        <p class="muted"><bdi>{theme.source.label}</bdi>{#if theme.source.width}{" "}<span class="code">{theme.source.width} × {theme.source.height}</span>{/if}</p>
       </div>
       <div class="primitives" role="group" aria-labelledby="forge-palette-title">
         {#each theme.primitives as p (p.id)}
-          <button class="primitive on-swatch" onclick={() => app.copy(p.hex)} title="{p.hex} · {shareText(p.percent)}%" aria-label={t("نسخ {0}، {1}٪ من الصورة", p.hex, shareText(p.percent))}>
+          <button class="primitive on-swatch" onclick={() => app.copy(p.hex)} title={fromPalette(theme) ? p.hex : `${p.hex} · ${shareText(p.percent)}%`} aria-label={fromPalette(theme) ? t("نسخ {0}", p.hex) : t("نسخ {0}، {1}٪ من الصورة", p.hex, shareText(p.percent))}>
             <span class="chip" style:background={p.hex}></span>
             <span class="code">{p.hex}</span>
           </button>
@@ -207,6 +212,12 @@
   }
   @container (max-width: 585px) {
     .primitives { flex-wrap: wrap; }
-    .primitive { min-width: 64px; }
+    .primitive { min-width: 58px; }
+    /* The name and its menu, then what is done with the theme. The way back is also the way to a new one. */
+    .fresh { display: none; }
+    .identity { flex-basis: calc(100% - 120px); }
+    .view-switch, .switcher, .pill-accent { order: 1; }
+    .switcher { flex: 1 1 100%; }
+    .switcher :global(.select) { width: 100%; }
   }
 </style>

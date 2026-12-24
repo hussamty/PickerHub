@@ -1,58 +1,137 @@
 # Palette of the day
 
-One nature-inspired palette every 24 hours of use, opened from a sealed pack on its own page. It runs entirely on the device: no network, no account, no model.
+A new palette every day, and every palette open all the time. 120 palettes ship inside the app
+([picture](plan-assets/daily-launch-set.png)); a weekly file can add seven more, for people who say yes.
+
+## A palette is five colors that never change
+
+| Part | Job | Share of a design |
+| --- | --- | --- |
+| Ground | Light, tinted background | large |
+| Ink | Deep, tinted dark | medium |
+| Lead | The color people remember | large |
+| Second | Supports or opposes the lead | medium |
+| Pop | A small, surprising accent | small |
+
+Light and dark swap the ground and the ink. The other three are the same in both. Contrast is solved around
+the colors and never by moving them:
+
+- Each color has a text color that reads on it: the palette's own ground or ink, or white or near-black.
+- A fill under 3:1 on its background gets a border, one shade deeper or lighter.
+- Links and quiet text take a derived shade, and the page says that it is derived.
 
 ## Where it lives
 
-- `src/daily.rs` holds everything that decides anything: the catalog of 36 themes, the dark and light variants, the contrast check, the choice of theme, the cooldown, clock checks and the state file.
-- `src/lib.rs` exposes it as one C function, `daily(request, len)`, taking JSON `{dir, action, value}` and returning JSON through the same output buffer as the other calls. Actions: `status`, `reveal`, `save`, `apply`, `dismiss`, `adjust` (value `lighter`, `darker`, `muted` or `vivid`).
-- `ui/src/pages/Daily.svelte` is the page and `ui/src/components/DailyStage.svelte` its envelope-and-cards scene. It shows what the core returns and reports what the user did. It never sends a time: the core reads the clock itself.
-- State is `daily_palette_state.json` in the application data folder, beside `workspace.json`.
+| File | What it does |
+| --- | --- |
+| `src/palette_engine.rs` | Light and dark, text colors, borders, facts, the sliders, shuffle, and the checks. Pure functions. |
+| `src/collection.rs` | Reads and checks a set, says whose day it is |
+| `src/palettes.json` | The 120 palettes in the order of their days. Written by the script, never by hand. |
+| `crates/shell/src/palettes.rs`, `weekly.rs` | The commands, and the weekly file |
+| `ui/src/lib/art.ts` | The 14 poster compositions |
+| `ui/src/pages/Daily.svelte` | Today, this week, "For you" |
+| `ui/src/components/PaletteStudio.svelte`, `PaletteScene.svelte`, `Gallery.svelte` | One palette, its scenes, and the wall |
 
-## Palettes
+Any colors from any tool can be opened the same way: **Send to… → See them on real work**.
 
-A theme is a name, a one-line story, two mood tags, a primary and an accent color, and the hue and tint of its neutrals. From that the core builds seven roles (background, surface, primary, accent, text, secondary text, border) twice: a dark variant and a light one. The variants are built, not inverted: neutrals keep the theme's hue, primary and accent keep theirs, and lightness moves in HSL until each role reaches its contrast target against the ground it is used on.
+## Whose day it is
 
-Every variant must pass before it can be shown: text on background and surface at 7:1, secondary text at 4.5:1, primary at 4.5:1 with readable ink on it, accent at 3:1 with readable ink on it. A test checks all 36 themes in both variants at every adjustment step.
+The set starts on 1 January 2027 and goes round. The day changes at midnight on the user's own clock, and
+everyone with the same version sees the same palette. A weekly palette has a date of its own and is shown on it.
 
-## Choosing
+An edition with an `until` date, such as Spring 2027, leaves the daily choice when its season has passed. Its
+palettes stay in the gallery. The script writes a second order, `evergreen`, for the days after.
 
-The choice depends only on the installation ID, the number of reveals so far, the recent history and the mood scores, so the same state always gives the same theme. The last 12 themes are excluded. Mood scores (save +2, apply +3, dismiss -2, each once per palette, clamped to ±6) pull toward what the user keeps; a per-reveal jitter separates equal candidates; and one reveal in five ignores the scores, so preference never ends variety. The four adjust buttons reshape the current palette and are remembered: the next palette starts from half of the learned direction.
+## Checks no palette may skip
 
-## Cooldown and the clock
+They run in the script, in the tests and on every weekly file:
 
-A reveal records `last_used_at_utc` and sets `next_available_at_utc` 86,400 seconds later. Until then every request returns the same palette. Opening the app or the page is not a use. When a new pack is due, the previous palette stays viewable and usable, and saving it does not spend the new pack.
+- ground against ink is at least 10:1, and the ground is light and the ink deep
+- every color has a text color at 4.5:1 or better
+- at least two of lead, second and pop are clearly colorful (OKLCH chroma 0.09)
+- no two colors are too close: 0.09 apart in OKLab, and 0.055 with each simulated color blindness
+- no two palettes look alike (0.06, weighted by the area each part covers)
+- no lead color comes back within two weeks, nor one closer to it than 0.09
+- no hue family leads more than a fifth of the set
+- names and notes in both languages, known moods, uses and compositions
 
-Times are stored in UTC. While the process runs, a monotonic `Instant` gives a floor under the wall clock, so setting the clock back cannot stall or rewind the count and is reported. The file also keeps `last_seen_at_utc`, the latest time it has been open at. If the wall clock is more than two minutes behind either, the page shows an invalid-clock state with the earliest time to retry, and no pack opens.
+The checks show that a palette works. They can't show that it is beautiful: **a person approves each one.**
 
-Writes go to a temporary file, are flushed, then renamed over the old file, so an interrupted write leaves the old state or the new one. The file carries a keyed checksum; a file that fails it, or cannot be parsed, is replaced by a fresh state locked for a full 24 hours. A file written by a newer build is left untouched and reported.
+## Adding or changing palettes
 
-### What this does not prevent
+1. Edit the edition's file in `curation/palettes/`, or add a file and a line in `curation/editions.json`.
+2. Run the script:
 
-A local application cannot defend its state against the owner of the machine. Deleting the state file gives a fresh start. The checksum key is in this source, so anyone who reads it can forge a file. Restoring an old copy of the file restores its cooldown.
+   ```bash
+   python3 scripts/palettes.py
+   ```
 
-Moving the clock forward does open a pack early: across a restart there is nothing but the wall clock to go by. It cannot be repeated for free, though. The file then remembers the faked time, so returning to the real time is a rollback, and the feature stays locked until the real clock reaches the faked time plus 24 hours.
+   It names every fault, arranges the days, writes `src/palettes.json`, and draws `dist/palettes/sheet.html`.
+3. Open the sheet. Every palette is there as its poster and on a page and a card, in light and dark.
+4. Tick **Reject** where you wouldn't use one, copy the ids into `curation/rejected.txt`, and run the script again.
+
+A note says why the palette works, in one line. Names are ours: no names or values from Pantone, Coloro or
+other palette sites.
+
+## Weekly palettes
+
+Off until the user accepts the one offer on the page, and always a switch in Settings.
+
+- One file, `weekly.json`, and its signature, from the `palettes` release on GitHub. It holds the last 26 weeks.
+- A plain request with no cookie, account or identifier. GitHub sees the internet address, as with any download,
+  and the offer says so.
+- At most one request a day, and only when the daily page is opened.
+- The signature, size (512 KB), format and every check above are verified first. Anything wrong, or older than
+  the file in use, is ignored, and the last good file stays.
+
+A build can fetch them only when it was made with the `weekly` feature and a public key in
+`PICKERHUB_PALETTES_PUBKEY`. Other builds never offer it and have no code that could.
+
+### Setting it up once
+
+1. Make a key of its own, so that one leaked key can't affect both palettes and updates:
+
+   ```bash
+   sh scripts/updater_key.sh ~/.tauri/pickerhub-palettes.key
+   ```
+
+2. In the repository's settings, add:
+
+   | Kind | Name | Value |
+   | --- | --- | --- |
+   | Variable | `PICKERHUB_PALETTES_PUBKEY` | contents of `pickerhub-palettes.key.pub` |
+   | Secret | `PALETTES_SIGNING_KEY` | contents of `pickerhub-palettes.key` |
+   | Secret | `PALETTES_SIGNING_KEY_PASSWORD` | its password |
+
+### Each week
+
+1. Add `curation/weekly/YYYY-MM-DD.json`, named by its first day, with seven palettes that each have a `date`.
+2. Check it and look at the sheet:
+
+   ```bash
+   python3 scripts/palettes.py --weekly
+   ```
+
+3. Merge it, then run the **Weekly palettes** workflow. It checks again, signs the file and replaces the one in
+   the `palettes` release.
+
+## What happened to the old feature
+
+- The 24-hour lock, its checksum and its clock checks are gone.
+- Archived palettes stay as they were. New ones add a `colors` list to the same record, so an older version can
+  still open the library and show them.
+- The moods earlier versions learned are read once from `daily_palette_state.json`. That file isn't changed.
+- Locked brand colors aren't touched. **Start from my brand color** builds a palette around one.
+- The envelope is a switch in Settings: **A sealed envelope each morning**.
 
 ## Tests
 
+```bash
+cargo test --locked -p pickerhub
 ```
-cargo test --locked
+
+```bash
+python3 tests/daily_palette.py
 ```
 
-`daily::tests` covers: catalog size, unique IDs and contrast; variant identity; time formatting; first reveal; same palette for a full day across restarts; a new palette at exactly 86,400 seconds; the previous palette staying available; clock set back; clock set forward then back; deterministic and non-repeating selection; preference scoring with variety; feedback counted once; adjustments; an edited or damaged file; atomic saves with a stray temporary file; migration of an old file and refusal of a newer one.
-
-### Manual checklist for the page
-
-1. First visit shows a sealed foil envelope in the middle of the page under "اكتشاف اليوم". It breathes slowly and leans toward the pointer. No state file is written until it is opened.
-2. Clicking the envelope, pressing Enter on it, or "افتح الباقة" plays the opening once: the envelope shakes, the flap swings back with a small overshoot, the seven cards are pushed out one after another into a fan held in the pocket, confetti in six colors bursts from the mouth, the envelope falls away, and the fan opens into a row and settles with a soft bounce. The story pane then arrives beneath.
-3. With "تقليل الحركة" on, the cards appear in their row at once, with no envelope motion and no confetti.
-4. Leave the page and return, and restart the app: the same cards show at rest, without the opening, and the countdown continues.
-5. A card under the pointer lifts, tilts toward the pointer and catches a band of light; its neighbours step aside. Clicking it, or Enter on a focused card, copies its code and the status line names what was copied.
-6. The format select switches the code on every card between HEX, RGB and HSL; the variant select switches dark and light.
-7. "حفظ كلوحة" adds a palette to the library and then reads "محفوظة في لوحاتك". "تطبيق على اللوحة الحالية" adds the colors to the selected palette once.
-8. Set the system clock back an hour and reopen the page: the invalid-clock message appears with a retry time, and the cards are still usable.
-9. Narrow the window: the cards overlap rather than shrink, and the row stays centred.
-
-## The opening scene
-
-`ui/src/components/DailyStage.svelte` holds the scene. The envelope is drawn in two layers (back with lining, front pocket with the flap) so the cards can sit between them. Cards are ordinary controls posed with a perspective matrix, so the cards that fly out are the same ones that stay on the page. Every motion is a damped spring: a cue sets a target or gives a push, and the spring supplies the ease and the bounce, which is why nothing snaps or overshoots unnaturally at any frame rate. Confetti is drawn in two depth layers: far pieces are small and soft, a few near pieces are large, out of focus and drawn over everything.
+`tests/weekly_palettes.py` needs a build with the test key. Its first lines say how to make one.

@@ -66,6 +66,22 @@ costs the app's start nothing.
 **Export** displays the exact file Rust writes. A new request clears the previous result, so
 copy and save are only available for the selected format and modes.
 
+## A palette's roles are a theme
+
+Palettes had seven roles of their own until 2.0.1-beta.2. They open in Theme Forge now (**Palette tools → Color
+roles**), as a theme of thirteen in both modes. The first time, `crates/store/src/roles.rs` makes that theme from the
+palette's colors and gives the seven their exact colors in the mode they were made for; until then nothing about the
+palette changes. Before the first of them is made, the library is copied to `workspace.v2.0-backup.json`.
+
+The palette names its theme in `theme` and `themeMode`, two fields older versions keep without knowing them, and its
+seven roles go on mirroring the theme after every edit. So a role changed in Theme Forge, or a pair saved from the
+contrast page, is the same on both sides, one undo takes back both, and 2.0.1-beta.2 still shows the seven. What that
+version changes in them is brought into the theme when the library is next opened here. A copy or an import of a palette
+gets a theme of its own.
+
+Every palette can have one, so a library now takes 288 themes instead of 32. Above 32 it is written as version 3, which
+2.0.1-beta.2 refuses with "from a newer version" and leaves alone.
+
 ## Where it lives
 
 | Part | Role |
@@ -75,9 +91,10 @@ copy and save are only available for the selected format and modes.
 | `src/forge/contrast.rs` | WCAG ratio and level, APCA Lc, and up to three repairs per failing pair |
 | `src/forge/ops.rs` | Operations: create, rename, set, assign, lock, reset, repair, repair all, revert, note export |
 | `src/color.rs` | OKLCH shade steps, gamut-mapped OKLCH to sRGB, OKLab distance, APCA |
-| `crates/store/src/model.rs` | Themes inside the library file (at most 32), and refusing a theme from a newer PickerHub |
+| `crates/store/src/model.rs` | Themes inside the library file (at most 288), and refusing a theme from a newer PickerHub |
 | `crates/store/src/theme_export.rs` | CSS variables, Design Tokens (DTCG 2025.10) and Tailwind v4 |
-| `src-tauri/src/edit.rs`, `state.rs`, `commands.rs` | Theme operations as library edits; `theme_export` |
+| `crates/store/src/roles.rs` | The theme behind a palette's roles, and what older versions see of it |
+| `crates/shell/src/edit.rs`, `state.rs`, `commands.rs` | Theme operations as library edits; `theme_export` |
 | `ui/src/lib/forge.ts` | Names for Rust's codes, and small pure helpers (keyboard movement, ratios, the pairs below target, which cell is open, stale requests) |
 | `ui/src/lib/forge.svelte.ts` | The page's state: the open theme, mode, panel, draft, the role in hand, the matrix's filter and open cell, and the session it restores |
 | `ui/src/pages/ThemeForge.svelte`, `ui/src/components/Forge*.svelte` | The page, start, draft, theme, roles, contrast, changes and export |

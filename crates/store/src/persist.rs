@@ -20,10 +20,17 @@ pub fn data_folder() -> PathBuf {
 
 /// Writes through a uniquely named temporary file, flushes it to disk and moves it over `path`.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    atomic_write_with(path, |f| f.write_all(bytes))
+}
+/// The same for a file too large to hold in memory: `fill` writes it, and nothing is there until it is whole.
+pub fn atomic_write_with<E: From<std::io::Error>>(
+    path: &Path,
+    fill: impl FnOnce(&mut File) -> Result<(), E>,
+) -> Result<(), E> {
     let tmp = PathBuf::from(format!("{}.{}", path.display(), crate::model::new_id()));
     let result = (|| {
         let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        f.write_all(bytes)?;
+        fill(&mut f)?;
         f.sync_all()?;
         fs::rename(&tmp, path)?;
         #[cfg(unix)]
@@ -100,6 +107,10 @@ impl Store {
     fn first_run_copy(&self) -> PathBuf {
         self.folder.join("workspace.v1-backup.json")
     }
+    /// The copy taken before palettes' roles become themes (`roles.rs`), so a return to 2.0 has its own file.
+    fn before_roles_copy(&self) -> PathBuf {
+        self.folder.join("workspace.v2.0-backup.json")
+    }
 
     /// Loads the library. A damaged file is set aside and the last good copy restored; a file from a
     /// newer PickerHub is never replaced by an older backup.
@@ -112,10 +123,15 @@ impl Store {
         }
         let text = fs::read_to_string(&path)?;
         match Workspace::parse(&text) {
-            Ok(w) => {
+            Ok(mut w) => {
                 if !self.first_run_copy().exists() {
                     atomic_write(&self.first_run_copy(), text.as_bytes())?;
                 }
+                let has_roles = w.palettes.iter().any(|p| !p.roles.is_empty());
+                if has_roles && !self.before_roles_copy().exists() {
+                    atomic_write(&self.before_roles_copy(), text.as_bytes())?;
+                }
+                crate::roles::adopt(&mut w, &pickerhub::clock::now());
                 *self.validated_file.lock().unwrap() = self.fingerprint();
                 Ok(w)
             }

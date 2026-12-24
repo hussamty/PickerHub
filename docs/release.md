@@ -82,9 +82,9 @@ signed with no other change.
 
 ## Cutting a release
 
-1. Set the app's version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `ui/package.json`
-   (the root `Cargo.toml` is the color core, versioned on its own), and add the entry to
-   `CHANGELOG.md`.
+1. Set the app's version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `mobile/Cargo.toml`,
+   `mobile/tauri.conf.json`, every `crates/*/Cargo.toml` and `ui/package.json` (the root `Cargo.toml` is the
+   color core, versioned on its own), and add the entry to `CHANGELOG.md`.
 2. Run the full checks locally (`cargo test --workspace`, `npm --prefix ui test`,
    `python3 tests/ui_tauri.py --pages`) and on CI.
 3. Tag and push: `git tag v2.0.0 && git push origin v2.0.0`.
@@ -96,6 +96,32 @@ signed with no other change.
 
 To withdraw a bad release, publish a newer one; never re-use a version. Deleting a release's
 `latest.json` stops new offers but cannot recall installs already made.
+
+## The phone companion
+
+The workflow builds the Android package (64-bit ARM) from the same tag. Phones take only a signed package, and an
+update only when the same key signed it. Make that key once, on a machine you trust:
+
+```bash
+sh scripts/android_key.sh
+```
+
+It writes `~/.tauri/pickerhub-android.pk8`, the private key, and `pickerhub-android.pem`, its certificate. Neither has
+a password. **Back both up offline, like the updater key: without them no phone can ever be updated again.**
+
+The key can stay on that machine. The workflow then leaves the package unsigned in its artifacts and out of the draft.
+Fetch it, sign it, and add it to the draft with its line in `SHA256SUMS`:
+
+```bash
+gh run download <run> -n android-unsigned -D dist/phone
+```
+
+```bash
+sh scripts/sign_android.sh dist/phone/PickerHub_<version>_android-arm64-unsigned.apk dist/phone/PickerHub_<version>_android-arm64.apk
+```
+
+Or let the workflow sign: add the repository secrets `ANDROID_SIGNING_KEY` and `ANDROID_SIGNING_CERT`, as the script's
+first lines say, and the signed package is in the draft from the start.
 
 ## The expanded font pack
 

@@ -8,7 +8,7 @@
   import { CHOICE_NAMES, REASONS } from "../lib/fonts";
   import { fonts } from "../lib/fonts.svelte";
   import { refocus } from "../lib/forge.svelte";
-  import { isImage } from "../lib/images.svelte";
+  import { readable } from "../lib/pictures";
   import type { FontCandidate, FontScript } from "../lib/types";
   import Icon from "../components/Icon.svelte";
   import Choice from "../components/Choice.svelte";
@@ -45,9 +45,7 @@
   const pasteImage = () => show(ipc.fontPaste);
   const capture = () => show(ipc.fontCapture);
   function fromFile(file: File) {
-    if (!isImage(file)) return app.fail("اختر صورة واحدة بصيغة PNG أو JPG أو WEBP.");
-    if (file.size > 32 << 20) return app.fail("اختر صورة أصغر من 32 ميغابايت.");
-    void show(async () => ipc.fontOpen(new Uint8Array(await file.arrayBuffer()), file.name));
+    void show(async () => ipc.fontOpen(new Uint8Array(await (await readable(file)).arrayBuffer()), file.name));
   }
   /** The poster on the first screen, read like any other picture. */
   function tryExample() {

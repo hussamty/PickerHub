@@ -108,7 +108,7 @@ pub async fn take(app: &AppHandle) -> Result<Option<Picture>, AppError> {
         Ok(Some(_)) => crate::support::measured("capture-region", started),
         Ok(None) => {}
     }
-    Ok(outcome?)
+    outcome.map_err(crate::capture::refused)
 }
 
 #[cfg(target_os = "macos")]

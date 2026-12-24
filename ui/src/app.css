@@ -83,6 +83,15 @@
   --control-height: 40px;
   --control-height-small: 32px;
   --row-height: 44px;
+  /* The least a control that sets its own size may measure: nothing for a mouse. */
+  --hit: 0px;
+}
+/* Under a finger (lib/modality.ts) nothing that is pressed is smaller than 44 px. */
+:root.touch {
+  --control-height: 44px;
+  --control-height-small: 44px;
+  --row-height: 48px;
+  --hit: 44px;
 }
 :root:lang(ar),
 [lang="ar"] {
@@ -469,6 +478,7 @@
   }
 }
 @utility round {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: var(--control-height);
@@ -518,6 +528,36 @@
     color: var(--muted);
   }
 }
+/* A checkbox, drawn the same by every web view and in both themes. */
+@utility tick {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--glass-control-line);
+  background: var(--tint);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out);
+  &:checked {
+    background: var(--color-brand);
+    border-color: transparent;
+  }
+  &:checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid var(--color-brand-ink);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-0.5px, -0.5px);
+  }
+}
 @utility code {
   font-family: var(--font-mono);
   direction: ltr;
@@ -534,6 +574,27 @@
   font-size: var(--text-label);
   font-weight: 500;
   color: var(--muted);
+}
+
+/* ---------- Touch ----------
+   Everything pressed with a finger is at least 44 px each way, whatever size its component gave it. Left as
+   they are: colors side by side in a strip, where a finger has the strip's height, parts that carry a larger
+   invisible target of their own, and Theme Forge's samples, which show a design and not this app. */
+:root.touch :is(button, summary, [role="option"], [role="menuitem"], label:has(> input)):not(.knob, .swatch, .strip *, .colors *, .shades *, .chips *, [data-specimen] *, .views *) {
+  min-height: var(--hit);
+}
+/* The ones with nothing but an icon or a color in them. */
+:root.touch :is(.round, .dot, .pick, .shut, .save, .out, .other, .source, .dots button, .tools button):not([data-specimen] *, .views *) {
+  min-width: var(--hit);
+}
+:root.touch input[type="range"]:not(.hue)::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+}
+
+/* On the phone (src/mobile) there is no clipboard of pictures, no dragging in and no keyboard to speak of. */
+:root.phone .desk {
+  display: none !important;
 }
 
 /* An empty dir="auto" field resolves to left-to-right; keep a right-to-left placeholder in place. */

@@ -33,6 +33,8 @@
   } = $props();
 
   const PAD = 12, DISC = 11, MAX_H = 460;
+  /** Below this width the labels go under the picture, in two columns, and need no leaders. */
+  const STACKED = 520;
   let width = $state(900);
   let canvas: HTMLCanvasElement;
   let hot = $state(-1);
@@ -41,6 +43,7 @@
 
   const geo = $derived.by(() => {
     const n = colors.length;
+    if (width < STACKED) return stacked();
     const twoSided = width >= 780 && n > 1;
     const compact = width < 560;
     const label = compact ? { w: 146, h: 40 } : { w: 196, h: 48 };
@@ -57,8 +60,20 @@
     const inner = { x: rect.x + PAD, y: rect.y + PAD, w: rect.w - 2 * PAD, h: rect.h - 2 * PAD };
     const marks = colors.map((c) => ({ x: inner.x + (c.x ?? 0.5) * inner.w, y: inner.y + (c.y ?? 0.5) * inner.h }));
     const placements = layout(marks, rect, label, twoSided, labelsRight, 8, DISC + 5);
-    return { height, rect, inner, placements, label, compact };
+    return { height, rect, inner, placements, label, compact, leaders: true };
   });
+  function stacked() {
+    const label = { w: (width - 8) / 2, h: 46 };
+    const scale = Math.min((width - 2 * PAD) / bw, MAX_H / bh);
+    const rect = { x: (width - bw * scale) / 2 - PAD, y: 0, w: bw * scale + 2 * PAD, h: bh * scale + 2 * PAD };
+    const inner = { x: rect.x + PAD, y: PAD, w: rect.w - 2 * PAD, h: rect.h - 2 * PAD };
+    const placements = colors.map((c, i): Placement => {
+      const mark = { x: inner.x + (c.x ?? 0.5) * inner.w, y: inner.y + (c.y ?? 0.5) * inner.h };
+      const second = (i % 2 === 1) !== (app.language === "ar");
+      return { index: i, mark, elbow: mark, tip: mark, left: false, label: { ...label, x: second ? label.w + 8 : 0, y: rect.h + 10 + Math.floor(i / 2) * (label.h + 8) } };
+    });
+    return { height: rect.h + 10 + Math.ceil(colors.length / 2) * (label.h + 8), rect, inner, placements, label, compact: true, leaders: false };
+  }
 
   // ---- Motion: marks pop in, leaders draw outward, labels settle as their leaders arrive. ----
   // Unhurried: each leader takes 1.1 s on an ease-in-out curve, so it leaves the mark gently, travels
@@ -104,7 +119,7 @@
     const dark = app.theme === "dark";
     // Ink of the theme with a halo of its opposite: a leader reads on any picture and on the page.
     const ink = dark ? "#ffffff" : "#111111", halo = dark ? "rgba(0,0,0,0.59)" : "rgba(255,255,255,0.78)";
-    geo.placements.forEach((p, i) => {
+    if (geo.leaders) geo.placements.forEach((p, i) => {
       const progress = leaderProgress(i);
       if (progress > 0) leader(ctx, p, progress, hot === i ? "#FFF000" : ink, hot === i ? "rgba(17,17,17,0.75)" : halo, hot === i ? 2.4 : 1.6);
     });

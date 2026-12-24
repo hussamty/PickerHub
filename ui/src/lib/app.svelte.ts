@@ -2,21 +2,39 @@
 // Rust returned, the page on show, and the transient things only the interface knows about.
 import { ipc } from "./ipc";
 import { TOOLS } from "./tools";
+import { NO_FILTERS, type Filters } from "./gallery";
+import { stepName } from "./steps-names";
+import type { Usage } from "./contrast";
 import { forge } from "./forge.svelte";
-import type { AppError, Gradient, Op, Snapshot, Workspace } from "./types";
+import type { AppError, Gradient, ImportPreview, Op, Snapshot, Workspace } from "./types";
 
+/** What a message offers to do about itself: "Undo", "Add anyway". `label` is Arabic source text. */
+export interface ToastAction {
+  label: string;
+  run: () => unknown;
+}
 export interface Toast {
   id: number;
   text: string;
   color?: string;
   tone?: "error" | "info";
   args?: (string | number)[];
+  action?: ToastAction;
+}
+/** The undo steps of the page on show, for work that is not in the library: a contrast pair, a
+ *  gradient being edited. They come before the library's own steps. */
+export interface PageSteps {
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  undo: () => void;
+  redo: () => void;
 }
 /** A menu row: Arabic source text, or a row with a muted hint (a file extension), a destructive
  *  tone, or a label shown as it is (`raw`, for names people typed). */
-export type MenuItem = string | { label: string; hint?: string; danger?: boolean; raw?: boolean };
+/** `colors` shows what a palette holds beside its name. */
+export type MenuItem = string | { label: string; hint?: string; danger?: boolean; raw?: boolean; colors?: string[] };
 export type Dialog =
-  | { kind: "confirm"; title: string; body?: string; danger?: boolean; resolve: (v: boolean) => void }
+  | { kind: "confirm"; title: string; body?: string; danger?: boolean; action?: string; resolve: (v: boolean) => void }
   | { kind: "prompt"; title: string; value: string; placeholder?: string; resolve: (v: string | null) => void }
   | { kind: "choose"; title: string; options: MenuItem[]; anchor?: DOMRect; resolve: (v: number | null) => void };
 
@@ -28,8 +46,15 @@ class App {
   canRedo = $state(false);
   gradientDraft: Gradient | null = null;
   gradientBaseline: string | null = null;
-  draftUndo = $state<(() => void) | null>(null);
-  draftRedo = $state<(() => void) | null>(null);
+  undoName = $state<string | null>(null);
+  redoName = $state<string | null>(null);
+  pageSteps = $state<PageSteps | null>(null);
+  /** Colors whose every pair is being compared (components/Matrix.svelte). */
+  matrix = $state<{ name: string; colors: { hex: string; name: string }[] } | null>(null);
+  /** A small palette shown as a QR code (components/CodeSheet.svelte). */
+  code = $state.raw<{ name: string; colors: string[] } | null>(null);
+  /** The page whose own steps ran out, once the person knows the next ones are the library's. */
+  private left: { page: PageSteps; forward: boolean } | null = null;
   historyRevision = $state(0);
   page = $state(0);
   libraryFilters = $state({ query: "", favorites: false, sort: 0, simulation: 0, cardId: "", pageIndex: 0 });
@@ -39,12 +64,19 @@ class App {
     perceptual: false,
     historyIndex: 0,
     imageExpanded: false,
-    dailyFormat: 0,
     opacity: 100,
     contrastTarget: 4.5,
     textSize: 24,
     weight: 600,
+    /** What the contrast pair is for (lib/contrast.ts). */
+    usage: "text" as Usage,
   });
+  /** Where the daily page is: today's palette, the gallery, or one palette opened from it. */
+  daily = $state<{ place: "today" | "gallery" | "one"; id: string; filters: Filters }>({ place: "today", id: "", filters: NO_FILTERS });
+  /** The search over palettes, moodboards and the gallery is open (components/ProjectSearch.svelte). */
+  searching = $state(false);
+  /** A palette file that was read and waits for an answer. */
+  importing = $state.raw<ImportPreview | null>(null);
   recentCommands = $state<string[]>([]);
   scrollPositions: Record<number, number> = {};
   sessionKey = "";
@@ -71,15 +103,15 @@ class App {
         const data = s.tools;
         for (const key of ["formats", "perceptual", "imageExpanded"] as const) this.tools[key] = data[key] === true;
         for (const [key, min, max] of [
-          ["harmony", 0, 5],
+          ["harmony", 0, 7],
           ["historyIndex", 0, 255],
-          ["dailyFormat", 0, 2],
           ["opacity", 0, 100],
           ["textSize", 12, 48],
           ["weight", 400, 700],
         ] as const)
           if (valid(data[key], min, max)) this.tools[key] = data[key];
         if ([4.5, 7].includes(data.contrastTarget)) this.tools.contrastTarget = data.contrastTarget;
+        if (data.usage === "ui") this.tools.usage = "ui";
       }
       if (/^#[0-9a-f]{6}$/i.test(s.fg)) this.contrastFg = s.fg;
       if (/^#[0-9a-f]{6}$/i.test(s.bg)) this.contrastBg = s.bg;
@@ -127,6 +159,8 @@ class App {
       /* The library is persisted separately. */
     }
   }
+  /** The phone companion (src/mobile): the same pages, without what only a desktop has. */
+  phone = $state(false);
   toasts = $state<Toast[]>([]);
   dialog = $state<Dialog | null>(null);
   settingsOpen = $state(false);
@@ -197,18 +231,25 @@ class App {
     if (s.revision < this.revision) return;
     this.revision = s.revision;
     this.ws = s.workspace;
-    this.canUndo = s.canUndo;
-    this.canRedo = s.canRedo;
+    this.steps(s);
     if (!s.workspace.palettes.some((p) => p.id === this.paletteId)) this.paletteId = s.workspace.palettes[0]?.id ?? "";
   }
 
-  async edit(ops: Op[], done?: string): Promise<boolean> {
+  private steps(s: Pick<Snapshot, "canUndo" | "canRedo" | "undoName" | "redoName">) {
+    this.canUndo = s.canUndo;
+    this.canRedo = s.canRedo;
+    this.undoName = s.undoName;
+    this.redoName = s.redoName;
+  }
+
+  /** `done` is what to say when it worked. With `undo`, the message offers to take it back. */
+  async edit(ops: Op[], done?: string, undo?: { args?: (string | number)[]; color?: string }): Promise<boolean> {
     try {
       this.saving++;
       const reply = await ipc.editChanges(ops, this.revision);
       if ("workspace" in reply) this.set(reply);
       else if (reply.base === this.revision && this.ws) {
-        const { color, history, favorite, settings, theme, themeDeleted } = reply.changes;
+        const { color, history, favorite, settings, theme, themeDeleted, palettes } = reply.changes;
         if (settings) Object.assign(this.ws, settings);
         if (color) this.ws.color = color;
         if (history && history.join() !== this.ws.history.join()) this.ws.history = history;
@@ -223,11 +264,15 @@ class App {
           this.ws.themes = i < 0 ? [theme, ...themes] : themes.map((d, k) => (k === i ? theme : d));
         }
         if (themeDeleted) this.ws.themes = (this.ws.themes ?? []).filter((d) => d.id !== themeDeleted);
+        // The palettes whose roles that theme holds.
+        for (const { id, roles, theme, themeMode } of palettes ?? []) {
+          const p = this.ws.palettes.find((x) => x.id === id);
+          if (p) Object.assign(p, { roles, theme: theme ?? undefined, themeMode: themeMode ?? undefined });
+        }
         this.revision = reply.revision;
-        this.canUndo = reply.canUndo;
-        this.canRedo = reply.canRedo;
+        this.steps(reply);
       } else if (reply.revision > this.revision) this.set(await ipc.boot());
-      if (done) this.toast(done);
+      if (done) this.toast(done, undo?.color, undo?.args, undo ? this.takeBack() : undefined);
       return true;
     } catch (e) {
       this.fail(e);
@@ -255,24 +300,49 @@ class App {
     }
     this.historyRevision++;
   }
-  async undo() {
-    if (this.draftUndo) return this.draftUndo();
-    if (!this.canUndo) return;
-    try {
-      this.set(await ipc.undo());
-      this.syncSavedGradient();
-      this.toast("تُراجع عن التعديل");
-    } catch (e) {
-      this.fail(e);
-    }
+  /** The button that takes the edit just made back (or makes it again), and only that edit. */
+  takeBack(forward = false): ToastAction {
+    const at = this.revision;
+    return {
+      label: forward ? "إعادة" : "تراجع",
+      run: () => {
+        if (this.revision === at) return this.travel(forward);
+        this.toast("تغيّرت المكتبة بعد ذلك. استخدم زر التراجع في الشريط العلوي.");
+      },
+    };
   }
-  async redo() {
-    if (this.draftRedo) return this.draftRedo();
-    if (!this.canRedo) return;
+  undo() {
+    return this.step(false);
+  }
+  redo() {
+    return this.step(true);
+  }
+  /** The page's own steps first. When they run out, the next press only says what it would undo in
+   *  the library, so taking back a contrast color never takes a palette with it. */
+  private step(forward: boolean) {
+    const page = this.pageSteps;
+    if (page && (forward ? page.canRedo : page.canUndo)) {
+      this.left = null;
+      return forward ? page.redo() : page.undo();
+    }
+    if (!(forward ? this.canRedo : this.canUndo)) return;
+    if (page && (this.left?.page !== page || this.left.forward !== forward)) {
+      this.left = { page, forward };
+      const next = stepName(forward ? this.redoName : this.undoName);
+      this.toast(forward ? "لا إعادة أخرى هنا. التالي في المكتبة: {0}" : "لا تراجع آخر هنا. التالي في المكتبة: {0}", undefined, [next], {
+        label: forward ? "إعادة" : "تراجع",
+        run: () => this.travel(forward),
+      });
+      return;
+    }
+    return this.travel(forward);
+  }
+  private async travel(forward: boolean) {
+    const name = stepName(forward ? this.redoName : this.undoName);
     try {
-      this.set(await ipc.redo());
+      this.set(await (forward ? ipc.redo() : ipc.undo()));
       this.syncSavedGradient();
-      this.toast("أُعيد التعديل");
+      this.toast(forward ? "أُعيد: {0}" : "تراجعت عن: {0}", undefined, [name], this.takeBack(!forward));
     } catch (e) {
       this.fail(e);
     }
@@ -288,11 +358,12 @@ class App {
     }
   }
 
-  /** `text` is Arabic source text, translated when shown; `args` fill its {0}, {1}… */
-  toast(text: string, color?: string, args?: (string | number)[]) {
+  /** `text` is Arabic source text, translated when shown; `args` fill its {0}, {1}… A message with an
+   *  `action` stays longer, so there is time to reach it. */
+  toast(text: string, color?: string, args?: (string | number)[], action?: ToastAction) {
     const id = ++toastId;
-    this.toasts = [...this.toasts.slice(-2), { id, text, color, args }];
-    this.resume(id, 3200);
+    this.toasts = [...this.toasts.slice(-2), { id, text, color, args, action }];
+    this.resume(id, action ? 8000 : 3200);
   }
   fail(e: unknown) {
     const err = e as AppError;
@@ -304,8 +375,15 @@ class App {
     if (err?.detail) console.warn(err.code, err.detail);
   }
 
-  confirm(title: string, body?: string, danger = false) {
-    return new Promise<boolean>((resolve) => (this.dialog = { kind: "confirm", title, body, danger, resolve }));
+  /** Reads a palette file and shows what is in it (components/ImportSheet.svelte). */
+  async importPalette() {
+    try {
+      this.importing = await ipc.importPalette(this.palette!.id);
+    } catch (e) { this.fail(e); }
+  }
+  /** `action` names what happens, on the button itself: "Delete palette", "Clear history". */
+  confirm(title: string, body?: string, danger = false, action?: string) {
+    return new Promise<boolean>((resolve) => (this.dialog = { kind: "confirm", title, body, danger, action, resolve }));
   }
   prompt(title: string, value = "", placeholder?: string) {
     return new Promise<string | null>((resolve) => (this.dialog = { kind: "prompt", title, value, placeholder, resolve }));

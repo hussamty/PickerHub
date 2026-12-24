@@ -26,7 +26,7 @@
       {#if d.kind === "confirm"}
         {#if d.body}<p class="muted">{t(d.body)}</p>{/if}
         <div class="row">
-          <button class="pill" class:danger={d.danger} class:pill-accent={!d.danger} onclick={() => close(true)}>{t(d.danger ? "حذف" : "متابعة")}</button>
+          <button class="pill" class:danger={d.danger} class:pill-accent={!d.danger} onclick={() => close(true)}>{t(d.action ?? (d.danger ? "حذف" : "متابعة"))}</button>
           <button class="pill" onclick={() => close(false)}>{t("إلغاء")}</button>
         </div>
       {:else}

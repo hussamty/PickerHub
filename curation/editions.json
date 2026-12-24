@@ -1,0 +1,10 @@
+[
+  {"id": "spring-27", "name": {"ar": "ربيع 2027", "en": "Spring 2027"}, "note": {"ar": "أرضيات هادئة ولون واحد مشبع يقود.", "en": "Calm grounds, and one saturated color that leads."}, "until": "2027-08-31"},
+  {"id": "journeys", "name": {"ar": "رحلات", "en": "Journeys"}, "note": {"ar": "مدن وسواحل بألوان جدرانها وأبوابها.", "en": "Cities and coasts, in the colors of their walls and doors."}},
+  {"id": "kitchen", "name": {"ar": "المطبخ", "en": "Kitchen"}, "note": {"ar": "ألوان تُؤكل وتُشرب.", "en": "Colors you can eat and drink."}},
+  {"id": "after-dark", "name": {"ar": "بعد المغيب", "en": "After dark"}, "note": {"ar": "حبر عميق وأضواء تلمع فوقه.", "en": "Deep inks, and the lights that shine on them."}},
+  {"id": "studio", "name": {"ar": "الاستوديو", "en": "Studio"}, "note": {"ar": "حبر الطباعة والخزف والصبغة الخام.", "en": "Printing ink, ceramics and raw pigment."}},
+  {"id": "wild", "name": {"ar": "البرّية", "en": "Wild"}, "note": {"ar": "تباينات جرّبتها الطيور والزهور قبلنا.", "en": "Contrasts that birds and flowers tried long before us."}},
+  {"id": "rewind", "name": {"ar": "زمن جميل", "en": "Rewind"}, "note": {"ar": "من السبعينات إلى مطلع الألفية.", "en": "From the seventies to the turn of the century."}},
+  {"id": "quiet", "name": {"ar": "هدوء", "en": "Quiet"}, "note": {"ar": "ألوان خافتة لكنها حيّة.", "en": "Low voices that are still alive."}}
+]

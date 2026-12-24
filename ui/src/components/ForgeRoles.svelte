@@ -7,7 +7,6 @@
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { forge, refocus, reveal } from "../lib/forge.svelte";
-  import { isHex, normalHex } from "../lib/actions";
   import {
     ASSIGNABLE,
     MODES,
@@ -17,7 +16,9 @@
     ROLE_GROUPS,
     ROLE_USES,
     RULE_TEXT,
+    fromPalette,
     nextIndex,
+    ofSource,
     pairRoles,
     pairsOf,
     ratioText,
@@ -26,6 +27,7 @@
     shareText,
   } from "../lib/forge";
   import type { ThemeDocument } from "../lib/types";
+  import ColorField from "./ColorField.svelte";
   import Icon from "./Icon.svelte";
   import ForgeSpecimen from "./ForgeSpecimen.svelte";
   import Toggle from "./Toggle.svelte";
@@ -42,11 +44,6 @@
   const primitive = (id: string) => theme.primitives.find((p) => p.id === id);
   let list: HTMLElement;
   let editor: HTMLElement;
-  let text = $state("");
-  // The field follows the color whenever it changes (an undo, a repair, another mode).
-  $effect(() => {
-    text = token?.hex ?? "";
-  });
   // Leaving the roles takes their ring off the preview.
   $effect(() => () => (forge.spot = ""));
 
@@ -79,30 +76,22 @@
     if (forge.spot === role) forge.spot = "";
   }
   const name = (role: string) => t(roleName(role));
+  const share = (p: ThemeDocument["primitives"][number]) => (fromPalette(theme) ? p.hex : `${p.hex} · ${shareText(p.percent)}%`);
   const where = () => t(MODE_NAMES[mode]);
   function pairName(pair: string) {
     const [fg, bg] = pairRoles(pair);
     return t("{0} على {1}", name(fg), name(bg));
   }
 
-  async function setHex(value: string) {
+  async function setHex(hex: string) {
     const role = forge.role;
-    if (!isHex(value)) {
-      app.fail("أدخل ست خانات HEX.");
-      text = token?.hex ?? "";
-      return;
-    }
-    const hex = normalHex(value);
-    if (!token || hex === token.hex) {
-      text = hex;
-      return;
-    }
+    if (!token || hex === token.hex) return;
     if (await app.edit([{ op: "setThemeRole", id: theme.id, mode, role, hex }])) app.toast("عُدّل {0} في الوضع {1}", hex, [name(role), where()]);
   }
   async function assign(role: string, primitive: string) {
     if ((theme.assignments[role] ?? "") === primitive) return;
     if (await app.edit([{ op: "assignThemeRole", id: theme.id, role, primitive }]))
-      app.toast(primitive ? "صار {0} من لون صورتك في الوضعين" : "عاد {0} إلى اختيار القاعدة في الوضعين", undefined, [name(role)]);
+      app.toast(!primitive ? "عاد {0} إلى اختيار القاعدة في الوضعين" : fromPalette(theme) ? "صار {0} من لون لوحتك في الوضعين" : "صار {0} من لون صورتك في الوضعين", undefined, [name(role)]);
   }
   async function lock(value: boolean) {
     const role = forge.role;
@@ -114,7 +103,7 @@
     if (await app.edit([{ op: "resetThemeRole", id: theme.id, mode, role }])) {
       app.toast("عاد {0} إلى لون القاعدة", undefined, [name(role)]);
       // The button goes once the color is the rule's again; focus stays in this role's editor.
-      refocus(`#role-${role} input.field`);
+      refocus(`#role-${role} .hex-field input`);
     }
   }
   /** The modes a role is locked in. Pointing it at another image color changes every mode, so a
@@ -198,13 +187,10 @@
           </button>
         </header>
         <div class="controls">
-          <label class="hex-field">
+          <div class="hex-field">
             <span class="eyebrow">{t("اللون في الوضع {0}", where())}</span>
-            <span class="hex-row">
-              <span class="chip big" style:background={isHex(text) ? normalHex(text) : token.hex}></span>
-              <input class="field code" dir="ltr" maxlength="7" bind:value={text} disabled={token.locked} aria-describedby={token.locked ? `locked-${role}` : undefined} onchange={() => setHex(text)} onkeydown={(e) => e.key === "Escape" && (text = token.hex)} />
-            </span>
-          </label>
+            <ColorField hex={token.hex} label={t("اللون في الوضع {0}", where())} raw behind={roles.background?.hex} disabled={token.locked} onchange={setHex} />
+          </div>
           <div class="actions">
             <button class="round" aria-label={t("نسخ رمز اللون")} title={t("نسخ رمز اللون")} onclick={() => app.copy(token.hex, true)}><Icon name="copy" size={16} /></button>
             <button class="pill" disabled={token.locked || !app.ws} onclick={() => setHex(app.ws!.color)} title={t("لون الملتقط الحالي: {0}", app.ws?.color ?? "")}>
@@ -221,11 +207,11 @@
           {@const chosen = theme.assignments[role] ?? ""}
           {@const held = lockedIn(role)}
           <div class="sources-block">
-            <span class="eyebrow" id="sources-{role}">{t("لون المصدر من صورتك، في الوضعين")}</span>
+            <span class="eyebrow" id="sources-{role}">{ofSource(theme, t("لون المصدر من صورتك، في الوضعين"))}</span>
             <div class="sources" role="toolbar" aria-labelledby="sources-{role}" aria-describedby={held.length ? `sources-held-${role}` : undefined}>
               <button class="auto" aria-pressed={!chosen} tabindex={chosen ? -1 : 0} disabled={held.length > 0} onclick={() => assign(role, "")} onkeydown={sources}>{t("اختيار القاعدة")}</button>
               {#each theme.primitives as p (p.id)}
-                <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title="{p.hex} · {shareText(p.percent)}%" aria-label={t("{0}، {1}٪ من الصورة", p.hex, shareText(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
+                <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title={share(p)} aria-label={fromPalette(theme) ? p.hex : t("{0}، {1}٪ من الصورة", p.hex, shareText(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
                   {#if chosen === p.id}<span class="tick"><Icon name="check" size={12} /></span>{/if}
                 </button>
               {/each}
@@ -242,11 +228,11 @@
         <Toggle label="قفل اللون في هذا الوضع" hint="لا تغيّره الإصلاحات ولا إعادة التوليد." checked={token.locked} onchange={lock} />
 
         <div class="why">
-          <p><Icon name="info-circle" size={15} /><span>{t(RULE_TEXT[token.rule] ?? "اختارته قواعد السمة.")}</span></p>
-          <p class="muted"><strong>{t(ORIGIN_NAMES[token.origin])}:</strong> {t(ORIGIN_TEXT[token.origin])}</p>
+          <p><Icon name="info-circle" size={15} /><span>{ofSource(theme, t(RULE_TEXT[token.rule] ?? "اختارته قواعد السمة."))}</span></p>
+          <p class="muted"><strong>{ofSource(theme, t(ORIGIN_NAMES[token.origin]))}:</strong> {ofSource(theme, t(ORIGIN_TEXT[token.origin]))}</p>
           {#if token.source && primitive(token.source)}
             {@const p = primitive(token.source)!}
-            <p class="muted from"><span class="chip small" style:background={p.hex}></span>{t("المصدر: {0}، {1}٪ من الصورة", p.hex, shareText(p.percent))}</p>
+            <p class="muted from"><span class="chip small" style:background={p.hex}></span>{fromPalette(theme) ? t("المصدر: {0}", p.hex) : t("المصدر: {0}، {1}٪ من الصورة", p.hex, shareText(p.percent))}</p>
           {/if}
         </div>
 
@@ -361,11 +347,6 @@
     height: 16px;
     border-radius: 5px;
   }
-  .chip.big {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-  }
   .label {
     display: grid;
     min-width: 0;
@@ -437,14 +418,6 @@
   .hex-field {
     display: grid;
     gap: 6px;
-  }
-  .hex-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .hex-row input {
-    max-width: 128px;
   }
   .actions {
     display: flex;

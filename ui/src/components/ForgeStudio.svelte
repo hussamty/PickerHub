@@ -216,6 +216,7 @@
     --app-focus: var(--focus);
     container-type: inline-size;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 12px 16px 14px;
   }
@@ -361,7 +362,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    min-block-size: 28px;
+    min-block-size: max(28px, var(--hit));
     padding: 2px 8px;
     border-radius: 10px;
     border: 1px solid transparent;

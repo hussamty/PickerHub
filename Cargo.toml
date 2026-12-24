@@ -10,7 +10,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [workspace]
-members = ["crates/store", "crates/capture", "crates/ocr", "crates/fonts", "src-tauri"]
+members = ["crates/store", "crates/capture", "crates/ocr", "crates/fonts", "crates/images", "crates/shell", "src-tauri", "mobile"]
 exclude = ["prototypes"]
 
 [profile.release]
@@ -22,6 +22,8 @@ strip = true
 
 # Matching compares thousands of drawings: these are built for speed, the rest for size.
 [profile.release.package]
+re_rav1d = { opt-level = 3 }
+moxcms = { opt-level = 3 }
 pickerhub-fonts = { opt-level = 3 }
 pickerhub-ocr = { opt-level = 3 }
 skrifa = { opt-level = 3 }
@@ -36,3 +38,8 @@ skrifa = { opt-level = 2 }
 harfrust = { opt-level = 2 }
 read-fonts = { opt-level = 2 }
 image = { opt-level = 2 }
+moxcms = { opt-level = 2 }
+re_rav1d = { opt-level = 2 }
+# Its checks on damaged files stop a debug build where a release one answers with an error.
+avif-parse = { debug-assertions = false }
+pickerhub-images = { opt-level = 2 }

@@ -1,0 +1,34 @@
+[package]
+name = "pickerhub-mobile"
+version = "2.1.0-beta.1"
+edition = "2024"
+license = "MIT"
+description = "PickerHub's phone companion on Tauri 2"
+publish = false
+
+[lib]
+name = "pickerhub_mobile"
+# Android loads the app as a shared library; the plain library serves the desktop test run.
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "pickerhub-mobile"
+path = "src/main.rs"
+
+[features]
+# Serve the built interface from the binary instead of the Vite dev server, as in src-tauri.
+custom-protocol = ["tauri/custom-protocol"]
+# Test hooks, for the run in a desktop window. Never enabled in release packages.
+qa = ["pickerhub-shell/qa"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-clipboard-manager = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+pickerhub-images = { path = "../crates/images" }
+pickerhub-shell = { path = "../crates/shell" }
+pickerhub-store = { path = "../crates/store" }

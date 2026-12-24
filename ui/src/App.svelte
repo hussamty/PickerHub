@@ -5,10 +5,13 @@
   import { t } from "./lib/i18n";
   import ForgeSteps from "./components/ForgeSteps.svelte";
   import { FONT_PAGE, FORGE_PAGE, TOOLS } from "./lib/tools";
+  import { followLook } from "./lib/look.svelte";
   import { pick } from "./lib/pick";
+  import { editsText } from "./lib/modality";
   import { listen } from "@tauri-apps/api/event";
   import type { Snapshot } from "./lib/types";
   import TitleBar from "./components/TitleBar.svelte";
+  import BottomBar from "./components/BottomBar.svelte";
   import Spine from "./components/Spine.svelte";
   import Toasts from "./components/Toasts.svelte";
   import Dialogs from "./components/Dialogs.svelte";
@@ -17,6 +20,9 @@
   import HandCursor from "./components/HandCursor.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import DropImage from "./components/DropImage.svelte";
+  import ImportSheet from "./components/ImportSheet.svelte";
+  import Matrix from "./components/Matrix.svelte";
+  import CodeSheet from "./components/CodeSheet.svelte";
   let commandsOpen = $state(false);
   import Picker from "./pages/Picker.svelte";
   import Library from "./pages/Library.svelte";
@@ -25,14 +31,22 @@
   import Gradients from "./pages/Gradients.svelte";
   import History from "./pages/History.svelte";
   import Daily from "./pages/Daily.svelte";
+  import Moodboard from "./pages/Moodboard.svelte";
+  import Projects from "./pages/Projects.svelte";
   import ThemeForge from "./pages/ThemeForge.svelte";
   import { forge } from "./lib/forge.svelte";
 
-  const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily, ThemeForge];
+  // Font Finder, the ninth, is loaded when it is first shown (loadFontFinder).
+  const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily, ThemeForge, null, Moodboard, Projects];
   // Font Finder's code stays out of the app's start: it loads, once, the first time it is opened.
   let fontFinder: Promise<typeof import("./pages/FontFinder.svelte")> | undefined;
   const loadFontFinder = () => (fontFinder ??= import("./pages/FontFinder.svelte"));
+  /** Tools where a color is judged by eye: their background is plain, so it lends the color nothing. */
+  const NEUTRAL = [0, 2, 3, 4];
   let ready = $state(false);
+  /** Too narrow for the side bar: the tools move to a bar at the bottom. The same width as in the styles. */
+  const slim = matchMedia("(max-width: 760px)");
+  let narrow = $state(slim.matches);
 
   // The first questions go out while the shell is still being built, so Rust answers them while
   // Svelte lays out the title bar and the navigation instead of after.
@@ -50,6 +64,7 @@
     const media = matchMedia("(prefers-color-scheme: dark)");
     app.systemDark = media.matches;
     media.addEventListener("change", (e) => (app.systemDark = e.matches));
+    slim.addEventListener("change", (e) => (narrow = e.matches));
     try {
       const boot = await booting;
       app.set(boot);
@@ -102,18 +117,7 @@
     show();
   });
 
-  // The document follows the library's language and appearance.
-  $effect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("comfortable", !!app.ws?.comfortableText);
-    root.lang = app.language;
-    root.dir = app.language === "ar" ? "rtl" : "ltr";
-    root.dataset.theme = app.theme;
-    root.classList.toggle("reduce-motion", !!app.ws?.reduceMotion);
-    root.classList.toggle("follow-motion", true);
-    root.classList.toggle("reduce-transparency", !!app.ws?.reduceTransparency);
-    root.classList.toggle("full-glass", !!app.ws?.fullGlass);
-  });
+  followLook();
   // The window itself is painted the canvas color, wherever the page has not drawn yet: before the
   // first frame and in the strip a resize uncovers. Otherwise it is the web view's default white.
   $effect(() => {
@@ -174,8 +178,9 @@
     // Ctrl+1 … Ctrl+9 open the tools in the order of the navigation; Ctrl+, opens Settings.
     const modal = !!app.dialog || app.settingsOpen || commandsOpen || !!app.captureMenu;
     if (command && !e.altKey && !modal) {
-      const digit = /^Digit([1-9])$/.exec(e.code)?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : "");
-      const tool = Number(digit) - 1;
+      // 1 to 9, then 0 for the tenth, as the keys lie.
+      const digit = /^Digit([0-9])$/.exec(e.code)?.[1] ?? (/^[0-9]$/.test(e.key) ? e.key : "");
+      const tool = digit === "0" ? 9 : Number(digit) - 1;
       if (digit && tool < TOOLS.length) {
         e.preventDefault();
         app.page = tool;
@@ -187,7 +192,8 @@
         return;
       }
     }
-    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    // A text field has its own undo. A slider has none, so Ctrl+Z after a drag is the page's.
+    const typing = editsText(e.target);
     if (e.key === "F8") {
       e.preventDefault();
       pick();
@@ -208,7 +214,7 @@
 <svelte:window onpagehide={() => app.saveSession()} onbeforeunload={() => app.saveSession()} onkeydown={keys} />
 <svelte:document onvisibilitychange={() => document.hidden && app.saveSession()} />
 
-<div class="room shell" class:neutral={app.ws?.neutralCanvas} class:pinned={app.ws?.pinnedNavigation}>
+<div class="room shell" class:neutral={app.ws?.neutralCanvas || NEUTRAL.includes(app.page)} class:pinned={app.ws?.pinnedNavigation}>
   <TitleBar onpick={pick} />
   {#if ready && app.ws}
     {@const Page = pages[app.page]}
@@ -227,7 +233,7 @@
         {/key}
       </div>
     </main>
-    <Spine />
+    {#if narrow}<BottomBar />{:else}<Spine />{/if}
   {/if}
 </div>
 {#if app.saveFailure}
@@ -235,7 +241,7 @@
     <strong>{t("تعذّر حفظ المكتبة")}</strong>
     <button class="pill pill-accent" onclick={() => app.recoverSave()}>{t("إعادة المحاولة")}</button>
     <button class="pill" onclick={() => ipc.backupExport().catch((e) => app.fail(e))}>{t("تنزيل نسخة احتياطية")}</button>
-    <button class="pill pill-quiet" onclick={async () => { if (await app.confirm("تجاهل التعديل غير المحفوظ؟")) await app.recoverSave(true); }}>{t("تجاهل التعديل")}</button>
+    <button class="pill pill-quiet" onclick={async () => { if (await app.confirm("تجاهل التعديل غير المحفوظ؟", undefined, true, "تجاهل التعديل")) await app.recoverSave(true); }}>{t("تجاهل التعديل")}</button>
   </div>
 {/if}
 <Toasts />
@@ -245,6 +251,9 @@
 <Dialogs />
 {#if commandsOpen && app.ws}<CommandPalette onclose={() => commandsOpen=false}/>{/if}
 {#if app.ws}<DropImage />{/if}
+{#if app.importing && app.palette}<ImportSheet found={app.importing} into={app.palette} onclose={() => (app.importing = null)} />{/if}
+{#if app.matrix}<Matrix name={app.matrix.name} colors={app.matrix.colors} onclose={() => (app.matrix = null)} />{/if}
+{#if app.code}<CodeSheet name={app.code.name} colors={app.code.colors} onclose={() => (app.code = null)} />{/if}
 {#if app.ws?.customCursor}<HandCursor />{/if}
 
 <style>
@@ -292,6 +301,20 @@
   }
   .pinned .page {
     padding-inline-start: 252px;
+  }
+  /* The bottom bar takes the side bar's place, and the page its room. */
+  @media (max-width: 760px) {
+    .page,
+    .pinned .page {
+      padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
+      gap: 16px;
+    }
+    .body {
+      gap: 16px;
+    }
+    h1 {
+      font-size: var(--text-feature);
+    }
   }
   .body {
     display: flex;
