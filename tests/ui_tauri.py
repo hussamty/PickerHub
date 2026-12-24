@@ -54,8 +54,11 @@ def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout
     if shot:
         env["PICKERHUB_SHOT"] = str(shot)
     # A private session bus: the single-instance guard never sees (or raises) a PickerHub the user has open.
-    out = subprocess.run(["dbus-run-session", "--", str(APP)], env=env, capture_output=True, text=True, timeout=timeout)
-    return out.stdout
+    # The answer goes to a file: a service the bus started can outlive the app and would hold a pipe open.
+    with tempfile.TemporaryFile("w+") as out:
+        subprocess.run(["dbus-run-session", "--", str(APP)], env=env, stdout=out, stderr=subprocess.DEVNULL, timeout=timeout)
+        out.seek(0)
+        return out.read()
 
 
 def differing(a: Image.Image, b: Image.Image) -> int:

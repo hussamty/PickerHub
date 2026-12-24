@@ -34,7 +34,7 @@ def picture(kills: int, early: bool = False) -> Image.Image:
     with tempfile.TemporaryDirectory() as tmp:
         data, shot = pathlib.Path(tmp), pathlib.Path(tmp) / "shot.png"
         env = environment(data) | {"PICKERHUB_SHOT": str(shot), "PICKERHUB_WAIT": "7000"}
-        app = subprocess.Popen(["dbus-run-session", "--", str(APP)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
+        app = subprocess.Popen(["dbus-run-session", "--", str(APP)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         for _ in range(kills):
             end = time.monotonic() + 20
             time.sleep(0 if early else 2.5)
@@ -44,12 +44,12 @@ def picture(kills: int, early: bool = False) -> Image.Image:
             for pid in pages:
                 os.kill(pid, signal.SIGKILL)
         try:
-            _, said = app.communicate(timeout=40)
+            app.wait(timeout=40)
         except subprocess.TimeoutExpired:
             os.killpg(app.pid, signal.SIGKILL)
-            app.communicate()
+            app.wait()
             raise AssertionError("the window was still blank after 40 seconds") from None
-        assert shot.exists(), f"no picture of the window: {said[-600:]}"
+        assert shot.exists(), "no picture of the window"
         return Image.open(shot).convert("L").copy()
 
 

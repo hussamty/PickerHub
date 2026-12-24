@@ -27,7 +27,7 @@ jobs:
       # The core, the store (with its 1.x compatibility fixtures), capture and the app's own tests.
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --no-fail-fast
       - run: cargo test --locked -p pickerhub-shell --features weekly
       - if: runner.os == 'Linux'
         name: The bundled palettes match their sources
@@ -35,41 +35,45 @@ jobs:
       - if: runner.os == 'Linux'
         name: Real X11 picking, the app end to end, and the WebView checks
         run: |
-          xvfb-run -a -s '-screen 0 1280x800x24' cargo test --locked -p pickerhub-capture -- --include-ignored
+          # Every suite runs, whatever the ones before it said, and the failures are named together at the end.
+          failed=""
+          check() { echo "::group::$*"; "$@" || failed="$failed%0A$*"; echo "::endgroup::"; }
+          check xvfb-run -a -s '-screen 0 1280x800x24' cargo test --locked -p pickerhub-capture -- --include-ignored
           cargo build --locked -p pickerhub-app --features custom-protocol,qa
           cargo build --locked -p pickerhub-capture --example x11_click
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/e2e_pick.sh
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/workbench_regressions.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/color_trust.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/daily_palette.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/flow.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/pictures.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/text_on_pictures.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/moodboard.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/one_system.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/small_window.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/page_process.py
+          check dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/e2e_pick.sh
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/workbench_regressions.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/color_trust.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/daily_palette.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/flow.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/pictures.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/text_on_pictures.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/moodboard.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/one_system.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/small_window.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/page_process.py
           cargo build --locked -p pickerhub-mobile --features custom-protocol,qa
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/companion.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/save_recovery.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/font_finder.py
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/region_capture.py
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/run_portal_test.sh
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
-          dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/tray_state.py
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --pages
-          xvfb-run -a -s '-screen 0 1400x1000x24' python3 tests/glass_material.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/companion.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/save_recovery.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/theme_forge.py
+          check dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/font_finder.py
+          check dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/region_capture.py
+          check dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' sh tests/run_portal_test.sh
+          check dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/shortcut_portal.py
+          check dbus-run-session -- xvfb-run -a -s '-screen 0 1400x900x24' /usr/bin/python3 tests/tray_state.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --pages
+          check xvfb-run -a -s '-screen 0 1400x1000x24' python3 tests/glass_material.py
           # The weekly palettes need a build with their test key.
           PICKERHUB_PALETTES_PUBKEY="$(cat tests/fixtures/weekly/test.pub)" cargo build --locked -p pickerhub-app --features custom-protocol,qa,weekly
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/weekly_palettes.py
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/weekly_palettes.py
           # The accessibility audit runs on its own build: axe-core in the interface, prototypes unfrozen.
           VITE_QA=1 npm --prefix ui run build
           TAURI_CONFIG='{"app":{"security":{"freezePrototype":false}}}' cargo build --locked -p pickerhub-app --features custom-protocol,qa
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --a11y
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/ui_tauri.py --a11y
           VITE_QA=1 npm --prefix ui run build:mobile
           TAURI_CONFIG='{"app":{"security":{"freezePrototype":false}}}' cargo build --locked -p pickerhub-mobile --features custom-protocol,qa
-          xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/companion.py a11y
+          check xvfb-run -a -s '-screen 0 1400x900x24' python3 tests/companion.py a11y
+          if [ -n "$failed" ]; then echo "::error::These failed:$failed"; exit 1; fi
       - name: Packages
         run: ui/node_modules/.bin/tauri build --ci
       - uses: actions/upload-artifact@v4

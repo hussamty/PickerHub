@@ -83,8 +83,8 @@ ROLES = HEAD + r"""
     press("3", { ctrlKey: true });
     await until(() => app.page === 2, "Ctrl+3");
     const top = (s) => $(s).getBoundingClientRect().top;
-    await wait(400);
-    check("Shortcuts keep their numbers, and the marker is on the tool", Math.abs(top(".spine .marker.active") - top('.spine [data-tool="2"]')) < 2, [top(".spine .marker.active"), top('.spine [data-tool="2"]')]);
+    await until(() => Math.abs(top(".spine .marker.active") - top('.spine [data-tool="2"]')) < 2, "the marker on the tool");
+    check("Shortcuts keep their numbers, and the marker is on the tool", true);
 """ % json.dumps(SEVEN) + TAIL
 
 def picture(color: str) -> str:
