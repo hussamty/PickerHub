@@ -510,7 +510,7 @@ def report(output: str) -> dict:
 if __name__ == "__main__":
     if not APP.exists():
         sys.exit("build first: cargo build -p pickerhub-app --features custom-protocol,qa")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         data = pathlib.Path(tmp)
         first = report(run(FIRST, wait=0, timeout=120, data=data))
         saved = {k: first[k] for k in ("id", "primary", "pair")}

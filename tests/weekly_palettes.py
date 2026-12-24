@@ -74,7 +74,7 @@ if __name__ == "__main__":
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     os.environ["PICKERHUB_WEEKLY_URL"] = f"http://127.0.0.1:{server.server_port}/weekly.json"
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = pathlib.Path(tmp)
         report("offer", OFFER, root)
         assert [path for path, _ in seen] == ["/weekly.json", "/weekly.json.sig"], seen

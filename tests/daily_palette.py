@@ -195,7 +195,7 @@ def report(name: str, script: str, data: pathlib.Path) -> None:
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = pathlib.Path(tmp)
         saves = root / "saves"
         saves.mkdir()

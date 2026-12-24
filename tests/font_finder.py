@@ -285,7 +285,7 @@ def main():
     absent = picture((900, 200), [("Quick image 2026", wave, None, 80, 40, 125, "#222222")])
     values = {"PAIR": pair, "OTHER": other, "ABSENT": absent, "HEAD": HEAD, "BODY": BODY, "CORRECT": CORRECT}
     first = "const " + ", ".join(f"{k} = {json.dumps(v)}" for k, v in values.items()) + ";" + FIRST
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         data, outside = pathlib.Path(tmp) / "data", pathlib.Path(tmp) / "outside"
         saves, added = outside / "saved", outside / "wave.ttf"
         saves.mkdir(parents=True)

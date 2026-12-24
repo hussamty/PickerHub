@@ -96,5 +96,5 @@ SCRIPT = HEAD + r"""
 """ + TAIL
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         report("text", SCRIPT.replace("%s", json.dumps(picture()), 1), pathlib.Path(tmp))

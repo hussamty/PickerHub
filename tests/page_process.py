@@ -31,7 +31,7 @@ def page_processes(mark: str) -> list[int]:
 def picture(kills: int, early: bool = False) -> Image.Image:
     """The window some seconds after its start, with its page's process killed so many times on the way. `early`
     does it the moment there is one, before the page is there."""
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         data, shot = pathlib.Path(tmp), pathlib.Path(tmp) / "shot.png"
         env = environment(data) | {"PICKERHUB_SHOT": str(shot), "PICKERHUB_WAIT": "7000"}
         app = subprocess.Popen(["dbus-run-session", "--", str(APP)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

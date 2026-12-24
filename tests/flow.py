@@ -119,7 +119,7 @@ SCRIPT = HEAD + r"""
 """ + TAIL
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = pathlib.Path(tmp)
         (root / "two.css").write_text(":root { --mint: #7DBBA8; --rust: #C66F56; }")
         (root / "choice").write_text(str(root / "two.css"))

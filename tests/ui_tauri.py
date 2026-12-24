@@ -13,7 +13,7 @@
        TAURI_CONFIG='{"app":{"security":{"freezePrototype":false}}}' cargo build -p pickerhub-app --features custom-protocol,qa
 5. --bench: frame times on the picker, idle and while the hue slider moves every frame.
 """
-import argparse, os, pathlib, re, shutil, subprocess, sys, tempfile
+import argparse, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, time
 
 from PIL import Image
 
@@ -48,7 +48,7 @@ def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout
     """Opens the app on a copy of the fixture library, runs `script` and returns what it reported.
     Give `data` to keep the library (and WebView storage) for another run: the app reopened."""
     if data is None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             return run(script, shot, wait, timeout, pathlib.Path(tmp))
     env = environment(data) | {"PICKERHUB_EVAL": script, "PICKERHUB_WAIT": str(wait)}
     if shot:
@@ -56,9 +56,32 @@ def run(script: str, shot: pathlib.Path | None = None, wait: int = 1500, timeout
     # A private session bus: the single-instance guard never sees (or raises) a PickerHub the user has open.
     # The answer goes to a file: a service the bus started can outlive the app and would hold a pipe open.
     with tempfile.TemporaryFile("w+") as out:
-        subprocess.run(["dbus-run-session", "--", str(APP)], env=env, stdout=out, stderr=subprocess.DEVNULL, timeout=timeout)
+        app = subprocess.Popen(["dbus-run-session", "--", str(APP)], env=env, stdout=out, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            app.wait(timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(app.pid, signal.SIGKILL)
+            app.wait()
+            raise
+        page_gone(app.pid)
         out.seek(0)
         return out.read()
+
+
+def page_gone(session: int) -> None:
+    """Waits for WebKit's own processes, which end a moment after the app and write its storage and caches until then."""
+    for _ in range(100):
+        left = 0
+        for stat in pathlib.Path("/proc").glob("[0-9]*/stat"):
+            try:
+                name, rest = stat.read_text().split("(", 1)[1].rsplit(")", 1)
+            except OSError:
+                continue
+            state, _parent, _group, of = rest.split()[:4]
+            left += name.startswith("WebKit") and state != "Z" and int(of) == session
+        if not left:
+            return
+        time.sleep(0.05)
 
 
 def differing(a: Image.Image, b: Image.Image) -> int:
@@ -73,7 +96,7 @@ def final_yeh() -> bool:
       for (const w of [400, 700]) for (const word of ['\u0628\u0646\u064A', '\u0628\u0646\u0649']) { const s = document.createElement('span'); s.style.fontWeight = w; s.textContent = word; box.append(s); }
       document.body.append(box);
     """
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         path = pathlib.Path(tmp) / "yeh.png"
         run(script, path)
         img = Image.open(path)

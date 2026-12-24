@@ -198,10 +198,10 @@ if __name__ == "__main__":
     jobs = sys.argv[1:] or ["flow", "ar", "en", "side"]
     for job in jobs:
         if job == "flow":
-            with tempfile.TemporaryDirectory() as tmp:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 flow(pathlib.Path(tmp))
         elif job == "a11y":
-            with tempfile.TemporaryDirectory() as tmp:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 report("phone", AUDIT, pathlib.Path(tmp))
         elif job == "side":
             walk("ar", (860, 400))

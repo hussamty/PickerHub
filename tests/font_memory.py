@@ -70,7 +70,7 @@ def main():
     me = os.getpid()
     thread = threading.Thread(target=watch, daemon=True)
     thread.start()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         text = run(f"const ROUNDS = {ROUNDS}, A = {json.dumps(pair)}, B = {json.dumps(other)};" + SCRIPT, None, wait=0, timeout=420, data=pathlib.Path(tmp))
     ends.set()
     thread.join()

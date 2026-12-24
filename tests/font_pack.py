@@ -97,7 +97,7 @@ def main():
     only = next(f for f in lock["families"] if f"\"{f['family']}\"" not in bundled and f["family"] == (sys.argv[1] if len(sys.argv) > 1 else "Oswald"))
     font = (ROOT / "target/fonts" / lock["revision"] / only["files"][0]["path"]).read_bytes()
     shot = draw((900, 200), [("Summer terrace menu", font, None, 72, 50, 125, "#22303c")])
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         data, outside = pathlib.Path(tmp) / "data", pathlib.Path(tmp) / "outside"
         data.mkdir()
         outside.mkdir()

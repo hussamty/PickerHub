@@ -102,7 +102,7 @@ if __name__ == "__main__":
         ],
         "detailed": b64(detailed()),
     }
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = pathlib.Path(tmp)
         (root / "chosen.svg").write_text(SVG)
         (root / "choice").write_text(str(root / "chosen.svg"))
