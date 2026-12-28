@@ -70,4 +70,11 @@
     font-size: 34px;
     line-height: 1.15;
   }
+  :global(:root.compact) .verdict {
+    gap: 12px;
+    padding: 12px 14px;
+  }
+  :global(:root.compact) .ratio {
+    font-size: 27px;
+  }
 </style>

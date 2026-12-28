@@ -190,7 +190,7 @@
   data-spot={spot || undefined}
   lang={language}
   dir={rtl ? "rtl" : "ltr"}
-  aria-label={t("معاينة الوضع {0}", t(mode === "dark" ? "داكن" : "فاتح"))}
+  aria-label={t("معاينة ({0})", t(mode === "dark" ? "داكن" : "فاتح"))}
 >
   <!-- The sheet of states has nothing to focus, so its frame takes the keyboard itself to scroll
        (WCAG 2.1.1). -->
@@ -234,7 +234,7 @@
           dir={app.language === "ar" ? "rtl" : "ltr"}
           lang={app.language}
           role="group"
-          aria-label={t("أدوار هذا الجزء")}
+          aria-label={t("ألوان هذا الجزء")}
           inert={!pinned}
           onkeydown={cardKey}
         >
@@ -247,7 +247,7 @@
                 <span class="code hex">{real[role].hex}</span>
                 <button class="mini" onclick={() => app.copy("--color-" + kebab(role), true)} onfocus={() => onspot(role)} onblur={() => onspot("")}
                   title={t("نسخ اسم متغير CSS")} aria-label={t("نسخ اسم متغير CSS") + " --color-" + kebab(role)}><Icon name="copy" size={14} /></button>
-                <button class="mini" onclick={() => onrole(role, mode)} title={t("تحرير {0}", t(roleName(role)))} aria-label={t("تحرير {0}", t(roleName(role)))}><Icon name="pencil" size={14} /></button>
+                <button class="mini" onclick={() => onrole(role, mode)} title={t("تعديل {0}", t(roleName(role)))} aria-label={t("تعديل {0}", t(roleName(role)))}><Icon name="pencil" size={14} /></button>
               </li>
             {/each}
           </ul>
@@ -263,7 +263,7 @@
               {/each}
             </ul>
           {:else if uses.length}
-            <p class="quiet">{t("هذا الجزء ليس من الأزواج التي تُفحص.")}</p>
+            <p class="quiet">{t("لا يُفحص تباين هذا الجزء.")}</p>
           {/if}
           {#if !pinned}<p class="quiet hint">{t("انقر أو اضغط Enter لتثبيت البطاقة.")}</p>{/if}
         </div>

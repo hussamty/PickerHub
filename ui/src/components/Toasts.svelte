@@ -1,7 +1,8 @@
 <script lang="ts">
   // News arrives as a toast: a small pane of frosted glass under the title bar, in the corner where
   // reading ends, clear of every page's main buttons. A message that carries a color shows it, and
-  // one that can be taken back carries the button. Pointing at a toast holds it.
+  // one that can be taken back carries the button. Pointing at a toast holds it. In a narrow window it lies over the page
+  // itself, and nothing shines through.
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { fly } from "svelte/transition";
@@ -16,7 +17,7 @@
 <div class="announce" role="alert">{#each app.toasts.filter((x) => x.tone === "error").slice(-1) as toast (toast.id)}{t(toast.text, ...(toast.args ?? []))}{/each}</div>
 <div class="toasts" role="region" aria-label={t("الرسائل")}>
   {#each app.toasts as toast (toast.id)}
-    <div role="group" aria-label={t("رسالة")} class="toast glass glass-thick glass-floating" class:error={toast.tone === "error"} transition:fly={{ y: -12, duration: app.motion ? 240 : 0, easing: (k) => 1 - Math.pow(1 - k, 3) }}
+    <div role="group" aria-label={t("رسالة")} class="toast glass glass-thick glass-floating" class:glass-opaque={app.compact} class:error={toast.tone === "error"} transition:fly={{ y: -12, duration: app.motion ? 240 : 0, easing: (k) => 1 - Math.pow(1 - k, 3) }}
       onpointerenter={() => hold(toast.id)} onpointerleave={() => release(toast)} onfocusin={() => hold(toast.id)} onfocusout={() => release(toast)}>
       {#if toast.color}<span class="chip" style:background={toast.color}></span>{/if}
       <span class="text">{t(toast.text, ...(toast.args ?? []))}</span>

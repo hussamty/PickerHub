@@ -14,14 +14,14 @@
 
   let { theme, onclose }: { theme: ThemeDocument; onclose: () => void } = $props();
   const COLORS = [
-    { id: "css", name: "متغيرات CSS", about: "متغير لكل دور في كل وضع، والوضع الداكن يتبع إعداد النظام ما لم تحدده الصفحة." },
-    { id: "tokens", name: "Design Tokens", about: "ملف JSON بصيغة مجموعة W3C لرموز التصميم (2025.10)، تربط فيه الأدوار بألوان صورتك." },
-    { id: "tailwind", name: "Tailwind v4", about: "متغيرات ‎@theme‎ تولّد أصنافاً مثل bg-primary، والوضع الداكن في طبقة base." },
+    { id: "css", name: "متغيرات CSS", about: "متغير CSS لكل لون في الفاتح والداكن. يتبع الداكن إعداد الجهاز ما لم تحدده الصفحة." },
+    { id: "tokens", name: "Design Tokens", about: "ملف JSON بصيغة Design Tokens من W3C (2025.10)، يربط ألوان الواجهة بألوان صورتك." },
+    { id: "tailwind", name: "Tailwind v4", about: "متغيرات ‎@theme‎ تعطيك أصنافاً مثل bg-primary، والداكن في طبقة base." },
   ];
   // Fonts travel to CSS, Tailwind and Design Tokens with the colors; Flutter gets text styles, and
   // these two formats appear once the theme has a font.
   const FONTS = [
-    { id: "flutter", name: "Flutter", about: "أنماط نص TextStyle للعناوين والنص الأساسي بخطوط السمة. الألوان والقياسات تبقى في تطبيقك." },
+    { id: "flutter", name: "Flutter", about: "أنماط نص TextStyle للعناوين والنص الأساسي بخطوط المظهر. الألوان والقياسات تبقى في تطبيقك." },
     { id: "pubspec", name: "pubspec.yaml", about: "جزء fonts الذي يعرّف Flutter بملفات الخطوط. ضع الملفات في المجلد المذكور." },
   ];
   // svelte-ignore state_referenced_locally
@@ -90,17 +90,17 @@
   };
 </script>
 
-<Sheet title={t("تصدير السمة")} {onclose} width={810}>
+<Sheet title={t("تصدير المظهر")} {onclose} width={810}>
   <div class="formats"><Choice disabled={saving} options={FORMATS.map((f) => f.name)} value={format} onchange={(i) => (format = i)} label="صيغة التصدير" /></div>
   <p class="muted small">{ofSource(theme, t(FORMATS[format].about))}{#if theme.typography}{" "}{t("ضع ملف كل خط حيث يشير الكود، واحفظ رخصته معه.")}{/if}</p>
   {#if !typeOnly}<fieldset disabled={saving} class="modes" aria-labelledby="forge-export-modes">
-    <span class="eyebrow" id="forge-export-modes">{t("الأوضاع المصدّرة")}</span>
+    <span class="eyebrow" id="forge-export-modes">{t("ما تريد تصديره")}</span>
     {#each MODES as mode}
       <Toggle label={MODE_NAMES[mode]} checked={modes[mode]} onchange={(v) => (modes[mode] = v)} />
     {/each}
   </fieldset>{/if}
   {#if !chosen.length && !typeOnly}
-    <p class="warn small" role="alert"><Icon name="alert-triangle" size={14} />{t("اختر وضعاً واحداً على الأقل للتصدير.")}</p>
+    <p class="warn small" role="alert"><Icon name="alert-triangle" size={14} />{t("اختر الفاتح أو الداكن للتصدير.")}</p>
   {:else}
     <div class="file-head">
       <bdi class="code">{file}</bdi>

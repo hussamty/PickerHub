@@ -242,7 +242,7 @@ pub async fn shared(app: &AppHandle, multiple: bool) -> Outcome {
     if surfaces.is_empty() {
         return Err(CaptureError::new(
             "stream_empty",
-            "لم يصل إطار من الشاشة. أعد فتح القطّارة أو استخدم منتقي النظام.",
+            "لم تصل صورة الشاشة. أعد فتح القطّارة أو استخدم قطّارة النظام.",
         ));
     }
     let (tx, rx) = tokio::sync::oneshot::channel();

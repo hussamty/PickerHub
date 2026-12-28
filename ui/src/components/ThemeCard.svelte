@@ -26,11 +26,11 @@
   </span>
   <span class="strip" aria-hidden="true">{#each d.primitives as p}<i style:background={p.hex}></i>{/each}</span>
   <span class="caption">
-    <strong><bdi>{d.name}</bdi></strong>
-    <span class="muted small meta"><bdi>{d.source.label}</bdi> · {day(d.updatedAt)}</span>
+    <strong dir="auto">{d.name}</strong>
+    <span class="muted small meta"><span dir="auto">{d.source.label}</span>{#if !app.compact}<span>· {day(d.updatedAt)}</span>{/if}</span>
     <span class="small health" class:fail={h.failing > 0}>
       <Icon name={h.failing ? "alert-triangle" : "circle-check"} size={15} />
-      {h.failing ? t("{0} من الأزواج أقل من المطلوب", h.failing) : t("كل الأزواج تحقق التباين")}
+      {h.failing ? t("ألوان غير واضحة معاً: {0}", h.failing) : t("كل الألوان واضحة معاً")}
     </span>
   </span>
 </button>
@@ -43,13 +43,20 @@
   .theme:is(:hover,:focus-visible) svg:first-child { width: 38%; }
   .theme:is(:hover,:focus-visible) svg:last-child { width: 62%; }
   .caption { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; padding: 14px 16px; }
-  strong { font-size: var(--text-title); font-weight: 600; text-align: start; }
+  strong { font-size: var(--text-title); font-weight: 600; }
+  .meta { display: flex; gap: 0.5ch; }
+  .meta > :first-child { overflow: hidden; text-overflow: ellipsis; }
+  .meta > :nth-child(2) { flex: none; }
   .caption .health { white-space: normal; margin-top: 8px; }
   .health.fail :global(.icon) { color: var(--danger); }
   .theme:disabled { cursor: default; }
   .strip { display: flex; height: 14px; }
   .strip i { flex: 1; }
   .small { font-size: var(--text-label); }
+  /* Two to a row in a narrow window: the picture's name without the date. */
+  :global(:root.compact) .caption { padding: 12px 13px; }
+  :global(:root.compact) .caption .health { flex-wrap: nowrap; gap: 6px; margin-top: 4px; font-size: var(--text-caption); line-height: 1.65; }
+  :global(:root.compact) .health :global(.icon) { flex: none; }
   .caption > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .health { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 </style>

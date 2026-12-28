@@ -34,15 +34,15 @@ export const ROLE_GROUPS = [
 ] as const;
 export const ROLE_NAMES: Record<string, string> = {
   background: "الخلفية",
-  surface: "السطح",
+  surface: "خلفية البطاقات",
   border: "الحدود",
   text: "النص",
   muted: "النص الثانوي",
-  primary: "الأساسي",
-  onPrimary: "النص على الأساسي",
-  accent: "التمييز",
-  onAccent: "النص على التمييز",
-  focus: "التركيز",
+  primary: "اللون الرئيسي",
+  onPrimary: "النص فوق اللون الرئيسي",
+  accent: "اللون المميّز",
+  onAccent: "النص فوق اللون المميّز",
+  focus: "إطار التحديد",
   success: "النجاح",
   warning: "التحذير",
   danger: "الخطر",
@@ -55,10 +55,10 @@ export const ROLE_USES: Record<string, string> = {
   text: "العناوين والنص الأساسي",
   muted: "الشروح والتلميحات",
   primary: "الأزرار والروابط الرئيسية",
-  onPrimary: "النص والأيقونات على اللون الأساسي",
+  onPrimary: "النص والأيقونات داخل الأزرار الرئيسية",
   accent: "الرسوم والعناصر المميزة",
-  onAccent: "النص على لون التمييز",
-  focus: "حلقة التركيز حول العنصر النشط",
+  onAccent: "النص والأيقونات داخل العناصر المميزة",
+  focus: "الإطار حول العنصر الذي تستخدمه الآن",
   success: "رسائل النجاح",
   warning: "التحذيرات",
   danger: "الأخطاء والإجراءات الخطرة",
@@ -68,33 +68,33 @@ export const RULE_TEXT: Record<string, string> = {
   lightestNeutral: "أفتح لون محايد في صورتك، لتبقى الصفحة هادئة.",
   darkestNeutral: "أغمق لون محايد في صورتك.",
   quietMainColor: "لا ألوان محايدة في صورتك، فاستُخدم لونها الأكبر بعد تهدئته حتى يقارب الرمادي.",
-  besideBackground: "خطوة صغيرة في الإضاءة عن الخلفية، بدرجتها نفسها، لتبرز البطاقات عن الصفحة.",
-  quietBackground: "درجة الخلفية بخطوة أوضح، لتظهر الحدود دون أن تزاحم المحتوى.",
+  besideBackground: "قريب من لون الخلفية وأفتح أو أغمق منه قليلاً، لتظهر البطاقات فوق الصفحة.",
+  quietBackground: "قريب من لون الخلفية وأوضح منه، لتظهر الحدود دون أن تشتت.",
   softerText: "لون النص نفسه أخف قليلاً، للنصوص الثانوية.",
-  mostColorful: "أكثر ألوان صورتك حيوية، مع مراعاة مساحته فيها حتى لا تغلب نقطة صغيرة لون العلامة.",
+  mostColorful: "أوضح لون زاهٍ في صورتك، وله مساحة كافية فيها.",
   noColor: "لا ألوان زاهية في صورتك، فاستُخدم أغمق لون محايد.",
-  distinctColor: "أكثر الألوان الباقية حيوية، ويبعد عن الأساسي 30 درجة على الأقل في عجلة الألوان.",
+  distinctColor: "لون زاهٍ آخر في صورتك، يختلف بوضوح عن اللون الرئيسي.",
   nextColor: "ثاني أكثر الألوان حيوية في صورتك.",
-  primaryVariant: "لا لون آخر في صورتك، فاستُخدم الأساسي بإضاءة مختلفة.",
-  imageHue: "اللون المناسب من صورتك نفسها: الأخضر أو الكهرماني أو الأحمر.",
-  standardHue: "درجة قياسية: صورتك لا تحوي لوناً مناسباً لا يشبه الأساسي أو التمييز، والحالة يجب ألا تبدو كزر.",
-  primaryFocus: "بدرجة اللون الأساسي، ليبدو التركيز جزءاً من العلامة.",
-  standardFocus: "أزرق قياسي: الأساسي قريب من لون الخطر، وقد يبدو الحقل المركّز كأنه حقل فيه خطأ.",
-  chosen: "اخترت هذا اللون من صورتك لهذا الدور.",
-  bestInk: "أبيض أو شبه أسود، أيهما أوضح على اللون تحته. يتبعه تلقائياً إن تغيّر.",
+  primaryVariant: "لا لون آخر في صورتك، فاستُخدمت درجة أخرى من اللون الرئيسي.",
+  imageHue: "لون مناسب من صورتك نفسها: أخضر أو برتقالي أو أحمر.",
+  standardHue: "لون معتاد لهذه الرسائل، فلا لون في صورتك يناسبها ويختلف عن اللونين الرئيسي والمميّز.",
+  primaryFocus: "من درجات اللون الرئيسي.",
+  standardFocus: "أزرق، لأن اللون الرئيسي قريب من لون الخطأ وقد يختلطان.",
+  chosen: "اخترت هذا اللون من صورتك بنفسك.",
+  bestInk: "أبيض أو أسود تقريباً، أيهما أوضح فوق اللون الذي تحته. ويتغيّر معه تلقائياً.",
 };
-export const ORIGIN_NAMES: Record<string, string> = { source: "من الصورة", derived: "مشتق", repaired: "مُصلح", edited: "معدّل" };
+export const ORIGIN_NAMES: Record<string, string> = { source: "من الصورة", derived: "محسوب", repaired: "مصحّح", edited: "معدّل" };
 export const ORIGIN_TEXT: Record<string, string> = {
   source: "لون صورتك كما هو تماماً.",
-  derived: "درجة لون صورتك بإضاءة تناسب هذا الدور في هذا الوضع.",
-  repaired: "عُدّلت إضاءته ليحقق التباين المطلوب، وبقيت درجته.",
+  derived: "درجة أفتح أو أغمق من لون صورتك تناسب هذا الاستخدام.",
+  repaired: "جُعل أفتح أو أغمق ليصبح واضحاً، وبقي اللون نفسه.",
   edited: "عدّلته بنفسك.",
 };
 export const CHANGE_NAMES: Record<string, string> = {
-  repair: "إصلاح تباين",
+  repair: "تصحيح التباين",
   edit: "تعديل يدوي",
-  assign: "تغيير لون المصدر",
-  reset: "إعادة إلى لون القاعدة",
+  assign: "تغيير اللون المأخوذ من الصورة",
+  reset: "إعادة إلى اللون المقترح",
   revert: "تراجع عن تغيير",
 };
 /** A WCAG level as a designer reads it. Never a color alone: the page shows an icon beside it. */
@@ -102,7 +102,7 @@ export const LEVEL_NAMES: Record<string, string> = {
   AAA: "AAA",
   AA: "AA",
   AA18: "للنص الكبير فقط",
-  UI: "يكفي للرسوم والعناصر",
+  UI: "يكفي للأيقونات والحدود",
   fail: "أقل من المطلوب",
 };
 
@@ -188,12 +188,12 @@ export const newSample = (): SampleState => ({
 });
 
 /** The interactive preview's sample screens. */
-export const SCENES = ["لوحة المتابعة", "الإعدادات", "المتجر", "قراءة بلغتين", "حالات العناصر"] as const;
+export const SCENES = ["لوحة التحكم", "الإعدادات", "المتجر", "مقال بلغتين", "حالات العناصر"] as const;
 /** The preview's widths in CSS pixels: the stage's own width, a tablet and a phone. */
 export const WIDTHS = [0, 768, 390] as const;
 export const WIDTH_NAMES = ["سطح المكتب", "جهاز لوحي", "هاتف"] as const;
 /** Typical vision, then Rust's color-vision previews in the order `visions` answers them. */
-export const VISIONS = ["رؤية عادية", "عمى الأحمر (Protanopia)", "عمى الأخضر (Deuteranopia)", "عمى الأزرق (Tritanopia)", "عمى الألوان الكلي (Achromatopsia)"] as const;
+export const VISIONS = ["بلا محاكاة", "عمى الأحمر (Protanopia)", "عمى الأخضر (Deuteranopia)", "عمى الأزرق (Tritanopia)", "عمى الألوان الكلي (Achromatopsia)"] as const;
 
 /** The pairs Rust checks that one part of the preview shows, in Rust's order. A part names the
  *  roles it paints (`uses`), the role it fills itself with, if any (`own`), and the role painted

@@ -2,12 +2,13 @@
   // A select button whose list drops in the window's own layer, as glass, following the theme.
   // Closed, the arrow keys open it. Open, they move a highlight without choosing; Enter or a click
   // chooses, Escape closes and keeps the current value. Focus stays on the button throughout and the
-  // highlighted option is announced through aria-activedescendant.
+  // highlighted option is announced through aria-activedescendant. On a phone the list is a menu on the bottom edge.
+  import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import Icon from "./Icon.svelte";
 
-  let { options, value, onchange, raw = false, label = "", width = 0 }: {
-    options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; width?: number;
+  let { options, value, onchange, raw = false, label = "", width = 0, grow = false }: {
+    options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; width?: number; /** Takes the room its row has left. */ grow?: boolean;
   } = $props();
   const id = `select-${Math.random().toString(36).slice(2, 8)}`;
   let open = $state(false);
@@ -18,7 +19,12 @@
   let list = $state<HTMLElement>();
   const text = (o: string) => (raw ? o : t(o));
 
-  function show() {
+  async function show() {
+    if (app.phone) {
+      const i = await app.choose(label || (options[value] ?? ""), options.map((o, k) => ({ label: text(o), raw: true, on: k === value })));
+      if (i != null) choose(i);
+      return;
+    }
     const bounds = root.getBoundingClientRect();
     above = innerHeight - bounds.bottom < Math.min(300, options.length * 40 + 16) && bounds.top > innerHeight - bounds.bottom;
     available = Math.max(60, (above ? bounds.top : innerHeight - bounds.bottom) - 12);
@@ -62,11 +68,11 @@
 
 <svelte:window onpointerdown={outside} />
 
-<div class="select" bind:this={root} style:min-width={width ? width + "px" : undefined}>
+<div class="select" class:grow bind:this={root} style:min-width={width ? width + "px" : undefined}>
   <button
     class="pill trigger"
     role="combobox"
-    aria-haspopup="listbox"
+    aria-haspopup={app.phone ? "menu" : "listbox"}
     aria-expanded={open}
     aria-controls={open ? id : undefined}
     aria-activedescendant={open ? `${id}-${active}` : undefined}
@@ -94,6 +100,10 @@
   .select {
     position: relative;
     display: inline-block;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
   }
   .trigger {
     width: 100%;

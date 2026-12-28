@@ -43,7 +43,7 @@
       void registration.then((unlisten) => unlisten());
     };
   });
-  const modeLabel = $derived(app.sharing ? "مشاركة الشاشة نشطة" : app.ws?.useWaylandScreenSharing ? "العدسة الحية جاهزة للاتصال" : "منتقي النظام");
+  const modeLabel = $derived(app.sharing ? "مشاركة الشاشة نشطة" : app.ws?.useWaylandScreenSharing ? "العدسة المكبّرة جاهزة" : "قطّارة النظام");
 </script>
 
 <!-- The bar follows the reading direction like the rest of the window: in Arabic the name and the
@@ -61,13 +61,13 @@
   </button>
   {#if app.portal}
     <!-- Wayland only: which eyedropper F8 opens, and the state of screen sharing. -->
-    <button class="pill mode" class:sharing={app.sharing} onclick={() => (app.captureMenu = {})} title={t(modeLabel)} aria-label="{t('وضع الالتقاط')} · {t(modeLabel)}">
+    <button class="pill mode" class:sharing={app.sharing} onclick={() => (app.captureMenu = {})} title={t(modeLabel)} aria-label="{t('طريقة الالتقاط')} · {t(modeLabel)}">
       <Icon name="settings" size={16} />
       <span>{t(modeLabel)}</span>
     </button>
   {/if}
-  {#if app.ws}<span class="save-state" class:failed={app.saveFailure} aria-live="polite" title={t("حالة المكتبة")}>
-    {app.saveFailure ? t("تعذّر حفظ المكتبة") : app.saving ? t("جارٍ الحفظ…") : t("محفوظ محلياً")}
+  {#if app.ws}<span class="save-state" class:failed={app.saveFailure} aria-live="polite" title={t("حالة الحفظ")}>
+    {app.saveFailure ? t("تعذّر حفظ المكتبة") : app.saving ? t("جارٍ الحفظ…") : t("محفوظ على جهازك")}
   </span>{/if}
   <div class="grow" data-tauri-drag-region></div>
   <button class="round" disabled={!app.pageSteps?.canUndo && !app.canUndo} onclick={() => app.undo()} title={t("تراجع · Ctrl+Z")} aria-label={t("تراجع · Ctrl+Z")}>

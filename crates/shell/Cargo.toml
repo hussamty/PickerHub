@@ -1,6 +1,6 @@
 [package]
 name = "pickerhub-shell"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 edition = "2024"
 license = "MIT"
 description = "What PickerHub's desktop app and phone companion share: the open library, its edits, and the commands their interface calls"

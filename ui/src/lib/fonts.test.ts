@@ -50,7 +50,7 @@ describe("wording", () => {
     expect(verdict(run({ identity: "ambiguous" }))[1]).toEqual([]);
     expect(verdict(run({ identity: "ambiguous", reasons: ["sharedLetterforms"] }))[1]).toEqual(["Cairo"]);
     expect(verdict(run({ identity: "unknown" }))[1]).toEqual([]);
-    expect(verdict(run({ identity: "unknown", candidates: [] }))[0]).toBe("لا خط لديك يغطي هذا النص");
+    expect(verdict(run({ identity: "unknown", candidates: [] }))[0]).toBe("لا يوجد لديك خط فيه كل هذه الحروف");
     expect(verdict(run({ identity: "insufficient", candidates: [] }))[1]).toEqual([]);
   });
   it("says how an alternative differs", () => {

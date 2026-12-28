@@ -12,6 +12,7 @@
   import Toggle from "./Toggle.svelte";
   import Choice from "./Choice.svelte";
   import Icon from "./Icon.svelte";
+  import UpdateCheck from "./UpdateCheck.svelte";
   let space = $state<{ used: number; limit: number; unused: number } | null>(null);
   ipc.boardUsage().then((v) => (space = v)).catch(() => {});
   async function tidy() {
@@ -19,40 +20,16 @@
     try {
       const freed = await ipc.boardTidy();
       space = await ipc.boardUsage();
-      app.toast("حُرّر {0} ميغابايت", undefined, [(freed / 1048576).toFixed(1)]);
+      app.toast("وُفّرت مساحة {0} ميغابايت", undefined, [(freed / 1048576).toFixed(1)]);
     } catch (e) { app.fail(e); }
   }
 
   const ws = $derived(app.ws!);
   let limit = $state(app.ws?.limit ?? 32);
 
-  // Updates: only builds made with the release key can update themselves (src-tauri/src/update.rs).
-  type Offer = { version: string; current: string; notes: string | null; date: string | null };
-  let updates = $state<{ supported: boolean; busy: boolean; checked: boolean; offer: Offer | null }>({ supported: false, busy: false, checked: false, offer: null });
-  ipc.updateSupported().then((v) => (updates.supported = v)).catch(() => {});
   // Closing to the tray is offered only where a tray icon exists to bring the window back.
   let tray = $state(false);
   ipc.trayAvailable().then((v) => (tray = v)).catch(() => {});
-  async function check() {
-    updates.busy = true;
-    try {
-      updates.offer = await ipc.updateCheck();
-      updates.checked = true;
-    } catch (e) {
-      app.fail(e);
-    }
-    updates.busy = false;
-  }
-  async function install() {
-    if (!(await app.confirm("تثبيت التحديث", "يُعاد تشغيل PickerHub بعد التثبيت، وتبقى مكتبتك كما هي", false, "تثبيت وإعادة تشغيل"))) return;
-    updates.busy = true;
-    try {
-      await ipc.updateInstall();
-    } catch (e) {
-      app.fail(e);
-    }
-    updates.busy = false;
-  }
   async function exportBackup() {
     try {
       if (await ipc.backupExport()) app.toast("حُفظ الملف");
@@ -61,7 +38,7 @@
     }
   }
   async function restore() {
-    if (!(await app.confirm("استعادة نسخة احتياطية", "تحلّ النسخة محل مكتبتك وباقة اليوم، بعد حفظ نسخة من مكتبتك الحالية", true, "استعادة"))) return;
+    if (!(await app.confirm("استعادة نسخة احتياطية", "تحل النسخة محل كل ما في مكتبتك، بعد حفظ نسخة من مكتبتك الحالية", true, "استعادة"))) return;
     try {
       const s = await ipc.backupRestore();
       if (s) {
@@ -81,11 +58,11 @@
       { id: "appearance", label: "المظهر والحركة", icon: "sun" },
       tray ? { id: "window", label: "النافذة", icon: "square" } : null,
       { id: "picker", label: "القطّارة", icon: "color-picker" },
-      { id: "daily", label: "باقة اليوم", icon: "sparkles" },
+      { id: "daily", label: "لوحة اليوم", icon: "sparkles" },
       { id: "boards", label: "لوحات الإلهام", icon: "layout-board" },
-      { id: "library", label: "المكتبة المحلية", icon: "folder" },
+      { id: "library", label: "المكتبة على هذا الجهاز", icon: "folder" },
       { id: "updates", label: "التحديثات", icon: "refresh" },
-      { id: "support", label: "الدعم والتشخيص", icon: "history" },
+      { id: "support", label: "المساعدة وحل المشكلات", icon: "history" },
     ].filter((s) => s !== null),
   );
   let current = $state(remembered);
@@ -149,19 +126,19 @@
         <div class="line"><span>{t("اللغة")}</span>
           <Choice options={["العربية", "English"]} value={ws.language === "en" ? 1 : 0} onchange={(i) => app.setting("language", i ? "en" : "ar")} raw label="اللغة" />
         </div>
-        <Toggle label="اتباع مظهر النظام" checked={ws.followSystemTheme} onchange={(v) => app.setting("followSystemTheme", v)} />
+        <Toggle label="مثل مظهر الجهاز" checked={ws.followSystemTheme} onchange={(v) => app.setting("followSystemTheme", v)} />
         <div class="line" class:inactive={ws.followSystemTheme}><span>{t("المظهر")}</span>
           <Choice options={["داكن", "فاتح"]} value={app.theme === "light" ? 1 : 0} disabled={ws.followSystemTheme} onchange={(i) => app.setting("theme", i ? "light" : "dark")} label="المظهر" />
         </div>
         <Toggle label="تكبير النص" checked={!!ws.comfortableText} onchange={(value) => app.setting("comfortableText", value)} />
         <Toggle label="تقليل الحركة" checked={ws.reduceMotion} onchange={(v) => app.setting("reduceMotion", v)} />
-        <Toggle label="تقليل الشفافية" checked={ws.reduceTransparency} onchange={(v) => app.setting("reduceTransparency", v)} />
-        <Toggle label="خلفية محايدة" hint="خلفية سادة في كل الأدوات. أدوات الحكم على اللون تستخدمها دائماً." checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
-        <Toggle label="تثبيت قائمة الأدوات" checked={!!ws.pinnedNavigation} onchange={(value) => app.setting("pinnedNavigation", value)} />
-        <Toggle label="مؤشر اليد المخصص" checked={!!ws.customCursor} onchange={(value) => app.setting("customCursor", value)} />
-        <Toggle label="زجاج كامل" hint="تمويه حي خلف اللوحات، قد يُبطئ الأجهزة الأضعف" checked={!!ws.fullGlass} onchange={(v) => app.setting("fullGlass", v)} />
+        <Toggle label="تقليل شفافية الواجهة" checked={ws.reduceTransparency} onchange={(v) => app.setting("reduceTransparency", v)} />
+        <Toggle label="خلفية سادة" hint="خلفية بلا ألوان في كل الصفحات، لتحكم على اللون بدقة." checked={!!ws.neutralCanvas} onchange={(value) => app.setting("neutralCanvas", value)} />
+        <Toggle label="إبقاء قائمة الأدوات مفتوحة" checked={!!ws.pinnedNavigation} onchange={(value) => app.setting("pinnedNavigation", value)} />
+        <Toggle label="مؤشر يد خاص بالتطبيق" checked={!!ws.customCursor} onchange={(value) => app.setting("customCursor", value)} />
+        <Toggle label="تأثير الزجاج الكامل" hint="ضبابية خلف النوافذ الزجاجية، وقد تُبطئ الأجهزة الضعيفة" checked={!!ws.fullGlass} onchange={(v) => app.setting("fullGlass", v)} />
       {:else if section === "daily"}
-        <Toggle label="ظرف مغلق كل صباح" hint="تفتح لوحة اليوم من ظرفها مرة واحدة في اليوم" checked={!!ws.dailyEnvelope} onchange={(v) => app.setting("dailyEnvelope", v)} />
+        <Toggle label="لوحة اليوم داخل ظرف" hint="تفتح الظرف بنفسك مرة كل يوم لترى اللوحة" checked={!!ws.dailyEnvelope} onchange={(v) => app.setting("dailyEnvelope", v)} />
         {#if collection.weekly}
           <Toggle label="سبع لوحات جديدة كل أسبوع" hint="ملف واحد صغير موقّع من صفحة المشروع على GitHub. لا حساب ولا معرّف، ولا يُرسل شيء عنك أو عن مكتبتك. يرى GitHub عنوان جهازك على الإنترنت كما في أي تنزيل." checked={ws.weeklyPalettes === "on"} onchange={(v) => collection.setWeekly(v)} />
         {:else}
@@ -170,29 +147,29 @@
       {:else if section === "boards"}
         {#if space}
           <div class="line"><span>{t("صور لوحات الإلهام")}<br /><span class="muted small">{t("تُحفظ بجانب مكتبتك: {0} من {1} ميغابايت", (space.used / 1048576).toFixed(space.used < 10485760 ? 1 : 0), Math.round(space.limit / 1048576))}</span></span></div>
-          <div class="line"><span>{t("صور لا تظهر في أي لوحة")}<br /><span class="muted small">{t(space.unused ? "{0} ميغابايت. تُحذف وحدها بعد شهر، ويمكنك حذفها الآن." : "لا شيء", (space.unused / 1048576).toFixed(1))}</span></span>
+          <div class="line"><span>{t("صور غير مستخدمة")}<br /><span class="muted small">{t(space.unused ? "{0} ميغابايت. تُحذف وحدها بعد شهر، ويمكنك حذفها الآن." : "لا شيء", (space.unused / 1048576).toFixed(1))}</span></span>
             <button class="pill" disabled={!space.unused} onclick={tidy}>{t("حذفها الآن")}</button></div>
         {/if}
       {:else if section === "window"}
-        <Toggle label="الإغلاق إلى شريط النظام" hint="يبقى PickerHub يعمل، وتنهيه من قائمة أيقونته" checked={!!ws.minimizeToTray} onchange={(v) => app.setting("minimizeToTray", v)} />
+        <Toggle label="إبقاء التطبيق يعمل بعد إغلاق النافذة" hint="يبقى في شريط النظام، وتنهيه من قائمة أيقونته" checked={!!ws.minimizeToTray} onchange={(v) => app.setting("minimizeToTray", v)} />
       {:else if section === "picker"}
         <Toggle label="نسخ اللون تلقائياً بعد الالتقاط" checked={ws.autoCopy} onchange={(v) => app.setting("autoCopy", v)} />
-        <div class="line"><span>{t("صيغة النسخ")}</span>
-          <Choice options={COPY_FORMATS} value={COPY_FORMATS.indexOf(ws.copyFormat)} onchange={(i) => app.setting("copyFormat", COPY_FORMATS[i])} raw label="صيغة النسخ" />
+        <div class="line"><span>{t("رمز اللون عند النسخ")}</span>
+          <Choice options={COPY_FORMATS} value={COPY_FORMATS.indexOf(ws.copyFormat)} onchange={(i) => app.setting("copyFormat", COPY_FORMATS[i])} raw label="رمز اللون عند النسخ" />
         </div>
         {#if ws.copyFormat === "HEX"}
           <Toggle label="أحرف HEX كبيرة" checked={ws.hexUppercase} onchange={(v) => app.setting("hexUppercase", v)} />
-          <Toggle label="تضمين #" checked={ws.hexPrefix} onchange={(v) => app.setting("hexPrefix", v)} />
+          <Toggle label="إظهار علامة #" checked={ws.hexPrefix} onchange={(v) => app.setting("hexPrefix", v)} />
         {/if}
         <Toggle label="اختصار عام من أي نافذة" checked={ws.globalShortcut} onchange={(v) => app.setting("globalShortcut", v)} />
         {#if ws.globalShortcut}
           <div class="line"><span>{t("الاختصار")}</span>
             <Choice options={SHORTCUTS} value={SHORTCUTS.indexOf(ws.shortcut)} onchange={(i) => app.setting("shortcut", SHORTCUTS[i])} raw label="الاختصار" />
           </div>
-          <Toggle label="التقاط سريع" hint="ينسخ اللون دون إظهار النافذة" checked={ws.quickPick} onchange={(v) => app.setting("quickPick", v)} />
+          <Toggle label="التقاط سريع" hint="ينسخ اللون فوراً دون فتح النافذة" checked={ws.quickPick} onchange={(v) => app.setting("quickPick", v)} />
         {/if}
         {#if app.platform === "linux" && app.session === "wayland"}
-          <Toggle label="العدسة الحية عبر مشاركة الشاشة" hint="تكبير حي وتنقّل بين النوافذ أثناء الالتقاط" checked={ws.useWaylandScreenSharing} onchange={(v) => app.setting("useWaylandScreenSharing", v)} />
+          <Toggle label="العدسة المكبّرة عبر مشاركة الشاشة" hint="تكبير مباشر وتنقّل بين النوافذ أثناء الالتقاط" checked={ws.useWaylandScreenSharing} onchange={(v) => app.setting("useWaylandScreenSharing", v)} />
           {#if app.sharing}
             <div class="row"><button class="pill" onclick={() => ipc.stopSharing()}>{t("إنهاء مشاركة الشاشة")}</button></div>
           {/if}
@@ -209,7 +186,7 @@
           </dl>
         </div>
       {:else if section === "library"}
-        <div class="line"><label for="history-limit">{t("عدد العناصر المحفوظة")}</label>
+        <div class="line"><label for="history-limit">{t("عدد الألوان المحفوظة")}</label>
           <span class="limit">
             <input id="history-limit" class="field code" type="number" min="1" max="256" bind:value={limit} />
             <button class="pill" onclick={() => app.setting("limit", Math.max(1, Math.min(256, Math.round(limit))))}>{t("تطبيق")}</button>
@@ -220,31 +197,14 @@
           <button class="pill" onclick={restore}><Icon name="upload" size={16} />{t("استعادة نسخة احتياطية")}</button>
         </div>
       {:else if section === "updates"}
-        {#if updates.supported}
-          <div class="row">
-            <button class="pill" disabled={updates.busy} onclick={check}><Icon name="refresh" size={16} />{t(updates.busy && !updates.offer ? "جارٍ التحقق…" : "التحقق من التحديثات")}</button>
-            {#if updates.offer}
-              <button class="pill pill-accent" disabled={updates.busy} onclick={install}>{t("تثبيت {0} وإعادة التشغيل", updates.offer.version)}</button>
-            {/if}
-          </div>
-          <div aria-live="polite">
-            {#if updates.offer}
-              <p class="small">{t("الإصدار {0} متاح. نسختك {1}.", updates.offer.version, updates.offer.current)}</p>
-              {#if updates.offer.notes}<p class="muted small notes" dir="auto">{updates.offer.notes}</p>{/if}
-            {:else if updates.checked}
-              <p class="muted small">{t("لديك أحدث إصدار")}</p>
-            {/if}
-          </div>
-        {:else}
-          <p class="muted small">{t("نزّل الإصدارات الجديدة من صفحة المشروع")}</p>
-        {/if}
+        <UpdateCheck />
         <p class="muted small code">PickerHub {app.version}</p>
       {:else}
-        <Toggle label="تسجيل الأخطاء والتوقيتات محلياً" checked={ws.diagnosticsEnabled} onchange={(v) => app.setting("diagnosticsEnabled", v)} />
+        <Toggle label="تسجيل الأخطاء على هذا الجهاز" checked={ws.diagnosticsEnabled} onchange={(v) => app.setting("diagnosticsEnabled", v)} />
         <div class="row">
-          <button class="pill" onclick={async () => { try { if (await ipc.supportReport()) app.toast("حُفظ الملف"); } catch (e) { app.fail(e); } }}><Icon name="download" size={16} />{t("تنزيل تقرير الدعم")}</button>
+          <button class="pill" onclick={async () => { try { if (await ipc.supportReport()) app.toast("حُفظ الملف"); } catch (e) { app.fail(e); } }}><Icon name="download" size={16} />{t("حفظ تقرير عن المشكلة")}</button>
         </div>
-        <p class="muted small">{t("لا يتضمن التقرير ألوانك أو صورك أو مسارات ملفاتك")}</p>
+        <p class="muted small">{t("لا يحتوي التقرير ألوانك ولا صورك ولا أسماء ملفاتك")}</p>
         <p class="muted small code">PickerHub {app.version} · {app.platform}{app.session ? " · " + app.session : ""}</p>
       {/if}
     </div>
@@ -354,11 +314,6 @@
   .small {
     font-size: var(--text-label);
     margin: 4px 0 0;
-  }
-  .notes {
-    white-space: pre-line;
-    max-height: 8em;
-    overflow-y: auto;
   }
   .keys {
     margin-top: 12px;

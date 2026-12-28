@@ -20,7 +20,8 @@
   import WayRow from "./WayRow.svelte";
 
   const tools = app.tools;
-  const HEIGHT = 340, PAD = 26;
+  const PAD = 26;
+  const HEIGHT = $derived(app.compact ? 240 : 340);
   let width = $state(0);
   let frame = $state<HTMLElement>();
   let words = $state<HTMLElement>();
@@ -99,9 +100,9 @@
   }
   interface Way { key: string; label: string; detail: string; bg: string; fg: string; ratio: number; apply: () => void }
   const PLACES: [number, number, string][] = [
-    [0, 0, "أعلى البداية"], [0.5, 0, "أعلى الوسط"], [1, 0, "أعلى النهاية"],
-    [0, 0.5, "وسط البداية"], [0.5, 0.5, "الوسط"], [1, 0.5, "وسط النهاية"],
-    [0, 1, "أسفل البداية"], [0.5, 1, "أسفل الوسط"], [1, 1, "أسفل النهاية"],
+    [0, 0, "أعلى اليمين"], [0.5, 0, "أعلى الوسط"], [1, 0, "أعلى اليسار"],
+    [0, 0.5, "وسط اليمين"], [0.5, 0.5, "الوسط"], [1, 0.5, "وسط اليسار"],
+    [0, 1, "أسفل اليمين"], [0.5, 1, "أسفل الوسط"], [1, 1, "أسفل اليسار"],
   ];
   const ways = $derived.by<Way[]>(() => {
     if (!ground || !reading || pass) return [];
@@ -112,8 +113,8 @@
       const r = read(under, fg, opacity, needs, o)!;
       out.push({ key: "o" + hex, label: t(label), detail: `${hex} · ${Math.round(o.alpha * 100)}%`, bg: r.worst.hex, fg, ratio: r.worst.ratio, apply: () => (backdrop.overlay = o) });
     };
-    overlay("#000000", "طبقة سوداء تحت النص");
-    overlay("#FFFFFF", "طبقة بيضاء تحت النص");
+    overlay("#000000", "خلفية سوداء شفافة تحت النص");
+    overlay("#FFFFFF", "خلفية بيضاء شفافة تحت النص");
     for (const [hex, label] of [["#FFFFFF", "نص أبيض"], ["#111111", "نص داكن"]] as const) {
       const r = read(under, hex, opacity, needs, backdrop.overlay)!;
       if (r.worst.ratio >= needs) out.push({ key: "t" + hex, label: t(label), detail: `${fg} → ${hex}`, bg: r.worst.hex, fg: hex, ratio: r.worst.ratio, apply: () => (app.contrastFg = hex) });
@@ -185,92 +186,117 @@
   const setOverlay = (change: Partial<Overlay>) => (backdrop.overlay = { hex: "#000000", alpha: 0.4, ...backdrop.overlay, ...change });
 </script>
 
-<div class="grid">
-  <div class="col">
-    <section class="preview" bind:this={frame} bind:clientWidth={width} style:height="{HEIGHT}px" style:background aria-label={t("معاينة")}>
-      {#if backdrop.overlay}<span class="over" style:background={backdrop.overlay.hex} style:opacity={backdrop.overlay.alpha}></span>{/if}
-      <canvas class="marks" bind:this={marks} class:on={backdrop.marked} aria-hidden="true"></canvas>
-      {#if ground}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-        <div class="words" role="group" tabindex="0" aria-label={t("النص. حرّكه بالأسهم أو بالسحب.")} bind:this={words} style:left="{left}px" style:top="{top}px" style:max-width="{Math.max(0, width - PAD * 2)}px" style:color={fg} style:opacity
-          onkeydown={keys}
-          onpointerdown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, at: backdrop.place }; }}
-          onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
-          <!-- One size throughout: the requirement depends on it, so a smaller line would need its own. -->
-          <h2 style:font-size="{tools.textSize}px" style:font-weight={tools.weight}>{t("تصميم واضح للجميع")}<br />{t("هكذا يظهر النص على هذه الخلفية")}</h2>
-        </div>
-        {#if reading}<span class="worst" class:fail={!pass} style:left="{reading.worst.x}px" style:top="{reading.worst.y}px" aria-hidden="true"></span>{/if}
-      {:else}
-        <label class="empty"><Icon name="photo" size={30} /><b>{t(backdrop.kind === "gradient" ? "لا تدرج محفوظ بعد" : "اختر صورة لاختبار النص عليها")}</b>
-          {#if backdrop.kind === "picture"}<span class="desk">{t("أو أفلتها هنا")}</span><input type="file" accept={PICTURES} onchange={(e) => take(e.currentTarget.files?.[0])} />{/if}
-        </label>
-      {/if}
-    </section>
-    <section class="glass card">
-      {#if backdrop.kind === "picture"}
-        <div class="line">
-          <label class="pill file"><Icon name="upload" size={16} />{t(backdrop.picture ? "تغيير الصورة" : "اختيار صورة")}<input type="file" accept={PICTURES} onchange={(e) => { take(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
-          {#if images.result}<button class="pill" onclick={fromAnalysis}><Icon name="photo" size={16} />{t("الصورة المحللة")}</button>{/if}
-        </div>
-      {:else if gradients.length}
-        <div class="line">
-          <span class="muted">{t("التدرج")}</span>
-          <Select options={gradients.map((g) => g.name || t("تدرج جديد"))} raw value={Math.max(0, gradients.findIndex((g) => g.id === gradient?.id))} onchange={(i) => (backdrop.gradient = gradients[i])} label={t("التدرج")} width={200} />
-        </div>
-      {:else}
-        <button class="pill" onclick={() => (app.page = 4)}>{t("فتح محرّر التدرجات")}</button>
-      {/if}
+{#snippet sample()}
+  <section class="preview" bind:this={frame} bind:clientWidth={width} style:height="{HEIGHT}px" style:background aria-label={t("معاينة")}>
+    {#if backdrop.overlay}<span class="over" style:background={backdrop.overlay.hex} style:opacity={backdrop.overlay.alpha}></span>{/if}
+    <canvas class="marks" bind:this={marks} class:on={backdrop.marked} aria-hidden="true"></canvas>
+    {#if ground}
+      <!-- Its place goes by its size, so it shows once it has been measured. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div class="words" role="group" tabindex="0" aria-label={t("النص. حرّكه بالأسهم أو بالسحب.")} bind:this={words} style:left="{left}px" style:top="{top}px" style:max-width="{Math.max(0, width - PAD * 2)}px" style:color={fg} style:opacity style:visibility={size[0] ? null : "hidden"}
+        onkeydown={keys}
+        onpointerdown={(e) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, at: backdrop.place }; }}
+        onpointermove={move} onpointerup={() => (drag = null)} onpointercancel={() => (drag = null)}>
+        <!-- One size throughout: the requirement depends on it, so a smaller line would need its own. -->
+        <h2 style:font-size="{tools.textSize}px" style:font-weight={tools.weight}>{t("تصميم واضح للجميع")}<br />{t("هكذا يظهر النص على هذه الخلفية")}</h2>
+      </div>
+      {#if reading}<span class="worst" class:fail={!pass} style:left="{reading.worst.x}px" style:top="{reading.worst.y}px" aria-hidden="true"></span>{/if}
+    {:else}
+      <label class="empty"><Icon name="photo" size={30} /><b>{t(backdrop.kind === "gradient" ? "لا تدرج محفوظ بعد" : "اختر صورة لاختبار النص عليها")}</b>
+        {#if backdrop.kind === "picture"}<span class="desk">{t("أو أفلتها هنا")}</span><input type="file" accept={PICTURES} onchange={(e) => take(e.currentTarget.files?.[0])} />{/if}
+      </label>
+    {/if}
+  </section>
+{/snippet}
+{#snippet grounds()}
+  <section class="glass card">
+    {#if backdrop.kind === "picture"}
       <div class="line">
-        <span class="muted">{t("لون النص")}</span>
-        <ColorField id="contrast-fg" hex={fg} label="لون النص" behind={reading?.worst.hex ?? "#FFFFFF"} grow oninput={(h) => (app.contrastFg = h)} onchange={(h) => (app.contrastFg = h)} />
+        <label class="pill file"><Icon name="upload" size={16} />{t(backdrop.picture ? "تغيير الصورة" : "اختيار صورة")}<input type="file" accept={PICTURES} onchange={(e) => { take(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} /></label>
+        {#if images.result}<button class="pill" onclick={fromAnalysis}><Icon name="photo" size={16} />{t("الصورة المفتوحة في «ألوان من صورة»")}</button>{/if}
+      </div>
+    {:else if gradients.length}
+      <div class="line">
+        <span class="muted">{t("التدرج")}</span>
+        <Select options={gradients.map((g) => g.name || t("تدرج جديد"))} raw value={Math.max(0, gradients.findIndex((g) => g.id === gradient?.id))} onchange={(i) => (backdrop.gradient = gradients[i])} label={t("التدرج")} width={200} />
+      </div>
+    {:else}
+      <button class="pill" onclick={() => (app.page = 4)}>{t("فتح تدرج الألوان")}</button>
+    {/if}
+    <div class="line">
+      <span class="muted">{t("لون النص")}</span>
+      <ColorField id="contrast-fg" hex={fg} label="لون النص" behind={reading?.worst.hex ?? "#FFFFFF"} grow oninput={(h) => (app.contrastFg = h)} onchange={(h) => (app.contrastFg = h)} />
+    </div>
+    <label class="slider-row">
+      <span class="muted">{t("الظهور")}</span>
+      <input type="range" min="0" max="100" bind:value={tools.opacity} />
+      <span class="code val">{tools.opacity}%</span>
+    </label>
+    <label class="check"><input class="tick" type="checkbox" bind:checked={backdrop.marked} />{t("إظهار الأماكن غير الواضحة")}</label>
+  </section>
+{/snippet}
+{#snippet answer(r: NonNullable<typeof reading>)}
+  <Verdict {pass} ratio={r.worst.ratio} {needs} detail={pass ? t("النص واضح فوق كل أجزاء الخلفية ({0})", level) : t("النص واضح فوق {0}% من الخلفية فقط", Math.floor(r.passing * 100))} />
+  <p class="where"><span class="chip" style:background={r.worst.hex}></span><span class="muted">{t("لون الخلفية في هذا المكان")}</span> <button class="code" onclick={() => app.copy(r.worst.hex)}>{r.worst.hex}</button></p>
+  {#if ways.length}
+    <div class="ways">{#each ways as way (way.key)}<WayRow bg={way.bg} fg={way.fg} label={way.label} detail={way.detail} ratio={way.ratio} onclick={way.apply} />{/each}</div>
+  {:else if !pass}<p class="muted">{t("لا تكفي خلفية شفافة ولا نقل النص. اختر لون نص أفتح أو أغمق.")}</p>{/if}
+{/snippet}
+{#snippet over()}
+  <section class="glass card">
+    <div class="line"><b>{t("خلفية شفافة تحت النص")}</b>
+      {#if backdrop.overlay}<span class="end"><button class="pill" onclick={() => (backdrop.overlay = null)}><Icon name="x" size={15} />{t("إزالة الخلفية الشفافة")}</button></span>{/if}
+    </div>
+    {#if backdrop.overlay}
+      <div class="line">
+        <span class="muted">{t("اللون")}</span>
+        <ColorField hex={backdrop.overlay.hex} label="لون الخلفية الشفافة" grow oninput={(hex) => setOverlay({ hex })} onchange={(hex) => setOverlay({ hex })} />
       </div>
       <label class="slider-row">
-        <span class="muted">{t("الشفافية")}</span>
-        <input type="range" min="0" max="100" bind:value={tools.opacity} />
-        <span class="code val">{tools.opacity}%</span>
+        <span class="muted">{t("الكثافة")}</span>
+        <input type="range" min="0" max="100" value={Math.round(backdrop.overlay.alpha * 100)} oninput={(e) => setOverlay({ alpha: +e.currentTarget.value / 100 })} />
+        <span class="code val">{Math.round(backdrop.overlay.alpha * 100)}%</span>
       </label>
-      <label class="check"><input class="tick" type="checkbox" bind:checked={backdrop.marked} />{t("إظهار الأماكن التي لا يُقرأ فيها النص")}</label>
-    </section>
-  </div>
+      <pre class="code" dir="ltr">{css}</pre>
+      <button class="pill copy" onclick={() => app.copy(css, true)}><Icon name="copy" size={16} />{t("نسخ CSS")}</button>
+    {:else}
+      <p class="muted">{t("لون شفاف بين الصورة والنص يجعل النص أوضح. نقترح أخف درجة تكفي.")}</p>
+      <button class="pill copy" onclick={() => setOverlay({})}><Icon name="plus" size={16} />{t("إضافة خلفية شفافة")}</button>
+    {/if}
+  </section>
+{/snippet}
+{#snippet standard()}
+  <Choice options={["AA (المعتاد)", "AAA (الأعلى)"]} value={level === "AAA" ? 1 : 0} onchange={(i) => (tools.contrastTarget = i === 1 ? 7 : 4.5)} label="المستوى" />
+{/snippet}
 
-  <div class="col">
-    <section class="glass card">
-      <div class="line">
-        <b>{t("أصعب موضع تحت النص")}</b>
-        <span class="end"><Choice options={["AA", "AAA"]} raw value={level === "AAA" ? 1 : 0} onchange={(i) => (tools.contrastTarget = i === 1 ? 7 : 4.5)} label="الهدف" /></span>
-      </div>
-      <TextUse />
-      {#if reading}
-        <Verdict {pass} ratio={reading.worst.ratio} {needs} detail={pass ? t("كل ما تحت النص يحقق {0}", level) : t("يصلح {0}% مما تحت النص فقط", Math.floor(reading.passing * 100))} />
-        <p class="where"><span class="chip" style:background={reading.worst.hex}></span><span class="muted">{t("لون الخلفية هناك")}</span> <button class="code" onclick={() => app.copy(reading!.worst.hex)}>{reading.worst.hex}</button></p>
-        {#if ways.length}
-          <div class="ways">{#each ways as way (way.key)}<WayRow bg={way.bg} fg={way.fg} label={way.label} detail={way.detail} ratio={way.ratio} onclick={way.apply} />{/each}</div>
-        {:else if !pass}<p class="muted">{t("لا تكفي طبقة ولا موضع لهذا اللون. اختر لون نص أفتح أو أغمق.")}</p>{/if}
-      {/if}
-    </section>
-    <section class="glass card">
-      <div class="line"><b>{t("طبقة تحت النص")}</b>
-        {#if backdrop.overlay}<span class="end"><button class="pill" onclick={() => (backdrop.overlay = null)}><Icon name="x" size={15} />{t("إزالة الطبقة")}</button></span>{/if}
-      </div>
-      {#if backdrop.overlay}
+{#if app.compact}
+  {@render sample()}
+  {#if reading}<section class="flat" aria-labelledby="least"><b id="least">{t("أقل مكان وضوحاً تحت النص")}</b>{@render answer(reading)}</section>{/if}
+  {@render grounds()}
+  <section class="glass card">
+    {@render standard()}
+    <TextUse />
+  </section>
+  {@render over()}
+{:else}
+  <div class="grid">
+    <div class="col">
+      {@render sample()}
+      {@render grounds()}
+    </div>
+    <div class="col">
+      <section class="glass card">
         <div class="line">
-          <span class="muted">{t("اللون")}</span>
-          <ColorField hex={backdrop.overlay.hex} label="لون الطبقة" grow oninput={(hex) => setOverlay({ hex })} onchange={(hex) => setOverlay({ hex })} />
+          <b>{t("أقل مكان وضوحاً تحت النص")}</b>
+          <span class="end">{@render standard()}</span>
         </div>
-        <label class="slider-row">
-          <span class="muted">{t("الكثافة")}</span>
-          <input type="range" min="0" max="100" value={Math.round(backdrop.overlay.alpha * 100)} oninput={(e) => setOverlay({ alpha: +e.currentTarget.value / 100 })} />
-          <span class="code val">{Math.round(backdrop.overlay.alpha * 100)}%</span>
-        </label>
-        <pre class="code" dir="ltr">{css}</pre>
-        <button class="pill copy" onclick={() => app.copy(css, true)}><Icon name="copy" size={16} />{t("نسخ CSS")}</button>
-      {:else}
-        <p class="muted">{t("لون شفاف فوق الصورة يوحّد ما تحت النص. نقترح أخفّ طبقة تكفي.")}</p>
-        <button class="pill copy" onclick={() => setOverlay({})}><Icon name="plus" size={16} />{t("إضافة طبقة")}</button>
-      {/if}
-    </section>
+        <TextUse />
+        {#if reading}{@render answer(reading)}{/if}
+      </section>
+      {@render over()}
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .grid {
@@ -284,6 +310,13 @@
     flex-direction: column;
     gap: 18px;
     min-width: 0;
+  }
+  .flat {
+    display: grid;
+    gap: 10px;
+  }
+  .flat b {
+    padding-inline: 4px;
   }
   .preview {
     position: relative;

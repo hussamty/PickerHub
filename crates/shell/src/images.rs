@@ -31,7 +31,7 @@ fn refused(e: PictureError) -> AppError {
     match e {
         PictureError::TooLarge => too_large(),
         PictureError::Unreadable(detail) => unreadable().with_detail(detail),
-        PictureError::Stopped => AppError::new("superseded", "أُلغي التحليل"),
+        PictureError::Stopped => AppError::new("superseded", "أُلغيت قراءة الصورة"),
     }
 }
 /// The picture in sRGB, turned the way it was taken.
@@ -84,7 +84,7 @@ async fn permit() -> Result<(tokio::sync::SemaphorePermit<'static>, u64), AppErr
     let ticket = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let slot = WORKER.acquire().await.expect("image worker stays open");
     if GENERATION.load(Ordering::SeqCst) != ticket {
-        return Err(AppError::new("superseded", "أُلغي التحليل"));
+        return Err(AppError::new("superseded", "أُلغيت قراءة الصورة"));
     }
     Ok((slot, ticket))
 }

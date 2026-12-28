@@ -29,6 +29,7 @@
   import type { ThemeDocument } from "../lib/types";
   import ColorField from "./ColorField.svelte";
   import Icon from "./Icon.svelte";
+  import Sheet from "./Sheet.svelte";
   import ForgeSpecimen from "./ForgeSpecimen.svelte";
   import Toggle from "./Toggle.svelte";
 
@@ -43,12 +44,13 @@
   const failing = $derived(new Set(theme.findings.filter((f) => f.mode === mode && !f.passes).map((f) => f.foreground)));
   const primitive = (id: string) => theme.primitives.find((p) => p.id === id);
   let list: HTMLElement;
-  let editor: HTMLElement;
+  let editor = $state<HTMLElement>();
   // Leaving the roles takes their ring off the preview.
-  $effect(() => () => (forge.spot = ""));
+  $effect(() => () => { forge.spot = ""; forge.editing = false; });
 
   // Reveal the initial selection without moving the whole window or changing focus.
   onMount(() => {
+    if (app.compact) return;
     const current = list.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!current) return;
     const bounds = list.getBoundingClientRect();
@@ -61,7 +63,8 @@
 
   function open(role: string) {
     forge.role = role;
-    editor.scrollTo(0, 0);
+    if (app.compact) forge.editing = true;
+    else editor?.scrollTo(0, 0);
   }
   function key(e: KeyboardEvent, role: string) {
     const next = nextIndex(order.indexOf(role), order.length, e.key);
@@ -86,22 +89,22 @@
   async function setHex(hex: string) {
     const role = forge.role;
     if (!token || hex === token.hex) return;
-    if (await app.edit([{ op: "setThemeRole", id: theme.id, mode, role, hex }])) app.toast("عُدّل {0} في الوضع {1}", hex, [name(role), where()]);
+    if (await app.edit([{ op: "setThemeRole", id: theme.id, mode, role, hex }])) app.toast("عُدّل {0} ({1})", hex, [name(role), where()]);
   }
   async function assign(role: string, primitive: string) {
     if ((theme.assignments[role] ?? "") === primitive) return;
     if (await app.edit([{ op: "assignThemeRole", id: theme.id, role, primitive }]))
-      app.toast(!primitive ? "عاد {0} إلى اختيار القاعدة في الوضعين" : fromPalette(theme) ? "صار {0} من لون لوحتك في الوضعين" : "صار {0} من لون صورتك في الوضعين", undefined, [name(role)]);
+      app.toast(!primitive ? "عاد {0} إلى اللون التلقائي، في الفاتح والداكن" : fromPalette(theme) ? "أصبح {0} من لون لوحتك، في الفاتح والداكن" : "أصبح {0} من لون صورتك، في الفاتح والداكن", undefined, [name(role)]);
   }
   async function lock(value: boolean) {
     const role = forge.role;
     if (await app.edit([{ op: "lockThemeRole", id: theme.id, mode, role, value }]))
-      app.toast(value ? "قُفل {0} في الوضع {1}" : "فُتح قفل {0} في الوضع {1}", undefined, [name(role), where()]);
+      app.toast(value ? "قُفل {0} ({1})" : "فُتح قفل {0} ({1})", undefined, [name(role), where()]);
   }
   async function reset() {
     const role = forge.role;
     if (await app.edit([{ op: "resetThemeRole", id: theme.id, mode, role }])) {
-      app.toast("عاد {0} إلى لون القاعدة", undefined, [name(role)]);
+      app.toast("عاد {0} إلى اللون المقترح", undefined, [name(role)]);
       // The button goes once the color is the rule's again; focus stays in this role's editor.
       refocus(`#role-${role} .hex-field input`);
     }
@@ -131,23 +134,107 @@
   }
 </script>
 
+{#snippet variable(role: string)}
+  <button class="token-name code" onclick={() => app.copy("--color-" + kebab(role), true)} aria-label={t("نسخ اسم متغير CSS") + " --color-" + kebab(role)} title={t("نسخ اسم متغير CSS")}>
+    --color-{kebab(role)} <Icon name="copy" size={14} />
+  </button>
+{/snippet}
+{#snippet detail()}
+  {#if token}
+    {@const role = forge.role}
+    <div class="editor" id="role-{role}">
+      {#if !app.compact}<header><h3>{name(role)}</h3>{@render variable(role)}</header>{/if}
+      <div class="controls">
+        <div class="hex-field">
+          <span class="eyebrow">{t("اللون ({0})", where())}</span>
+          <ColorField hex={token.hex} label={t("اللون ({0})", where())} raw behind={roles.background?.hex} disabled={token.locked} onchange={setHex} />
+        </div>
+        <div class="actions">
+          <button class="round" aria-label={t("نسخ رمز اللون")} title={t("نسخ رمز اللون")} onclick={() => app.copy(token.hex, true)}><Icon name="copy" size={16} /></button>
+          <button class="pill" disabled={token.locked || !app.ws} onclick={() => setHex(app.ws!.color)} title={t("اللون الحالي: {0}", app.ws?.color ?? "")}>
+            <span class="chip small" style:background={app.ws?.color}></span>{t("استخدام اللون الحالي هنا")}
+          </button>
+          {#if token.hex !== token.generated || token.origin === "edited" || token.origin === "repaired"}
+            <button class="pill" disabled={token.locked} onclick={reset}><Icon name="restore" size={15} />{t("اللون المقترح")} <span class="code">{token.generated}</span></button>
+          {/if}
+        </div>
+      </div>
+      <div class="example"><ForgeSpecimen {roles} {mode} spot={forge.spot} /></div>
+      {#if token.locked}<p class="muted small" id="locked-{role}">{t("افتح القفل لتعديل اللون.")}</p>{/if}
+      {#if ASSIGNABLE.includes(role)}
+        {@const chosen = theme.assignments[role] ?? ""}
+        {@const held = lockedIn(role)}
+        <div class="sources-block">
+          <span class="eyebrow" id="sources-{role}">{ofSource(theme, t("اللون المأخوذ من صورتك، في الفاتح والداكن"))}</span>
+          <div class="sources" role="toolbar" aria-labelledby="sources-{role}" aria-describedby={held.length ? `sources-held-${role}` : undefined}>
+            <button class="auto" aria-pressed={!chosen} tabindex={chosen ? -1 : 0} disabled={held.length > 0} onclick={() => assign(role, "")} onkeydown={sources}>{t("تلقائي")}</button>
+            {#each theme.primitives as p (p.id)}
+              <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title={share(p)} aria-label={fromPalette(theme) ? p.hex : t("{0}، {1}٪ من الصورة", p.hex, shareText(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
+                {#if chosen === p.id}<span class="tick"><Icon name="check" size={12} /></span>{/if}
+              </button>
+            {/each}
+          </div>
+          {#if held.length}
+            <p class="muted small held" id="sources-held-{role}">
+              <Icon name="lock" size={13} />
+              <span>{held.length === MODES.length ? t("مقفل في الفاتح والداكن. افتح القفل لتغيير اللون.") : t("مقفل ({0}). افتح القفل لتغيير اللون.", t(MODE_NAMES[held[0]]))}</span>
+            </p>
+          {/if}
+        </div>
+      {/if}
+
+      <Toggle label="قفل هذا اللون" hint="لن يغيّره التصحيح ولا إعادة الإنشاء." checked={token.locked} onchange={lock} />
+
+      <div class="why">
+        <p><Icon name="info-circle" size={15} /><span>{ofSource(theme, t(RULE_TEXT[token.rule] ?? "اختاره التطبيق."))}</span></p>
+        <p class="muted"><strong>{ofSource(theme, t(ORIGIN_NAMES[token.origin]))}:</strong> {ofSource(theme, t(ORIGIN_TEXT[token.origin]))}</p>
+        {#if token.source && primitive(token.source)}
+          {@const p = primitive(token.source)!}
+          <p class="muted from"><span class="chip small" style:background={p.hex}></span>{fromPalette(theme) ? t("المصدر: {0}", p.hex) : t("من الصورة: {0}، مساحته {1}٪", p.hex, shareText(p.percent))}</p>
+        {/if}
+      </div>
+
+      {#if pairsOf(theme, mode, role).length}
+        <div class="pairs">
+          <span class="eyebrow">{t("التباين")}</span>
+          <ul>
+            {#each pairsOf(theme, mode, role) as f (f.pair)}
+              <li>
+                <button class="pair" class:fail={!f.passes} onclick={() => showPair(f.pair)}>
+                  <span class="sample" style:background={roles[f.background]?.hex} style:color={roles[f.foreground]?.hex} aria-hidden="true" data-specimen>Aa</span>
+                  <span class="pair-name">{pairName(f.pair)}</span>
+                  <span class="code">{ratioText(f.ratio)}</span>
+                  <Icon name={f.passes ? "check" : "alert-triangle"} size={14} />
+                  <span class="sr">{f.passes ? t("مناسب") : t("أقل من المطلوب")}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+      {#if app.compact}<div class="variable">{@render variable(role)}</div>{/if}
+    </div>
+  {/if}
+{/snippet}
+
 <div class="split">
-  <div class="roles scroll" bind:this={list}>
+  <div class="roles" class:scroll={!app.compact} bind:this={list}>
     {#each ROLE_GROUPS as group}
       <section class="group" aria-label={t(group.name)}>
         <h3 class="eyebrow">{t(group.name)}</h3>
         <ul>
           {#each group.roles as role}
             {@const tk = roles[role]}
-            {@const expanded = forge.role === role}
+            {@const expanded = !app.compact && forge.role === role}
             {#if tk}
               <li class:open={expanded}>
                 <button
                   class="role-row"
                   data-role={role}
-                  aria-pressed={expanded}
-                  tabindex={expanded ? 0 : -1}
-                  aria-controls="forge-role-detail"
+                  aria-pressed={app.compact ? undefined : expanded}
+                  aria-haspopup={app.compact ? "dialog" : undefined}
+                  tabindex={expanded || app.compact ? 0 : -1}
+                  aria-controls={app.compact ? undefined : "forge-role-detail"}
                   onclick={() => open(role)}
                   onkeydown={(e) => key(e, role)}
                   onpointerenter={() => spot(role)}
@@ -163,7 +250,7 @@
                   <span class="marks">
                     {#if tk.locked}<span class="mark" title={t("مقفل")}><Icon name="lock" size={13} /><span class="sr">{t("مقفل")}</span></span>{/if}
                     {#if tk.origin === "repaired" || tk.origin === "edited"}<span class="tag">{t(ORIGIN_NAMES[tk.origin])}</span>{/if}
-                    {#if failing.has(role)}<span class="mark fail" title={t("في زوج أقل من المطلوب")}><Icon name="alert-triangle" size={14} /><span class="sr">{t("في زوج أقل من المطلوب")}</span></span>{/if}
+                    {#if failing.has(role)}<span class="mark fail" title={t("غير واضح مع لون آخر")}><Icon name="alert-triangle" size={14} /><span class="sr">{t("غير واضح مع لون آخر")}</span></span>{/if}
                   </span>
                   <span class="code hex">{tk.hex}</span>
                   <span class="chevron" aria-hidden="true"><Icon name="chevron-right" size={15} class="flip-rtl" /></span>
@@ -176,89 +263,15 @@
     {/each}
   </div>
 
-  <div class="stage scroll" id="forge-role-detail" bind:this={editor}>
-    {#if token}
-      {@const role = forge.role}
-      <div class="editor" id="role-{role}">
-        <header>
-          <h3>{name(role)}</h3>
-          <button class="token-name code" onclick={() => app.copy("--color-" + kebab(role), true)} aria-label={t("نسخ اسم متغير CSS") + " --color-" + kebab(role)} title={t("نسخ اسم متغير CSS")}>
-            --color-{kebab(role)} <Icon name="copy" size={14} />
-          </button>
-        </header>
-        <div class="controls">
-          <div class="hex-field">
-            <span class="eyebrow">{t("اللون في الوضع {0}", where())}</span>
-            <ColorField hex={token.hex} label={t("اللون في الوضع {0}", where())} raw behind={roles.background?.hex} disabled={token.locked} onchange={setHex} />
-          </div>
-          <div class="actions">
-            <button class="round" aria-label={t("نسخ رمز اللون")} title={t("نسخ رمز اللون")} onclick={() => app.copy(token.hex, true)}><Icon name="copy" size={16} /></button>
-            <button class="pill" disabled={token.locked || !app.ws} onclick={() => setHex(app.ws!.color)} title={t("لون الملتقط الحالي: {0}", app.ws?.color ?? "")}>
-              <span class="chip small" style:background={app.ws?.color}></span>{t("استخدام لون الملتقط")}
-            </button>
-            {#if token.hex !== token.generated || token.origin === "edited" || token.origin === "repaired"}
-              <button class="pill" disabled={token.locked} onclick={reset}><Icon name="restore" size={15} />{t("لون القاعدة")} <span class="code">{token.generated}</span></button>
-            {/if}
-          </div>
-        </div>
-        <div class="example"><ForgeSpecimen {roles} {mode} spot={forge.spot} /></div>
-        {#if token.locked}<p class="muted small" id="locked-{role}">{t("افتح القفل لتعديل اللون.")}</p>{/if}
-        {#if ASSIGNABLE.includes(role)}
-          {@const chosen = theme.assignments[role] ?? ""}
-          {@const held = lockedIn(role)}
-          <div class="sources-block">
-            <span class="eyebrow" id="sources-{role}">{ofSource(theme, t("لون المصدر من صورتك، في الوضعين"))}</span>
-            <div class="sources" role="toolbar" aria-labelledby="sources-{role}" aria-describedby={held.length ? `sources-held-${role}` : undefined}>
-              <button class="auto" aria-pressed={!chosen} tabindex={chosen ? -1 : 0} disabled={held.length > 0} onclick={() => assign(role, "")} onkeydown={sources}>{t("اختيار القاعدة")}</button>
-              {#each theme.primitives as p (p.id)}
-                <button class="source on-swatch" aria-pressed={chosen === p.id} tabindex={chosen === p.id ? 0 : -1} disabled={held.length > 0} style:background={p.hex} title={share(p)} aria-label={fromPalette(theme) ? p.hex : t("{0}، {1}٪ من الصورة", p.hex, shareText(p.percent))} onclick={() => assign(role, p.id)} onkeydown={sources}>
-                  {#if chosen === p.id}<span class="tick"><Icon name="check" size={12} /></span>{/if}
-                </button>
-              {/each}
-            </div>
-            {#if held.length}
-              <p class="muted small held" id="sources-held-{role}">
-                <Icon name="lock" size={13} />
-                <span>{held.length === MODES.length ? t("مقفل في الوضعين. افتح القفل لتغيير لون المصدر.") : t("مقفل في الوضع {0}. افتح القفل فيه لتغيير لون المصدر.", t(MODE_NAMES[held[0]]))}</span>
-              </p>
-            {/if}
-          </div>
-        {/if}
-
-        <Toggle label="قفل اللون في هذا الوضع" hint="لا تغيّره الإصلاحات ولا إعادة التوليد." checked={token.locked} onchange={lock} />
-
-        <div class="why">
-          <p><Icon name="info-circle" size={15} /><span>{ofSource(theme, t(RULE_TEXT[token.rule] ?? "اختارته قواعد السمة."))}</span></p>
-          <p class="muted"><strong>{ofSource(theme, t(ORIGIN_NAMES[token.origin]))}:</strong> {ofSource(theme, t(ORIGIN_TEXT[token.origin]))}</p>
-          {#if token.source && primitive(token.source)}
-            {@const p = primitive(token.source)!}
-            <p class="muted from"><span class="chip small" style:background={p.hex}></span>{fromPalette(theme) ? t("المصدر: {0}", p.hex) : t("المصدر: {0}، {1}٪ من الصورة", p.hex, shareText(p.percent))}</p>
-          {/if}
-        </div>
-
-        {#if pairsOf(theme, mode, role).length}
-          <div class="pairs">
-            <span class="eyebrow">{t("التباين")}</span>
-            <ul>
-              {#each pairsOf(theme, mode, role) as f (f.pair)}
-                <li>
-                  <button class="pair" class:fail={!f.passes} onclick={() => showPair(f.pair)}>
-                    <span class="sample" style:background={roles[f.background]?.hex} style:color={roles[f.foreground]?.hex} aria-hidden="true" data-specimen>Aa</span>
-                    <span class="pair-name">{pairName(f.pair)}</span>
-                    <span class="code">{ratioText(f.ratio)}</span>
-                    <Icon name={f.passes ? "check" : "alert-triangle"} size={14} />
-                    <span class="sr">{f.passes ? t("ناجح") : t("أقل من المطلوب")}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-      </div>
-
-    {/if}
-  </div>
+  {#if !app.compact}
+    <div class="stage scroll" id="forge-role-detail" bind:this={editor}>
+      {@render detail()}
+    </div>
+  {/if}
 </div>
+{#if app.compact && forge.editing && token}
+  <Sheet title={name(forge.role)} onclose={() => (forge.editing = false)} width={520}>{@render detail()}</Sheet>
+{/if}
 
 <style>
   .split { display: grid; grid-template-columns: minmax(300px, 38%) minmax(0,1fr); height: clamp(276px, calc(100vh - 366px), 820px); }
@@ -286,6 +299,14 @@
     .split { height: auto; grid-template-columns: 1fr; }
     .roles { height: 200px; border-bottom: 1px solid var(--line); }
   }
+  /* A narrow window: the whole list, and each color's editor in a sheet over it. */
+  :global(:root.compact) .split { display: block; height: auto; }
+  :global(:root.compact) .roles { height: auto; padding: 14px 8px; border: 0; }
+  :global(:root.compact) .roles .eyebrow { padding-inline: 10px; }
+  :global(:root.compact) .roles .role-row { grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 12px; }
+  :global(:root.compact) .roles .chip { width: 40px; height: 40px; border-radius: 12px; }
+  :global(:root.compact) .roles .hex { display: inline; }
+  :global(:root.compact) .roles .chevron, :global(:root.compact) .roles .marks .tag { display: none; }
   .roles {
     display: grid;
     gap: 16px;

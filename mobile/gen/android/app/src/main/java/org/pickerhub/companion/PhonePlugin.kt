@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.webkit.MimeTypeMap
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -34,7 +35,12 @@ class EdgesArgs {
 
 /** What the companion's Rust side asks of Android (mobile/src/phone.rs). */
 @TauriPlugin
-class PhonePlugin(private val activity: Activity) : Plugin(activity) {
+class PhonePlugin(private var activity: Activity) : Plugin(activity) {
+  /** The activity on screen now: Android may have replaced the one this plugin was made with. */
+  override fun onResume(activity: AppCompatActivity) {
+    this.activity = activity
+  }
+
   /** Hands a file from the app's cache to whichever app the user picks. That app may read this file only. */
   @Command
   fun share(invoke: Invoke) {

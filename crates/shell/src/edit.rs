@@ -531,7 +531,7 @@ pub fn apply(w: &mut Workspace, op: Op) -> Result<(), StoreError> {
             if w.themes.len() >= MAX_THEMES {
                 return Err(StoreError::invalid(
                     "too_many_themes",
-                    "وصلت إلى الحد الأقصى للسمات.",
+                    "وصلت إلى الحد الأقصى للمظاهر.",
                 ));
             }
             let id = if id.is_empty() {

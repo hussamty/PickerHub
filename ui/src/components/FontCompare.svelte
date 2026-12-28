@@ -51,9 +51,9 @@
     <div class="wait"></div>
   {/if}
   <div class="controls">
-    <Choice options={["متجاوران", "متراكبان"]} value={mode} onchange={(i) => (mode = i)} label="طريقة المقارنة" />
+    <Choice options={["جنباً إلى جنب", "فوق بعضهما"]} value={mode} onchange={(i) => (mode = i)} label="طريقة المقارنة" />
     {#if mode === 1}
-      <label class="mix"><span>{t("الصورة")}</span><input type="range" min="0" max="100" bind:value={mix} aria-label={t("المزج بين الصورة والخط")} /><span>{t("الخط")}</span></label>
+      <label class="mix"><span>{t("الصورة")}</span><input type="range" min="0" max="100" bind:value={mix} aria-label={t("الانتقال بين الصورة والخط")} /><span>{t("الخط")}</span></label>
     {/if}
   </div>
 </div>

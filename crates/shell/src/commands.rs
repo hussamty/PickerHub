@@ -372,7 +372,7 @@ fn from_code(bytes: &[u8]) -> Result<import::Import, AppError> {
         .ok_or_else(|| {
             AppError::new(
                 "no_code",
-                "لا رمز QR فيه ألوان في هذه الصورة. لاستخراج ألوانها افتحها في «تحليل الصور».",
+                "لا يوجد رمز QR للألوان في هذه الصورة. لاستخراج ألوانها افتحها في «ألوان من صورة».",
             )
         })?;
     let mut found = import::Import::default();
@@ -387,7 +387,12 @@ fn from_code(bytes: &[u8]) -> Result<import::Import, AppError> {
 /// a camera reads from it.
 #[tauri::command]
 pub fn palette_code(name: String, colors: Vec<String>) -> Result<Value, AppError> {
-    let too_many = || AppError::new("code_full", "يتسع رمز QR لـ24 لوناً. شارك اللوحة كملف.");
+    let too_many = || {
+        AppError::new(
+            "code_full",
+            "يتسع رمز QR لـ24 لوناً فقط. شارك اللوحة كملف بدلاً منه.",
+        )
+    };
     if colors.len() > qr::MAX_COLORS {
         return Err(too_many());
     }

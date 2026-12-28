@@ -62,16 +62,16 @@ export const NEARNESS: Record<FontCandidate["nearness"], string> = {
   distant: "بعيد",
 };
 export const ORIGINS: Record<FontCandidate["origin"], string> = {
-  bundled: "مضمّن مع PickerHub",
+  bundled: "يأتي مع PickerHub",
   pack: "من حزمة خطوط",
   imported: "من خطوطك المضافة",
   system: "مثبّت على جهازك",
 };
 export const LICENSES: Record<FontCandidate["license"]["status"], string> = {
-  verifiedOpen: "رخصة مفتوحة موثّقة",
+  verifiedOpen: "مجاني، ورخصته مؤكدة",
   commercial: "خط تجاري",
-  restricted: "استخدام مقيّد",
-  unknown: "رخصته غير موثّقة",
+  restricted: "استخدامه مقيّد",
+  unknown: "رخصته غير مؤكدة",
 };
 /** What a theme's fonts are shown with: each script in its own language, in either interface. */
 export const SAMPLES: Record<TextRole, Record<FontScript, string>> = {
@@ -93,9 +93,9 @@ export function verdict(run: FontRun): [string, string[]] {
         ? ["{0}، أو عائلة ترسم الحروف نفسها", [first]]
         : ["عدة خطوط تطابقه بالقدر نفسه", []];
     case "unknown":
-      return run.candidates.length ? ["الخط الأصلي ليس بين خطوطك على الأرجح", []] : ["لا خط لديك يغطي هذا النص", []];
+      return run.candidates.length ? ["الخط الأصلي ليس بين خطوطك على الأرجح", []] : ["لا يوجد لديك خط فيه كل هذه الحروف", []];
     default:
-      return ["النص أقل من أن يُحكم عليه", []];
+      return ["النص قصير جداً لمعرفة خطه", []];
   }
 }
 /** Why the engine holds back, and what would help. The first that applies is the one to act on. */

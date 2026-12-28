@@ -2,6 +2,7 @@
   // One palette, whole: its poster and name in its own colors, the five colors to copy, lock or change,
   // what to do with it, how it looks on real work, and what goes on what. The five colors are the same in
   // light and dark; only ground and ink change places (src/palette_engine.rs).
+  import type { Snippet } from "svelte";
   import { fade } from "svelte/transition";
   import { app } from "../lib/app.svelte";
   import { drawArt } from "../lib/art";
@@ -17,10 +18,11 @@
   import type { Five, PaletteFacts } from "../lib/types";
   import Choice from "./Choice.svelte";
   import ColorPopover from "./ColorPopover.svelte";
+  import Dock from "./Dock.svelte";
   import Icon from "./Icon.svelte";
   import PaletteScene, { SCENES, SCENE_LABELS } from "./PaletteScene.svelte";
 
-  let { when = "" }: { /** The day it belongs to, in words. */ when?: string } = $props();
+  let { when = "", children }: { /** The day it belongs to, in words. */ when?: string; /** What comes after it on the page. */ children?: Snippet } = $props();
   const p = $derived(studio.palette!);
   const view = $derived(studio.view);
   let dark = $state(app.theme === "dark");
@@ -93,9 +95,9 @@
     studio.shuffle([false, false, true, false, false], base);
   }
   const SLIDERS: [keyof Tuning, string, string, string][] = [
-    ["warmth", "الحرارة", "أبرد", "أدفأ"],
-    ["depth", "العمق", "أفتح", "أعمق"],
-    ["energy", "الطاقة", "أهدأ", "أقوى"],
+    ["warmth", "الدفء", "أبرد", "أدفأ"],
+    ["depth", "درجة الإضاءة", "أفتح", "أغمق"],
+    ["energy", "قوة الألوان", "أهدأ", "أقوى"],
   ];
   const GROUPS: [PaletteFacts["pairs"][number]["use"], string, string][] = [
     ["text", "لكل النصوص", "4.5:1 أو أكثر"],
@@ -107,8 +109,8 @@
   const derived_ = $derived.by(() => {
     if (!scheme) return [];
     const out: { hex: string; text: string }[] = [];
-    if (scheme.linkDerived) out.push({ hex: scheme.link, text: t("للروابط والنص الصغير بلون القائد") });
-    scheme.fills.forEach((f, i) => f.border && out.push({ hex: f.border, text: t("حدّ لأزرار {0}، فهي قريبة من الخلفية", t(PARTS[i + 2])) }));
+    if (scheme.linkDerived) out.push({ hex: scheme.link, text: t("للروابط والنص الصغير باللون الرئيسي") });
+    scheme.fills.forEach((f, i) => f.border && out.push({ hex: f.border, text: t("إطار حول أزرار {0} لأن لونها قريب من الخلفية", t(PARTS[i + 2])) }));
     return out;
   });
 </script>
@@ -122,10 +124,10 @@
       {#if words(p.note)}<p class="note">{words(p.note)}</p>{/if}
       {#if added.length}<p class="note">{t("أضفنا: {0}. ليس في لوحتك لون يصلح لذلك.", added.join(app.language === "ar" ? "، " : ", "))}</p>{/if}
       <p class="moods">{#each p.moods as mood (mood)}<span>{t(MOOD_LABELS[mood])}</span>{/each}</p>
-      <div class="go">
+      {#if !app.compact}<div class="go">
         <button class="cta" onclick={save} disabled={busy}><Icon name={saved ? "check" : "bookmark"} size={17} />{t(saved ? "محفوظة: افتحها" : "حفظ اللوحة")}</button>
-        <button onclick={theme}><Icon name="wand" size={17} />{t("إنشاء سمة")}</button>
-      </div>
+        <button onclick={theme}><Icon name="wand" size={17} />{t("إنشاء مظهر")}</button>
+      </div>{/if}
     </div>
   </div>
 
@@ -134,26 +136,26 @@
       <div class="bar" style:flex={SHARE[i]} style:background={hex} style:color={view?.on[i]}>
         <button class="copy" onclick={() => app.copy(hex)} title={t("نسخ {0}", hex)} aria-label={t("نسخ {0}", `${t(PARTS[i])} ${hex}`)}><span>{t(PARTS[i])}</span><b dir="ltr">{hex}</b></button>
         <div class="tools">
-          <button onclick={() => act(() => studio.lock(i))} aria-pressed={studio.work.locked[i]} title={t(studio.work.locked[i] ? "فتح القفل" : "تثبيت اللون")} aria-label={t(studio.work.locked[i] ? "فتح القفل" : "تثبيت اللون") + ": " + t(PARTS[i])}><Icon name={studio.work.locked[i] ? "lock" : "lock-open"} size={16} /></button>
+          <button onclick={() => act(() => studio.lock(i))} aria-pressed={studio.work.locked[i]} title={t(studio.work.locked[i] ? "فتح القفل" : "قفل اللون")} aria-label={t(studio.work.locked[i] ? "فتح القفل" : "قفل اللون") + ": " + t(PARTS[i])}><Icon name={studio.work.locked[i] ? "lock" : "lock-open"} size={16} /></button>
           <button onclick={(e) => { steps.close(); editing = { part: i, anchor: anchorOf(e) }; }} title={t("تغيير اللون")} aria-label={t("تغيير اللون") + ": " + t(PARTS[i])}><Icon name="pencil" size={16} /></button>
         </div>
       </div>
     {/each}
   </div>
 
-  <div class="actions">
+  {#if !app.compact}<div class="actions">
     <button class="pill" onclick={gradient}>{t("إنشاء تدرج")}</button>
     <button class="pill" onclick={() => checkContrast(source)}><Icon name="contrast-2" size={16} />{t("فحص التباين")}</button>
     <button class="pill" onclick={share}><Icon name="download" size={16} />{t("تصدير")}</button>
-    <button class="round" onclick={(e) => sendColors(source, anchorOf(e))} title={t("إرسال إلى…")} aria-label={t("إرسال إلى…")}><Icon name="send" size={17} /></button>
-  </div>
+    <button class="round" onclick={(e) => sendColors(source, anchorOf(e))} title={t("استخدام في…")} aria-label={t("استخدام في…")}><Icon name="send" size={17} /></button>
+  </div>{/if}
 </section>
 
-<section class="glass card tune" aria-label={t("اجعلها لك")}>
+<section class="glass card tune" aria-label={t("عدّلها كما تحب")}>
   <div class="mix">
-    <button class="pill pill-accent" onclick={() => act(() => studio.shuffle())}><Icon name="arrows-shuffle" size={17} />{t("خلط غير المثبت")}</button>
-    {#if brand}<button class="pill" onclick={() => act(useBrand)}><i class="chip" style:background={brand}></i>{t("ابدأ من لون علامتي")}</button>{/if}
-    <button class="pill" onclick={() => act(() => studio.reset())} disabled={!studio.changed && !studio.work.locked.some(Boolean)}><Icon name="restore" size={16} />{t("إعادة الأصل")}</button>
+    <button class="pill" class:pill-accent={!app.compact} onclick={() => act(() => studio.shuffle())}><Icon name="arrows-shuffle" size={17} />{t("اقتراح ألوان أخرى")}</button>
+    {#if brand}<button class="pill" onclick={() => act(useBrand)}><i class="chip" style:background={brand}></i>{t("ابدأ من لون أختاره")}</button>{/if}
+    <button class="pill" onclick={() => act(() => studio.reset())} disabled={!studio.changed && !studio.work.locked.some(Boolean)}><Icon name="restore" size={16} />{t("العودة إلى الأصل")}</button>
   </div>
   {#each SLIDERS as [key, label, less, more] (key)}
     <label class="slide"><b>{t(label)}</b><span>{t(less)}</span>
@@ -165,11 +167,11 @@
 
 <section class="work">
   <div class="bar-top">
-    <h3>{t("في عمل حقيقي")}</h3>
-    <Choice options={SCENES.map((s) => SCENE_LABELS[s])} value={scene} onchange={(i) => (scene = i)} label={t("المشهد")} />
+    <h3>{t("كيف تبدو في التصميم")}</h3>
+    <Choice options={SCENES.map((s) => SCENE_LABELS[s])} value={scene} onchange={(i) => (scene = i)} label={t("نوع التصميم")} />
     <div class="end">
-      <Choice options={["فاتح", "داكن"]} value={dark ? 1 : 0} onchange={(i) => (dark = i === 1)} label={t("الوضع")} />
-      <Choice options={["ع", "EN"]} value={speech} raw onchange={(i) => (speech = i)} label={t("لغة المشهد")} />
+      <Choice options={["فاتح", "داكن"]} value={dark ? 1 : 0} onchange={(i) => (dark = i === 1)} label={t("فاتح أو داكن")} />
+      <Choice options={["ع", "EN"]} value={speech} raw onchange={(i) => (speech = i)} label={t("لغة المعاينة")} />
     </div>
   </div>
   {#if scheme}
@@ -181,7 +183,7 @@
 
 {#if view}
   <section class="glass card facts">
-    <h3>{t("ما يصلح مع ماذا")}</h3>
+    <h3>{t("أي لون يناسب أي خلفية")}</h3>
     <div class="groups">
       {#each GROUPS as [use, label, need] (use)}
         {@const list = view.facts.pairs.filter((x) => x.use === use)}
@@ -199,17 +201,27 @@
       <div>
         <p><b>{t("مع عمى الألوان")}</b></p>
         {#each view.facts.alike as x (x.vision + x.a + x.b)}
-          <p class="row"><i style:background={studio.colors[x.a]}></i><i style:background={studio.colors[x.b]}></i>{t("{0} و{1} يتقاربان مع {2}. ضع اسماً أو فاصلاً بينهما.", t(PARTS[x.a]), t(PARTS[x.b]), t(VISION[x.vision]))}</p>
-        {:else}<p class="row"><Icon name="circle-check" size={17} />{t("تبقى الألوان الخمسة متباعدة مع كل نوع.")}</p>{/each}
+          <p class="row"><i style:background={studio.colors[x.a]}></i><i style:background={studio.colors[x.b]}></i>{t("يصعب التمييز بين {0} و{1} مع {2}. اكتب اسم كل لون أو اترك فراغاً بينهما.", t(PARTS[x.a]), t(PARTS[x.b]), t(VISION[x.vision]))}</p>
+        {:else}<p class="row"><Icon name="circle-check" size={17} />{t("يسهل التمييز بين الألوان الخمسة مع كل الأنواع.")}</p>{/each}
       </div>
       <div>
-        <p><b>{t("درجات مشتقة")}</b> <span>{t(dark ? "في الداكن" : "في الفاتح")}</span></p>
+        <p><b>{t("درجات إضافية")}</b> <span>{t(dark ? "في الداكن" : "في الفاتح")}</span></p>
         {#each derived_ as d (d.hex + d.text)}
           <button class="row" onclick={() => app.copy(d.hex)} title={t("نسخ {0}", d.hex)}><i style:background={d.hex}></i><code dir="ltr">{d.hex}</code><span>{d.text}</span></button>
         {:else}<p class="row"><Icon name="circle-check" size={17} />{t("لا حاجة إلى شيء: كل لون واضح كما هو.")}</p>{/each}
       </div>
     </div>
   </section>
+{/if}
+
+{@render children?.()}
+
+{#if app.compact}
+  <Dock
+    before={{ icon: "send", label: t("استخدام في…"), run: (e) => sendColors(source, anchorOf(e)), menu: true }}
+    main={{ icon: saved ? "check" : "bookmark", label: t(saved ? "محفوظة: افتحها" : "حفظ اللوحة"), run: save, disabled: busy }}
+    after={{ icon: "download", label: t("تصدير"), run: share, menu: true }}
+  />
 {/if}
 
 {#if editing}
@@ -539,12 +551,28 @@
       padding: 26px 26px 24px;
     }
   }
+  /* One column: a lower poster, and what to do with the palette in the dock. */
+  :global(:root.compact) .card {
+    margin-top: 0;
+    padding: 18px;
+  }
+  :global(:root.compact) .work {
+    margin-top: 10px;
+  }
   @media (max-width: 760px) {
     .hero {
       grid-template-columns: 1fr;
+      min-height: 0;
     }
     .art {
-      height: 300px;
+      height: 208px;
+    }
+    .words {
+      padding: 18px 20px 20px;
+    }
+    h2 {
+      margin: 2px 0 8px;
+      padding-top: 0;
     }
     .words {
       grid-area: 2 / 1;

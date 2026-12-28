@@ -1,3 +1,29 @@
+# 2.1.0-beta.2 — a phone app for one hand, its own updates, and plainer Arabic
+
+**The phone app**
+
+- Work every page with a thumb. The color, the palette or the picture comes first; the page's main action stands in yellow above the bottom bar however far you scroll, with at most two more beside it, each under its name. The rest is in one menu, **Options**.
+- Pull menus, choices and sheets down to close them. They rise from the bottom of the screen, where the hand is. **More** lists every tool by what it is for, with the settings after them.
+- See where you are. An open project, theme or palette puts its name in the title, and going back closes it before it leaves the page.
+- Update from inside the app: **Settings → Check for updates**, the same button as on the desktop. It fetches the new version, shows how far it is, and Android asks before it installs; the library stays. For this the app now has permission to use the network and to ask for an installation. It goes online when you press that button and at no other time. 2.1.0-beta.1 has no such button, so this version is installed by hand, over it, once.
+- Take things out of a project in a step of its own, **Options → Take things out**. No card carries a cross any more that a thumb hits by mistake. A thing on a moodboard has one button in place of two, and its size stands in that menu by name.
+- Go straight from the message about a new theme to the colors in it that can't be read together: press **Show**, here and on the desktop.
+- Keep the page clear of the system bars, and Back working, after the system's text size is changed while the app is open. The page follows the new size at once.
+- Come back to the page you left after leaving with Back, on Android 11 and older too.
+- Read long names, the titles of menus and what to type in a search field whole on phones with an older web view. They ran over their cards, or were not there at all.
+
+**Arabic that needs no explaining**
+
+- Read what a thing does in its name: ملتقط الألوان is now منتقي الألوان, تحليل الصور is ألوان من صورة, محرّر التدرجات is تدرج الألوان, باقة اليوم is لوحة اليوم, صانع السمات is تصميم المظهر, أدوار الألوان are ألوان الواجهة, إرسال إلى… is استخدام في…, and التحقق من التحديثات is البحث عن التحديثات. About 450 names, hints and messages were put in plainer words, the same ones everywhere.
+- Meet color names people use: أحمر برتقالي for زنجفري, أزرق ياقوتي for ياقوتي, أخضر رمادي for أخضر مريمي. Colors already in your library take the new names when the app gave them the old ones. Names you typed stay.
+- Read the 120 daily palettes' Arabic names and notes in the same plain words.
+- See every letter whole. No line cuts the dots under a last ي any more, on the phone, on the desktop or in larger text.
+
+**The desktop app**
+
+- Get the phone's page layouts in a narrow window. The wide one is as it was.
+- See how far an update's download is, and why one came to nothing, beside the button. A second press works; it used to need a new check.
+
 # 2.1.0-beta.1 — palettes worth using, projects and a phone companion
 
 **Palette of the day**

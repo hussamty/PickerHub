@@ -39,7 +39,7 @@
   const reached = $derived(levelFor(ratio, usage, large));
   const wanted = $derived(apcaTarget(usage, tools.textSize, tools.weight));
   const ways = $derived(pass ? [] : fixes(pair.fg, pair.bg, share, needs));
-  const purpose = $derived(usage === "ui" ? "عنصر واجهة" : large ? "نص كبير" : "نص عادي");
+  const purpose = $derived(usage === "ui" ? "زر أو أيقونة" : large ? "نص كبير" : "نص عادي");
   const wayLabel = (way: Fix) => (way.role === "fg" ? (way.lighter ? "نص أفتح" : "نص أغمق") : way.lighter ? "خلفية أفتح" : "خلفية أغمق");
   const uiWayLabel = (way: Fix) => (way.role === "fg" ? (way.lighter ? "عنصر أفتح" : "عنصر أغمق") : way.lighter ? "خلفية أفتح" : "خلفية أغمق");
 
@@ -54,115 +54,147 @@
     const p = app.palette;
     if (!p) return;
     const old = [p.roles.text, p.roles.background];
-    if (old[0] === visible && old[1] === pair.bg) return app.toast("الدوران محفوظان في {0}", undefined, [p.name]);
-    await app.edit([{ op: "setRoles", id: p.id, roles: { ...p.roles, text: visible, background: pair.bg } }], "حُفظ دورا النص والخلفية في {0}", { args: [p.name] });
+    if (old[0] === visible && old[1] === pair.bg) return app.toast("اللونان محفوظان في {0}", undefined, [p.name]);
+    await app.edit([{ op: "setRoles", id: p.id, roles: { ...p.roles, text: visible, background: pair.bg } }], "حُفظ لونا النص والخلفية في {0}", { args: [p.name] });
   }
   const KINDS = ["color", "gradient", "picture"] as const;
 </script>
 
-<div class="ground"><span class="muted">{t("الخلفية")}</span><Choice options={["لون", "تدرج", "صورة"]} value={KINDS.indexOf(backdrop.kind)} onchange={(i) => (backdrop.kind = KINDS[i])} label="الخلفية" /></div>
-{#if backdrop.kind !== "color"}
-<BackdropCheck />
-{:else}
-<div class="grid">
-  <div class="col">
-    <!-- A fixed frame: the sample grows and shrinks inside it, so the controls below never move. -->
-    <section class="preview" style:background={pair.bg} style:color={visible} aria-label={t("معاينة")}>
-      {#if usage === "text"}
-        <h2 style:font-size="{tools.textSize}px" style:font-weight={tools.weight}>{t("تصميم واضح للجميع")}</h2>
-        <p>{t("هكذا يظهر النص على هذه الخلفية")}</p>
+{#snippet sample()}
+  <section class="preview" style:background={pair.bg} style:color={visible} aria-label={t("معاينة")}>
+    {#if usage === "text"}
+      <h2 style:font-size="{tools.textSize}px" style:font-weight={tools.weight}>{t("تصميم واضح للجميع")}</h2>
+      <p>{t("هكذا يظهر النص على هذه الخلفية")}</p>
+    {:else}
+      <!-- Only shapes: what WCAG holds to 3:1 is the edge, the icon and the line, not their labels. -->
+      <div class="parts" aria-hidden="true">
+        <span class="part button"><Icon name="search" size={22} /></span>
+        <span class="part ring"><Icon name="heart" size={22} /></span>
+        <span class="part switch"><i></i></span>
+        <span class="part check"><Icon name="check" size={18} /></span>
+        <span class="part input"></span>
+        <svg class="line" viewBox="0 0 220 60" preserveAspectRatio="none"><path d="M2 50 L40 34 L78 42 L116 18 L154 27 L218 6" /></svg>
+      </div>
+    {/if}
+  </section>
+{/snippet}
+{#snippet colors()}
+  <div class="pair">
+    <div class="side">
+      <span class="muted small">{t(usage === "ui" ? "لون العنصر" : "لون النص")}</span>
+      <ColorField id="contrast-fg" hex={pair.fg} label={usage === "ui" ? "لون العنصر" : "لون النص"} behind={pair.bg} oninput={(h) => (app.contrastFg = h)} onchange={(h) => (app.contrastFg = h)} />
+      <button class="use" disabled={pair.fg === app.ws!.color} onclick={() => (app.contrastFg = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون الحالي")}</button>
+    </div>
+    <button class="round swap" onclick={swap} title={t("تبديل اللونين")} aria-label={t("تبديل اللونين")}><Icon name="arrows-exchange" size={17} /></button>
+    <div class="side">
+      <span class="muted small">{t("الخلفية")}</span>
+      <ColorField id="contrast-bg" hex={pair.bg} label="الخلفية" behind="#FFFFFF" oninput={(h) => (app.contrastBg = h)} onchange={(h) => (app.contrastBg = h)} />
+      <button class="use" disabled={pair.bg === app.ws!.color} onclick={() => (app.contrastBg = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون الحالي")}</button>
+    </div>
+  </div>
+  <label class="slider-row">
+    <span class="muted small">{t("الظهور")}</span>
+    <input type="range" min="0" max="100" bind:value={tools.opacity} />
+    <span class="code small val">{tools.opacity}%</span>
+  </label>
+  {#if tools.opacity < 100}
+    <p class="muted small blended">{t("اللون كما يظهر فعلاً")} <span class="chip" style:background={visible} aria-hidden="true"></span> <button class="link code" onclick={() => app.copy(visible)}>{visible}</button></p>
+  {/if}
+{/snippet}
+{#snippet keeping()}
+  {#if app.palette}
+    {@const saved = app.palette}
+    <button class="pill save" onclick={saveRoles} title={t("يُحفظان كلون للنص ولون للخلفية")}>
+      <Icon name="device-floppy" size={16} /><span class="to">{t("حفظ اللونين في")} <span dir="auto">{saved.name}</span></span>
+      <span class="two" aria-hidden="true"><i style:background={visible}></i><i style:background={pair.bg}></i></span>
+      <span class="code small" dir="ltr">{visible} / {pair.bg}</span>
+    </button>
+  {/if}
+{/snippet}
+{#snippet purposes()}
+  <div class="use-row">
+    <Choice options={["نص", "زر أو أيقونة"]} value={usage === "ui" ? 1 : 0} onchange={(i) => (tools.usage = i === 1 ? "ui" : "text")} label="أين تستخدم اللونين؟" />
+    {#if usage === "text"}
+      <Choice options={["AA (المعتاد)", "AAA (الأعلى)"]} value={level === "AAA" ? 1 : 0} onchange={(i) => (tools.contrastTarget = i === 1 ? 7 : 4.5)} label="المستوى" />
+    {/if}
+  </div>
+  {#if usage === "text"}
+    <TextUse />
+  {/if}
+{/snippet}
+{#snippet answer()}
+  <Verdict {pass} {ratio} {needs} detail={t(pass ? "مناسب: {1} · {0}" : "غير مناسب: {1} · {0}", usage === "ui" ? "AA" : pass && reached ? reached : level, t(purpose))} />
+  {#if !pass}
+    <div class="ways">
+      {#each ways as way (way.role + way.lighter)}
+        <WayRow
+          bg={way.role === "bg" ? way.hex : pair.bg}
+          fg={composite(way.role === "fg" ? way.hex : pair.fg, way.role === "bg" ? way.hex : pair.bg, share)}
+          glyph={usage === "ui" ? "◯" : "Aa"}
+          label={t(usage === "ui" ? uiWayLabel(way) : wayLabel(way))}
+          detail={`${way.role === "fg" ? pair.fg : pair.bg} → ${way.hex}`}
+          ratio={way.ratio}
+          onclick={() => apply(way)}
+        />
       {:else}
-        <!-- Only shapes: what WCAG holds to 3:1 is the edge, the icon and the line, not their labels. -->
-        <div class="parts" aria-hidden="true">
-          <span class="part button"><Icon name="search" size={22} /></span>
-          <span class="part ring"><Icon name="heart" size={22} /></span>
-          <span class="part switch"><i></i></span>
-          <span class="part check"><Icon name="check" size={18} /></span>
-          <span class="part input"></span>
-          <svg class="line" viewBox="0 0 220 60" preserveAspectRatio="none"><path d="M2 50 L40 34 L78 42 L116 18 L154 27 L218 6" /></svg>
-        </div>
-      {/if}
-    </section>
-    <section class="glass card">
-      <div class="pair">
-        <div class="side">
-          <span class="muted small">{t(usage === "ui" ? "لون العنصر" : "لون النص")}</span>
-          <ColorField id="contrast-fg" hex={pair.fg} label={usage === "ui" ? "لون العنصر" : "لون النص"} behind={pair.bg} oninput={(h) => (app.contrastFg = h)} onchange={(h) => (app.contrastFg = h)} />
-          <button class="use" disabled={pair.fg === app.ws!.color} onclick={() => (app.contrastFg = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون المحدد")}</button>
-        </div>
-        <button class="round swap" onclick={swap} title={t("تبديل اللونين")} aria-label={t("تبديل اللونين")}><Icon name="arrows-exchange" size={17} /></button>
-        <div class="side">
-          <span class="muted small">{t("الخلفية")}</span>
-          <ColorField id="contrast-bg" hex={pair.bg} label="الخلفية" behind="#FFFFFF" oninput={(h) => (app.contrastBg = h)} onchange={(h) => (app.contrastBg = h)} />
-          <button class="use" disabled={pair.bg === app.ws!.color} onclick={() => (app.contrastBg = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون المحدد")}</button>
-        </div>
-      </div>
-      <label class="slider-row">
-        <span class="muted small">{t("الشفافية")}</span>
-        <input type="range" min="0" max="100" bind:value={tools.opacity} />
-        <span class="code small val">{tools.opacity}%</span>
-      </label>
-      {#if tools.opacity < 100}
-        <p class="muted small blended">{t("اللون الظاهر بعد المزج")} <span class="chip" style:background={visible} aria-hidden="true"></span> <button class="link code" onclick={() => app.copy(visible)}>{visible}</button></p>
-      {/if}
-      {#if app.palette}
-        {@const saved = app.palette}
-        <button class="pill save" onclick={saveRoles} title={t("يُحفظ اللونان الظاهران في دوري النص والخلفية")}>
-          <Icon name="device-floppy" size={16} /><span>{t("حفظ الدورين في")} <span dir="auto">{saved.name}</span></span>
-          <span class="two" aria-hidden="true"><i style:background={visible}></i><i style:background={pair.bg}></i></span>
-          <span class="code small" dir="ltr">{visible} / {pair.bg}</span>
-        </button>
-      {/if}
-    </section>
-  </div>
+        <p class="muted small">{t("اللون باهت جداً. زد «الظهور» أو غيّر أحد اللونين.")}</p>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+{#snippet advisory()}
+  <p class="apca small"><span class="code">APCA Lc {Math.abs(lc).toFixed(1)}</span> <span class="muted">{t(Math.abs(lc) >= wanted ? "أعلى من المنصوح به ({0})" : "أقل من المنصوح به ({0})", wanted)} · {t("للاسترشاد فقط")}</span></p>
+{/snippet}
+{#snippet results()}
+  <ul class="checks">
+    {#each CHECKS as check (check.id)}
+      {@const ok = ratio >= check.needs}
+      <li class:fail={!ok}>
+        <span class="state"><Icon name={ok ? "check" : "x"} size={15} /></span>
+        <span>{t(check.label)}</span>
+        <span class="code small muted">{check.level} · {check.needs}:1</span>
+        <span class="small result">{t(ok ? "مناسب" : "غير مناسب")}</span>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
-  <div class="col">
-    <section class="glass card">
-      <div class="use-row">
-        <Choice options={["نص", "عنصر واجهة"]} value={usage === "ui" ? 1 : 0} onchange={(i) => (tools.usage = i === 1 ? "ui" : "text")} label="استخدام اللونين" />
-        {#if usage === "text"}
-          <Choice options={["AA", "AAA"]} raw value={level === "AAA" ? 1 : 0} onchange={(i) => (tools.contrastTarget = i === 1 ? 7 : 4.5)} label="الهدف" />
-        {/if}
-      </div>
-      {#if usage === "text"}
-        <TextUse />
-      {/if}
-      <Verdict {pass} {ratio} {needs} detail={t(pass ? "يحقق {0} لاستخدام: {1}" : "لا يحقق {0} لاستخدام: {1}", usage === "ui" ? "AA" : pass && reached ? reached : level, t(purpose))} />
-      {#if !pass}
-        <div class="ways">
-          {#each ways as way (way.role + way.lighter)}
-            <WayRow
-              bg={way.role === "bg" ? way.hex : pair.bg}
-              fg={composite(way.role === "fg" ? way.hex : pair.fg, way.role === "bg" ? way.hex : pair.bg, share)}
-              glyph={usage === "ui" ? "◯" : "Aa"}
-              label={t(usage === "ui" ? uiWayLabel(way) : wayLabel(way))}
-              detail={`${way.role === "fg" ? pair.fg : pair.bg} → ${way.hex}`}
-              ratio={way.ratio}
-              onclick={() => apply(way)}
-            />
-          {:else}
-            <p class="muted small">{t("لا يصل أي سطوع إلى المطلوب بهذه الشفافية. ارفع الشفافية أو غيّر أحد اللونين.")}</p>
-          {/each}
-        </div>
-      {/if}
-      <p class="apca small"><span class="code">APCA Lc {Math.abs(lc).toFixed(1)}</span> <span class="muted">{t(Math.abs(lc) >= wanted ? "فوق ما يُنصح به لهذا الحجم والوزن ({0})" : "دون ما يُنصح به لهذا الحجم والوزن ({0})", wanted)} · {t("إرشاد، وليس نتيجة WCAG")}</span></p>
-    </section>
-    <section class="glass card">
-      <h3 class="title">{t("كل معايير WCAG")}</h3>
-      <ul class="checks">
-        {#each CHECKS as check (check.id)}
-          {@const ok = ratio >= check.needs}
-          <li class:fail={!ok}>
-            <span class="state"><Icon name={ok ? "check" : "x"} size={15} /></span>
-            <span>{t(check.label)}</span>
-            <span class="code small muted">{check.level} · {check.needs}:1</span>
-            <span class="small result">{t(ok ? "ناجح" : "راسب")}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+<div class="ground"><span class="muted">{t("الخلفية")}</span><Choice wide={app.compact} options={["لون", "تدرج", "صورة"]} value={KINDS.indexOf(backdrop.kind)} onchange={(i) => (backdrop.kind = KINDS[i])} label="الخلفية" /></div>
+{#if backdrop.kind !== "color"}
+  <BackdropCheck />
+{:else if app.compact}
+  <!-- The sample stays in sight; the answer comes right under it, then what decides it. -->
+  <div class="stick">{@render sample()}</div>
+  <section class="answer" aria-label={t("النتيجة")}>{@render answer()}</section>
+  <section class="glass card">{@render colors()}</section>
+  <section class="glass card">{@render purposes()}</section>
+  <details class="glass card">
+    <summary>{t("النتيجة لكل نوع من النصوص")}<Icon name="chevron-down" size={18} /></summary>
+    {@render results()}
+    {@render advisory()}
+  </details>
+  {@render keeping()}
+{:else}
+  <div class="grid">
+    <div class="col">
+      {@render sample()}
+      <section class="glass card">
+        {@render colors()}
+        {@render keeping()}
+      </section>
+    </div>
+    <div class="col">
+      <section class="glass card">
+        {@render purposes()}
+        {@render answer()}
+        {@render advisory()}
+      </section>
+      <section class="glass card">
+        <h3 class="title">{t("النتيجة لكل نوع من النصوص")}</h3>
+        {@render results()}
+      </section>
+    </div>
   </div>
-</div>
 {/if}
 
 <style>
@@ -192,6 +224,42 @@
     padding: 24px 28px;
     border: 1px solid var(--line);
   }
+  /* It stays while the answer and the colors pass under it, on a screen with room for both. */
+  .stick {
+    margin-bottom: -8px;
+    padding-bottom: 8px;
+    background: var(--canvas);
+  }
+  .stick .preview {
+    block-size: 172px;
+    padding: 18px 22px;
+  }
+  @media (min-height: 620px) {
+    .stick {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: -8px 0;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary > :global(:last-child) {
+    transition: rotate var(--dur-hover) var(--ease-out);
+  }
+  details[open] summary > :global(:last-child) {
+    rotate: 180deg;
+  }
   .preview h2,
   .preview p {
     margin: 0;
@@ -201,7 +269,7 @@
     overflow-wrap: break-word;
   }
   .preview h2 {
-    line-height: 1.35;
+    line-height: 1.65;
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
@@ -274,6 +342,13 @@
     fill: none;
     stroke: currentColor;
     stroke-width: 3;
+  }
+  .answer {
+    display: grid;
+    gap: 8px;
+  }
+  details.card {
+    display: block;
   }
   .card {
     padding: 18px 20px;
@@ -367,12 +442,22 @@
     justify-content: flex-start;
     height: auto;
     min-height: 42px;
-    flex-wrap: wrap;
+    padding-block: 6px;
     white-space: normal;
     text-align: start;
   }
+  /* A long name goes on below itself; the two colors and their codes keep their place at the end. */
+  .save .to {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .save .code {
+    flex: none;
+    white-space: nowrap;
+  }
   .two {
     display: inline-flex;
+    flex: none;
   }
   .two i {
     width: 16px;

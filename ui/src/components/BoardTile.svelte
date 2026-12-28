@@ -32,12 +32,13 @@
     {#if editing}
       <!-- svelte-ignore a11y_autofocus -->
       <textarea bind:value={draft} maxlength="600" dir="auto" autofocus aria-label={t("ملاحظة")} onpointerdown={(e) => e.stopPropagation()} onblur={() => ontext(draft)} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); ontext(null); } }}></textarea>
-    {:else}<p class="paper" dir="auto">{item.text}</p>{/if}
+    {:else}<p class="paper prose" dir="auto">{item.text}</p>{/if}
   {:else}<div class="blank"><Icon name="info-circle" size={22} /><span>{t("عنصر من إصدار أحدث")}</span></div>{/if}
   {#if !editing}
     <div class="tools">
-      <button onpointerdown={(e) => e.stopPropagation()} onclick={onsize} title={t("تغيير الحجم")} aria-label={t("تغيير الحجم") + ": " + label}><Icon name="maximize" size={15} /></button>
-      <button onpointerdown={(e) => e.stopPropagation()} onclick={onmenu} aria-haspopup="menu" title={t("إجراءات العنصر")} aria-label={t("إجراءات العنصر") + ": " + label}><Icon name="dots" size={16} /></button>
+      <!-- On a phone the size is in the menu: one button on a picture is enough there. -->
+      {#if !app.phone}<button class="over" onpointerdown={(e) => e.stopPropagation()} onclick={onsize} title={t("تغيير الحجم")} aria-label={t("تغيير الحجم") + ": " + label}><Icon name="maximize" size={15} /></button>{/if}
+      <button class="over" onpointerdown={(e) => e.stopPropagation()} onclick={onmenu} aria-haspopup="menu" title={t("خيارات العنصر")} aria-label={t("خيارات العنصر") + ": " + label}><Icon name="dots" size={16} /></button>
     </div>
   {/if}
 </div>
@@ -151,13 +152,16 @@
     inset-inline-end: 8px;
     display: flex;
     gap: 5px;
+    /* Out of sight they take no press either: a laptop's touch screen would find them there. */
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--dur-hover) var(--ease-out);
   }
   .tile:hover .tools,
   .tile:focus-within .tools,
   .tile:focus .tools {
     opacity: 1;
+    pointer-events: auto;
   }
   .tools button {
     display: grid;
@@ -171,6 +175,7 @@
   @media (hover: none) {
     .tools {
       opacity: 1;
+      pointer-events: auto;
     }
   }
 </style>

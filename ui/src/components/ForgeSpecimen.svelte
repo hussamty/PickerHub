@@ -7,7 +7,7 @@
   let { roles, mode, spot }: { roles: Record<string, ThemeToken>; mode: string; spot: string } = $props();
 </script>
 
-<figure class="preview" style={themeVars(roles)} style:color-scheme={mode} data-spot={spot || undefined} aria-label={t("معاينة حية على واجهة نموذجية")}>
+<figure class="preview" style={themeVars(roles)} style:color-scheme={mode} data-spot={spot || undefined} aria-label={t("معاينة مباشرة على واجهة جاهزة")}>
   <div class="ui" data-specimen aria-hidden="true" data-uses="background">
     <div class="sample" data-uses="surface border">
       <div class="row">

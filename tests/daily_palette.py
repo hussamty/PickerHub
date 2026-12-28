@@ -167,7 +167,7 @@ GALLERY = HEAD + r"""
     await until(() => $("[role=menu]"));
     button("See them on real work", $("[role=menu]")).click();
     await until(() => app.page === 6 && $(".studio h2")?.textContent === "Two reds" && codes().length === 5, "the studio");
-    check("Any palette can be shown on real work, and says what was added", $(".studio .note").textContent.startsWith("We added: Ground, Ink") && codes().includes("#B3263C") && codes().includes("#E0605A"), [$(".studio .note").textContent, codes()]);
+    check("Any palette can be shown on real work, and says what was added", $(".studio .note").textContent.startsWith("We added: Background, Text") && codes().includes("#B3263C") && codes().includes("#E0605A"), [$(".studio .note").textContent, codes()]);
 """ + TAIL
 
 ENVELOPE = HEAD + r"""

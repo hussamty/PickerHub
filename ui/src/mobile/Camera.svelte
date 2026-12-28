@@ -57,30 +57,29 @@
   <video bind:this={video} playsinline muted class:on={camera.status === "live"}></video>
   {#if camera.status === "live"}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div class="stage" bind:this={stage} bind:clientWidth={w} bind:clientHeight={h} role="application" tabindex="0" aria-label={t("العدسة: المس مكاناً لقراءة لونه، أو حرّك الحلقة بالأسهم")} onpointerdown={aim} onpointermove={(e) => e.buttons && aim(e)} onkeydown={nudge}>
+    <div class="stage" bind:this={stage} bind:clientWidth={w} bind:clientHeight={h} role="application" tabindex="0" aria-label={t("الكاميرا: المس أي مكان لمعرفة لونه، أو حرّك الدائرة بالأسهم")} onpointerdown={aim} onpointermove={(e) => e.buttons && aim(e)} onkeydown={nudge}>
       <span class="ring" style:left="{camera.spot[0] * 100}%" style:top="{camera.spot[1] * 100}%" style:--c={camera.hex || "#888"}><i></i></span>
     </div>
     <div class="tools">
-      <button class="tool" class:on={!!camera.gains} aria-pressed={!!camera.gains} onclick={() => camera.white()}><Icon name="sun-high" size={20} /><span>{t("ورقة بيضاء")}</span></button>
-      {#if camera.canLight}<button class="tool" class:on={camera.light} aria-pressed={camera.light} onclick={() => camera.torch()}><Icon name="bulb" size={20} /><span>{t("ضوء")}</span></button>{/if}
+      <button class="tool" class:on={!!camera.gains} aria-pressed={!!camera.gains} onclick={() => camera.white()}><Icon name="sun-high" size={20} /><span>{t("ضبط الإضاءة")}</span></button>
+      {#if camera.canLight}<button class="tool" class:on={camera.light} aria-pressed={camera.light} onclick={() => camera.torch()}><Icon name="bulb" size={20} /><span>{t("الفلاش")}</span></button>{/if}
     </div>
     {#if camera.code}
       <section class="found glass glass-thick glass-opaque" aria-label={t("لوحة في رمز QR")}>
-        <div class="about"><span class="muted">{t("لوحة في رمز QR")}</span><strong><bdi>{camera.code.name || t("بلا اسم")}</bdi></strong><span class="strip" aria-hidden="true">{#each camera.code.colors as hex, i (i)}<i style:background={hex}></i>{/each}</span></div>
+        <div class="about"><span class="muted">{t("لوحة في رمز QR")}</span><strong dir="auto">{camera.code.name || t("بلا اسم")}</strong><span class="strip" aria-hidden="true">{#each camera.code.colors as hex, i (i)}<i style:background={hex}></i>{/each}</span></div>
         <button class="pill pill-accent" onclick={saveCode}>{t("حفظ")}</button>
         <button class="round" onclick={() => camera.putAside()} aria-label={t("إغلاق")}><Icon name="x" size={16} /></button>
       </section>
     {/if}
-    <section class="panel glass glass-thick glass-opaque" aria-label={t("اللون تحت الحلقة")}>
+    <section class="panel glass glass-thick glass-opaque" aria-label={t("اللون داخل الدائرة")}>
       <button class="now" onclick={() => camera.hex && app.copy(camera.hex)} title={t("نسخ اللون")}>
         <span class="swatch" style:background={camera.hex || "transparent"}></span>
-        <span class="about"><strong>{name || "…"}</strong><span class="code">{camera.hex}</span></span>
-        <span class="muted how">{t(camera.gains ? "مضبوط على ورقة بيضاء" : "كما تراه الكاميرا")}</span>
+        <span class="about"><strong>{name || "…"}</strong><span class="under"><span class="code">{camera.hex}</span><span class="muted how">{t(camera.gains ? "الإضاءة مضبوطة" : "قبل ضبط الإضاءة")}</span></span></span>
       </button>
       <div class="acts">
-        <button class="act" onclick={scene}><Icon name="photo" size={20} /><span>{t("ألوان المشهد")}</span></button>
+        <button class="act" onclick={scene}><Icon name="photo" size={20} /><span>{t("كل ألوان الصورة")}</span></button>
         <button class="shutter" style:background={camera.hex || "#888"} style:color={inkForHex(camera.hex || "#888888")} onclick={() => camera.take()} aria-label={t("التقاط لون")}><Icon name="plus" size={26} /></button>
-        <button class="act" disabled={!camera.hex} onclick={(e) => sendColors({ name, colors: [{ hex: camera.hex, name }] }, anchorOf(e))} aria-haspopup="menu"><Icon name="send" size={20} /><span>{t("إرسال إلى…")}</span></button>
+        <button class="act" disabled={!camera.hex} onclick={(e) => sendColors({ name, colors: [{ hex: camera.hex, name }] }, anchorOf(e))} aria-haspopup="menu"><Icon name="send" size={20} /><span>{t("استخدام في…")}</span></button>
       </div>
       {#if camera.taken.length}
         <div class="kept">
@@ -95,7 +94,7 @@
       <h2>{t(camera.status === "refused" ? "الكاميرا غير مسموح بها" : "لا كاميرا متاحة")}</h2>
       <p class="muted">{t(camera.status === "refused" ? "اسمح بها لتقرأ لون أي شيء أمامك، أو اقرأ الألوان من صورة. لا تُحفظ صور الكاميرا ولا تُرسل إلى أي مكان." : "اقرأ الألوان من صورة بدلاً منها.")}</p>
       <div class="row">
-        <button class="pill pill-accent" onclick={() => (app.page = 3)}><Icon name="photo" size={16} />{t("ألوان من صورة")}</button>
+        <button class="pill pill-accent" onclick={() => (app.page = 3)}><Icon name="photo" size={16} />{t("استخراج الألوان من صورة")}</button>
         <button class="pill" onclick={() => (camera.status === "refused" ? camera.allow(video) : camera.start(video))}>{t(camera.status === "refused" ? "السماح بالكاميرا" : "إعادة المحاولة")}</button>
       </div>
     </section>
@@ -210,7 +209,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
-    line-height: 1.45;
+    line-height: 1.65;
   }
   .about strong {
     font-size: var(--text-title);
@@ -219,16 +218,17 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  .under {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+  }
   .about .code {
-    justify-self: start;
     font-size: 15px;
   }
   .how {
-    flex: none;
-    max-width: 96px;
     font-size: var(--text-caption);
-    line-height: 1.4;
-    text-align: end;
   }
   .acts {
     display: grid;
@@ -309,15 +309,6 @@
       align-content: center;
       gap: 10px;
       padding: 12px 14px;
-    }
-    .now {
-      flex-wrap: wrap;
-      row-gap: 4px;
-    }
-    .how {
-      flex-basis: 100%;
-      max-width: none;
-      text-align: start;
     }
     .shutter {
       width: 62px;

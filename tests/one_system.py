@@ -30,7 +30,7 @@ ROLES = HEAD + r"""
     check("They open as a theme, dark as they were made", h.forge.mode === "dark" && app.ws.themes.length === 1 && brand().theme === theme().id);
     check("The seven keep their exact colors", Object.entries(SEVEN).every(([r, hex]) => theme().modes.dark[r].hex === hex) && same(brand().roles, SEVEN), brand().roles);
     check("The other six are made, in both modes", ["light", "dark"].every((m) => Object.keys(theme().modes[m]).length === 13));
-    check("It speaks of a palette, not of a picture", $("#forge-palette-title").textContent === "Your palette's colors" && !/image|picture/i.test($(".inspector").innerText), $(".inspector").innerText.match(/.*(image|picture).*/i)?.[0]);
+    check("It speaks of a palette, not of a picture", $(".primitives").getAttribute("aria-label") === "Your palette's colors" && !/image|picture/i.test($(".inspector").innerText), $(".inspector").innerText.match(/.*(image|picture).*/i)?.[0]);
     await until(() => $$(".toast").some((x) => x.textContent.includes("The roles of Brand are now in Theme Forge")), "the message");
 
     // An edit on either side reaches the other, and one undo takes back both.
@@ -110,7 +110,7 @@ PROJECT = HEAD + r"""
 
     button("New project").click();
     await answer("Harbour café");
-    await until(() => $("#project-name")?.textContent === "Harbour café", "the new project");
+    await until(() => $(".hero h2")?.textContent === "Harbour café", "the new project");
     check("A new project opens with its moodboard, and offers the rest", app.ws.boards[0].collection === "Harbour café" && cards().join() === "Harbour café,Add a palette,Add a theme,Add a gradient", cards());
 
     // Several things from the library at once.
@@ -146,7 +146,7 @@ PROJECT = HEAD + r"""
 
     // Its moodboard, with a picture.
     app.page = 10;
-    await until(() => $("#project-name"));
+    await until(() => $(".hero h2"));
     $$(".cards .thing").find((b) => b.textContent.includes("Moodboard")).click();
     await until(() => app.page === 9 && $(".empty .starts"), "the moodboard");
     h.drop(%s, "Sea.png");
@@ -159,15 +159,15 @@ PROJECT = HEAD + r"""
     const act = async (name) => { button("Project actions").click(); await inMenu(name); };
     await act("Rename"); await answer("عملاء");
     await until(() => $$(".toast").some((x) => x.textContent.includes("already a project")), "the refusal");
-    check("A name another project has is refused", $("#project-name").textContent === "Harbour café");
+    check("A name another project has is refused", $(".hero h2").textContent === "Harbour café");
     await act("Rename"); await answer("Harbour");
-    await until(() => $("#project-name").textContent === "Harbour", "the new name");
+    await until(() => $(".hero h2").textContent === "Harbour", "the new name");
     check("A renamed project keeps everything", ["palettes", "themes", "gradients", "boards"].every((k) => app.ws[k].some((x) => x.collection === "Harbour")) && !JSON.stringify(app.ws).includes("Harbour café\",\"items") && cards().length === 5);
     await act("Ungroup and keep contents");
-    await until(() => !$("#project-name"), "the list");
+    await until(() => !$(".hero h2"), "the list");
     check("Taken apart, everything stays in the library", !!named("Brand") && !named("Brand").collection && app.ws.themes.length === 1);
     $$(".toast .act").at(-1).click();
-    await until(() => $("#project-name")?.textContent === "Harbour", "the project again");
+    await until(() => $(".hero h2")?.textContent === "Harbour", "the project again");
     button("Export project").click();
     await until(() => $$(".toast").some((x) => x.textContent.includes("Saved Harbour.zip")), "the file");
     check("It goes out as one file", true);
@@ -192,7 +192,7 @@ OPENED = HEAD + r"""
       app.projectsOpen = ""; app.page = 0; await wait(60); app.page = 10; await wait(120);
       button("All projects")?.click(); await wait(80);
       button("Open project…").click();
-      await until(() => $("#project-name")?.textContent === name, name);
+      await until(() => $(".hero h2")?.textContent === name, name);
     }
     const mine = (kind) => app.ws[kind].filter((x) => x.collection === "Harbour");
     check("It opens elsewhere with everything in it", ["palettes", "themes", "gradients", "boards"].map((k) => mine(k).length).join() === "2,1,1,1", ["palettes", "themes", "gradients", "boards"].map((k) => mine(k).length));

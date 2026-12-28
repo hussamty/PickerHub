@@ -22,6 +22,8 @@
   import DropImage from "./components/DropImage.svelte";
   import ImportSheet from "./components/ImportSheet.svelte";
   import Matrix from "./components/Matrix.svelte";
+  import PageTitle from "./components/PageTitle.svelte";
+  import ProjectSearch from "./components/ProjectSearch.svelte";
   import CodeSheet from "./components/CodeSheet.svelte";
   let commandsOpen = $state(false);
   import Picker from "./pages/Picker.svelte";
@@ -44,9 +46,6 @@
   /** Tools where a color is judged by eye: their background is plain, so it lends the color nothing. */
   const NEUTRAL = [0, 2, 3, 4];
   let ready = $state(false);
-  /** Too narrow for the side bar: the tools move to a bar at the bottom. The same width as in the styles. */
-  const slim = matchMedia("(max-width: 760px)");
-  let narrow = $state(slim.matches);
 
   // The first questions go out while the shell is still being built, so Rust answers them while
   // Svelte lays out the title bar and the navigation instead of after.
@@ -64,7 +63,6 @@
     const media = matchMedia("(prefers-color-scheme: dark)");
     app.systemDark = media.matches;
     media.addEventListener("change", (e) => (app.systemDark = e.matches));
-    slim.addEventListener("change", (e) => (narrow = e.matches));
     try {
       const boot = await booting;
       app.set(boot);
@@ -220,10 +218,14 @@
     {@const Page = pages[app.page]}
     <main class="scroll" bind:this={scroller} onscroll={() => {app.scrollPositions[app.page]=scroller?.scrollTop ?? 0;}}>
       <div class="page">
-        <header class="title">
-          <h1>{t(TOOLS[app.page].title)}</h1>
-          {#if app.page === FORGE_PAGE}<ForgeSteps />{:else}<p class="muted">{t(TOOLS[app.page].about)}</p>{/if}
-        </header>
+        {#if app.compact}
+          <header class="title short"><PageTitle title={t(TOOLS[app.page].title)} about={t(TOOLS[app.page].about)} /></header>
+        {:else}
+          <header class="title">
+            <h1>{t(TOOLS[app.page].title)}</h1>
+            {#if app.page === FORGE_PAGE}<ForgeSteps />{:else}<p class="muted">{t(TOOLS[app.page].about)}</p>{/if}
+          </header>
+        {/if}
         {#key app.page}
           <div class="body page-enter">
             {#if app.page === FONT_PAGE}
@@ -233,7 +235,7 @@
         {/key}
       </div>
     </main>
-    {#if narrow}<BottomBar />{:else}<Spine />{/if}
+    {#if app.compact}<BottomBar />{:else}<Spine />{/if}
   {/if}
 </div>
 {#if app.saveFailure}
@@ -246,6 +248,7 @@
 {/if}
 <Toasts />
 <CaptureOptions />
+{#if app.searching && app.ws}<ProjectSearch />{/if}
 {#if app.settingsOpen && app.ws}<Settings />{/if}
 <!-- Last: a confirmation or prompt opens over the sheet that asked for it (Settings, Capture options). -->
 <Dialogs />
@@ -302,20 +305,6 @@
   .pinned .page {
     padding-inline-start: 252px;
   }
-  /* The bottom bar takes the side bar's place, and the page its room. */
-  @media (max-width: 760px) {
-    .page,
-    .pinned .page {
-      padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
-      gap: 16px;
-    }
-    .body {
-      gap: 16px;
-    }
-    h1 {
-      font-size: var(--text-feature);
-    }
-  }
   .body {
     display: flex;
     flex-direction: column;
@@ -339,5 +328,31 @@
   .title p {
     margin: 0;
     font-size: var(--text-label);
+  }
+  .title.short {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+  }
+  /* The bottom bar takes the side bar's place, and the page its room. A page's dock (Dock.svelte) comes to rest where
+     it floats. */
+  @media (max-width: 760px) {
+    .shell {
+      --bar: 65px;
+    }
+    .page,
+    .pinned .page {
+      box-sizing: border-box;
+      min-height: 100%;
+      padding: 10px 16px calc(91px + env(safe-area-inset-bottom));
+      gap: 12px;
+    }
+    .page:has(:global(.dock)) {
+      padding-bottom: calc(75px + env(safe-area-inset-bottom));
+    }
+    .body {
+      flex: 1;
+      gap: 14px;
+    }
   }
 </style>

@@ -3,6 +3,9 @@
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import type { ImageResult, ThemeDocument } from "../lib/types";
+  import { choosePalette, openRoles, anchorOf } from "../lib/actions";
+  import Dock from "./Dock.svelte";
+  import ForgeSteps from "./ForgeSteps.svelte";
   import Icon from "./Icon.svelte";
   import ThemeCard from "./ThemeCard.svelte";
   import coast from "../assets/forge-coast.svg";
@@ -30,51 +33,45 @@
   } = $props();
 
   let query = $state("");
+  /** A theme from a palette's colors, without a picture. */
+  async function byPalette(e: MouseEvent) {
+    const id = await choosePalette("من لوحة", anchorOf(e), "", false);
+    const p = app.ws!.palettes.find((x) => x.id === id);
+    if (p) await openRoles(p);
+  }
   const matches = $derived(themes.filter((d) => [d.name, d.source.label, ...d.primitives.map((p) => p.hex)]
     .some((s) => s.toLowerCase().includes(query.toLowerCase().trim()))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
 </script>
 
-<section class="glass start" aria-labelledby="forge-start-title">
-  <div class="target">
-    <div class="prompt">
-      <h2 id="forge-start-title" tabindex="-1">{t(app.phone ? "سمة من صورة" : "أفلت صورة هنا")}</h2>
-      <p>{t("حوّل ألوانها إلى سمة فاتحة وداكنة، ثم اختبر التباين وصدّر النتيجة.")}</p>
-      <div class="actions">
-        {#if busy}
-          <span class="progress" aria-hidden="true"></span>
-          <span role="status">{t("جارٍ استخراج الألوان…")}</span>
-          <button class="pill" onclick={oncancel}>{t("إلغاء")}</button>
-        {:else}
-          <button class="pill pill-accent choose" onclick={onchoose}><Icon name="upload" size={17} />{t("اختيار صورة")}</button>
-          <button class="pill desk" onclick={onpaste}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
-        {/if}
-      </div>
-      <span class="muted small">{t("PNG أو JPG أو WEBP، حتى 32 ميغابايت")}</span>
-    </div>
-    <button class="example" disabled={busy} onclick={onexample}>
-      <span class="print">
-        <img src={coast} alt="" />
-        <span class="strip" aria-hidden="true">
-          {#each ["#122F45","#196579","#48AFA6","#FFDCAC","#FFB476","#F26344","#CE5553"] as hex}
-            <i style:background={hex}></i>
-          {/each}
-        </span>
+{#snippet sample()}
+  <button class="example" disabled={busy} onclick={onexample}>
+    <span class="print">
+      <img src={coast} alt="" />
+      <span class="strip" aria-hidden="true">
+        {#each ["#122F45","#196579","#48AFA6","#FFDCAC","#FFB476","#F26344","#CE5553"] as hex}
+          <i style:background={hex}></i>
+        {/each}
       </span>
-      <span class="try"><Icon name="wand" size={16} />{t("تجربة مثال")}</span>
-    </button>
-  </div>
-  <footer>
-    <span class="muted small"><Icon name="lock" size={15} />{t("تُعالج الصورة على جهازك ولا تُحفظ في المكتبة.")}</span>
-    {#if analysis && !busy}
-      <button class="pill reuse" onclick={onanalysis}><Icon name="photo" size={16} /><span>{t("استخدام ألوان «{0}» من تحليل الصور", analysis.name)}</span></button>
-    {/if}
-  </footer>
-</section>
+    </span>
+    <span class="try"><Icon name="wand" size={16} />{t("تجربة مثال")}</span>
+  </button>
+{/snippet}
+{#snippet reading()}
+  <span class="progress" aria-hidden="true"></span>
+  <span role="status">{t("جارٍ استخراج الألوان…")}</span>
+  <button class="pill" onclick={oncancel}>{t("إلغاء")}</button>
+{/snippet}
+{#snippet notes()}
+  <span class="muted small"><Icon name="lock" size={15} />{t("تُعالج الصورة على جهازك ولا تُحفظ في المكتبة.")}</span>
+  {#if analysis && !busy}
+    <button class="pill reuse" onclick={onanalysis}><Icon name="photo" size={16} /><span>{t("استخدام ألوان الصورة «{0}»", analysis.name)}</span></button>
+  {/if}
+{/snippet}
 
-{#if themes.length}
+{#snippet saved()}
   <section class="saved" aria-labelledby="forge-saved-title">
     <header>
-      <h2 id="forge-saved-title">{t("سماتك")} <span class="muted">{themes.length}</span></h2>
+      <h2 id="forge-saved-title">{t("مظاهرك المحفوظة")} <span class="muted">{themes.length}</span></h2>
       {#if themes.length > 3}
         <input type="search" class="field" bind:value={query} placeholder={t("ابحث بالاسم أو HEX")} aria-label={t("ابحث بالاسم أو HEX")} />
       {/if}
@@ -86,8 +83,48 @@
         </li>
       {/each}
     </ul>
-    {#if !matches.length}<p role="status">{t("لا توجد سمات مطابقة.")}</p>{/if}
+    {#if !matches.length}<p role="status">{t("لا يوجد مظهر بهذا الاسم.")}</p>{/if}
   </section>
+{/snippet}
+
+{#if app.compact}
+  {#if !themes.length || busy}<ForgeSteps />{/if}
+  {#if busy}<div class="actions wait">{@render reading()}</div>{/if}
+  {#if themes.length}{@render saved()}{/if}
+  <section class="glass intro" aria-labelledby="forge-start-title">
+    {@render sample()}
+    <h2 id="forge-start-title" tabindex="-1">{t("مظهر من صورة")}</h2>
+    <p>{t("احصل منها على ألوان كاملة لواجهة فاتحة وأخرى داكنة، ثم تأكد من وضوحها وصدّرها.")}</p>
+    {@render notes()}
+  </section>
+  <Dock
+    before={{ icon: "palette", label: t("من لوحة"), run: byPalette, disabled: busy, menu: true }}
+    main={{ icon: "photo", label: t("اختيار صورة"), run: onchoose, disabled: busy }}
+  />
+{:else}
+<section class="glass start" aria-labelledby="forge-start-title">
+  <div class="target">
+    <div class="prompt">
+      <h2 id="forge-start-title" tabindex="-1">{t("أفلت صورة هنا")}</h2>
+      <p>{t("احصل منها على ألوان كاملة لواجهة فاتحة وأخرى داكنة، ثم تأكد من وضوحها وصدّرها.")}</p>
+      <div class="actions">
+        {#if busy}
+          {@render reading()}
+        {:else}
+          <button class="pill pill-accent choose" onclick={onchoose}><Icon name="upload" size={17} />{t("اختيار صورة")}</button>
+          <button class="pill" onclick={onpaste}><Icon name="copy" size={16} />{t("لصق صورة")}<kbd>{app.platform === "macos" ? "⌘V" : "Ctrl+V"}</kbd></button>
+        {/if}
+      </div>
+      <span class="muted small">{t("PNG أو JPG أو WEBP، حتى 32 ميغابايت")}</span>
+    </div>
+    {@render sample()}
+  </div>
+  <footer>
+    {@render notes()}
+  </footer>
+</section>
+
+{#if themes.length}{@render saved()}{/if}
 {/if}
 
 <style>
@@ -155,6 +192,12 @@
   h2 span { font-size: var(--text-lead); margin-inline-start: 6px; }
   .field { max-width: 250px; min-height: 38px; }
   .themes { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 254px),1fr)); }
+  .intro { display: grid; justify-items: center; gap: 10px; padding: 26px 20px 20px; text-align: center; }
+  .intro h2 { font-size: var(--text-heading); }
+  .intro .example { width: 148px; margin-bottom: 6px; gap: 14px; }
+  .intro .small { display: inline-flex; align-items: center; gap: 6px; }
+  .wait { margin: 0; }
+  :global(:root.compact) .themes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   @container (max-width: 730px) {
     .target { grid-template-columns: 1.65fr 1fr; padding: 26px 20px; }
     .example { width: 92%; }

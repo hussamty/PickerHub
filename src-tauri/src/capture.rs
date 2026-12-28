@@ -27,7 +27,7 @@ async fn sample(app: &AppHandle, multiple: bool) -> Result<Vec<Rgb>, CaptureErro
             } else if multiple {
                 Err(CaptureError::new(
                     "multi_unavailable",
-                    "يتطلب الالتقاط المتعدد العدسة الحية ومشاركة الشاشة.",
+                    "يحتاج التقاط عدة ألوان إلى العدسة المكبّرة ومشاركة الشاشة.",
                 ))
             } else {
                 pickerhub_capture::wayland::pick().await.map(one)

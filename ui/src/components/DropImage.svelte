@@ -113,7 +113,7 @@
   <div class="drop" aria-hidden="true">
     <div class="note glass glass-thick glass-floating">
       <Icon name="photo" size={20} />
-      <span>{app.page === FORGE_PAGE ? t("أفلت الصورة لتوليد سمة منها") : app.page === FONT_PAGE ? t("أفلت الصورة لمعرفة خطها") : t("أفلت الصورة لاستخراج ألوانها")}</span>
+      <span>{app.page === FORGE_PAGE ? t("أفلت الصورة لإنشاء مظهر منها") : app.page === FONT_PAGE ? t("أفلت الصورة لمعرفة خطها") : t("أفلت الصورة لاستخراج ألوانها")}</span>
     </div>
   </div>
 {/if}

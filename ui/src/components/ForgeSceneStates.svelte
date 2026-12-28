@@ -18,7 +18,7 @@
     { name: "معطّل", is: "is-disabled" },
   ];
   const BUTTONS = [
-    { name: "أساسي", kind: "primary", label: "حفظ", uses: "primary onPrimary", bg: "primary" },
+    { name: "رئيسي", kind: "primary", label: "حفظ", uses: "primary onPrimary", bg: "primary" },
     { name: "ثانوي", kind: "secondary", label: "إلغاء", uses: "border text", bg: "" },
     { name: "بلا خلفية", kind: "quiet", label: "لاحقاً", uses: "text", bg: "" },
     { name: "خطر", kind: "danger", label: "حذف", uses: "danger background", bg: "danger" },

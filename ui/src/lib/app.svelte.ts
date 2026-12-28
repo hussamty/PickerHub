@@ -4,6 +4,7 @@ import { ipc } from "./ipc";
 import { TOOLS } from "./tools";
 import { NO_FILTERS, type Filters } from "./gallery";
 import { stepName } from "./steps-names";
+import type { Level } from "./page-level.svelte";
 import type { Usage } from "./contrast";
 import { forge } from "./forge.svelte";
 import type { AppError, Gradient, ImportPreview, Op, Snapshot, Workspace } from "./types";
@@ -30,9 +31,9 @@ export interface PageSteps {
   redo: () => void;
 }
 /** A menu row: Arabic source text, or a row with a muted hint (a file extension), a destructive
- *  tone, or a label shown as it is (`raw`, for names people typed). */
-/** `colors` shows what a palette holds beside its name. */
-export type MenuItem = string | { label: string; hint?: string; danger?: boolean; raw?: boolean; colors?: string[] };
+ *  tone, or a label shown as it is (`raw`, for names people typed). `colors` shows what a palette holds beside its
+ *  name, and `on` marks the row in use where one of them always is. */
+export type MenuItem = string | { label: string; hint?: string; danger?: boolean; raw?: boolean; colors?: string[]; on?: boolean; /** For a `raw` label: the others have theirs in lib/menu-icons.ts. */ icon?: string };
 export type Dialog =
   | { kind: "confirm"; title: string; body?: string; danger?: boolean; action?: string; resolve: (v: boolean) => void }
   | { kind: "prompt"; title: string; value: string; placeholder?: string; resolve: (v: string | null) => void }
@@ -72,9 +73,11 @@ class App {
     usage: "text" as Usage,
   });
   /** Where the daily page is: today's palette, the gallery, or one palette opened from it. */
-  daily = $state<{ place: "today" | "gallery" | "one"; id: string; filters: Filters }>({ place: "today", id: "", filters: NO_FILTERS });
+  daily = $state<{ place: "today" | "gallery" | "one"; id: string; filters: Filters; /** The tool a palette was sent here from. */ from?: number }>({ place: "today", id: "", filters: NO_FILTERS });
   /** The search over palettes, moodboards and the gallery is open (components/ProjectSearch.svelte). */
   searching = $state(false);
+  /** The color a search led to, until the palettes page has shown where it is. */
+  found = $state("");
   /** A palette file that was read and waits for an answer. */
   importing = $state.raw<ImportPreview | null>(null);
   recentCommands = $state<string[]>([]);
@@ -161,6 +164,15 @@ class App {
   }
   /** The phone companion (src/mobile): the same pages, without what only a desktop has. */
   phone = $state(false);
+  /** The window is too narrow for the side bar: 760 px or less, the same width as in the styles (lib/look.svelte.ts). */
+  slim = $state(false);
+  /** One column, and each page's main action above the bottom bar (components/Dock.svelte): a narrow window, and a
+   *  phone whichever way it is held. */
+  get compact(): boolean {
+    return this.phone || this.slim;
+  }
+  /** What is open inside the page on show (lib/page-level.svelte.ts). */
+  level = $state.raw<Level | null>(null);
   toasts = $state<Toast[]>([]);
   dialog = $state<Dialog | null>(null);
   settingsOpen = $state(false);
@@ -329,7 +341,7 @@ class App {
     if (page && (this.left?.page !== page || this.left.forward !== forward)) {
       this.left = { page, forward };
       const next = stepName(forward ? this.redoName : this.undoName);
-      this.toast(forward ? "لا إعادة أخرى هنا. التالي في المكتبة: {0}" : "لا تراجع آخر هنا. التالي في المكتبة: {0}", undefined, [next], {
+      this.toast(forward ? "لا شيء آخر لإعادته هنا. الخطوة التالية: {0}" : "لا شيء آخر للتراجع عنه هنا. الخطوة التالية: {0}", undefined, [next], {
         label: forward ? "إعادة" : "تراجع",
         run: () => this.travel(forward),
       });
@@ -366,13 +378,17 @@ class App {
     this.resume(id, action ? 8000 : 3200);
   }
   fail(e: unknown) {
-    const err = e as AppError;
-    if (err?.code === "io") this.saveFailure = true;
+    const lost = (e as AppError)?.code === "io";
+    if (lost) this.saveFailure = true;
     const id = ++toastId;
-    const text = typeof e === "string" ? e : (err?.message ?? String(e));
-    this.toasts = [...this.toasts.slice(-2), { id, text, tone: "error" }];
-    if (err?.code !== "io") this.resume(id, 5200);
+    this.toasts = [...this.toasts.slice(-2), { id, text: this.reason(e), tone: "error" }];
+    if (!lost) this.resume(id, 5200);
+  }
+  /** What went wrong, in the words for the user; the log gets the rest. */
+  reason(e: unknown): string {
+    const err = e as AppError;
     if (err?.detail) console.warn(err.code, err.detail);
+    return typeof e === "string" ? e : (err?.message ?? String(e));
   }
 
   /** Reads a palette file and shows what is in it (components/ImportSheet.svelte). */

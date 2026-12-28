@@ -45,7 +45,7 @@
   dir="ltr"
   role="slider"
   tabindex="0"
-  aria-label={t("تشبع اللون وسطوعه")}
+  aria-label={t("قوة اللون وسطوعه")}
   aria-valuetext={shown}
   aria-valuenow={Math.round(hsv[1] * 100)}
   style:height="{height}px"
@@ -85,6 +85,11 @@
     box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.4);
     translate: -50% -50%;
     pointer-events: none;
+  }
+  :global(:root.touch) .handle {
+    width: 22px;
+    height: 22px;
+    border-width: 3px;
   }
   .rail {
     display: flex;

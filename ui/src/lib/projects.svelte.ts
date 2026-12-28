@@ -55,18 +55,18 @@ class Projects {
   }
   /** The page goes back to all projects, as this one is gone; if the edit is taken back, it is on show again. */
   remove(p: Project, contents: boolean) {
-    return app.edit([{ op: "deleteProject", name: p.name, contents }], contents ? "حُذف المشروع {0} وما فيه" : "فُكّ المشروع {0}، وما كان فيه باقٍ في المكتبة", { args: [p.name] });
+    return app.edit([{ op: "deleteProject", name: p.name, contents }], contents ? "حُذف المشروع {0} ومحتواه" : "حُذف المشروع {0}، وبقي محتواه في المكتبة", { args: [p.name] });
   }
   /** Puts things in a project, or out of every one with an empty name. */
   put(list: Pick<Thing, "kind" | "id">[], project: string, name: string): Promise<boolean> {
     const ops = list.map(({ kind, id }): Op => ({ op: "setProject", kind, id, project }));
-    if (!project) return app.edit(ops, "أُخرج {0} من المشروع", { args: [name] });
+    if (!project) return app.edit(ops, "أُزيل {0} من المشروع", { args: [name] });
     return app.edit(ops, list.length > 1 ? "أُضيفت العناصر ({0}) إلى {1}" : "أُضيف {0} إلى {1}", { args: [list.length > 1 ? list.length : name, project] });
   }
   /** "Project…" in another tool's menu: which one, a new one, or none. */
   async choose(kind: Kind, id: string, name: string, now: string, anchor?: DOMRect) {
     const others = this.list.filter((p) => p.name !== now);
-    const rows: MenuItem[] = [...others.map((p) => ({ label: p.name, raw: true, hint: String(size(p)), colors: lead(p) })), "مشروع جديد…", ...(now ? [t("إخراجه من {0}", now)].map((label) => ({ label, raw: true })) : [])];
+    const rows: MenuItem[] = [...others.map((p) => ({ label: p.name, raw: true, hint: String(size(p)), colors: lead(p) })), "مشروع جديد…", ...(now ? [t("إزالة من {0}", now)].map((label) => ({ label, raw: true })) : [])];
     const i = await app.choose("المشروع", rows, anchor);
     if (i == null) return;
     if (i < others.length) return this.put([{ kind, id }], others[i].name, name);

@@ -440,7 +440,7 @@ fn pubspec(typography: &Typography) -> String {
 /// The typography in one of [`TYPE_FORMATS`].
 pub fn render(typography: &Typography, format: &str) -> Result<String, StoreError> {
     if entries(typography).is_empty() {
-        return Err(StoreError::invalid("no_fonts", "لا خطوط في هذه السمة بعد."));
+        return Err(StoreError::invalid("no_fonts", "لا خطوط في هذا المظهر بعد."));
     }
     Ok(match format {
         "css" => css(typography),

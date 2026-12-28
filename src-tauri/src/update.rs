@@ -6,6 +6,7 @@
 use crate::state::AppError;
 use serde::Serialize;
 use tauri::AppHandle;
+use tauri::ipc::Channel;
 
 #[cfg_attr(not(feature = "updater"), allow(dead_code))]
 pub const ENDPOINT: &str =
@@ -46,7 +47,7 @@ pub fn update_supported() -> bool {
 fn unavailable() -> AppError {
     AppError::new(
         "update_unavailable",
-        "هذه النسخة لا تحدّث نفسها. نزّل الإصدار الجديد من صفحة المشروع.",
+        "هذه النسخة لا تتحدث تلقائياً. نزّل الإصدار الجديد من صفحة المشروع.",
     )
 }
 
@@ -60,7 +61,7 @@ pub async fn update_check(app: AppHandle) -> Result<Option<Offer>, AppError> {
         let fail = |e: tauri_plugin_updater::Error| {
             AppError::new(
                 "update_check",
-                "تعذّر التحقق من التحديثات. تحقق من الاتصال وحاول لاحقاً.",
+                "تعذّر البحث عن التحديثات. تأكد من اتصالك بالإنترنت ثم أعد المحاولة.",
             )
             .with_detail(e)
         };
@@ -87,20 +88,35 @@ pub async fn update_check(app: AppHandle) -> Result<Option<Offer>, AppError> {
     Err(unavailable())
 }
 
-/// Downloads the offered version, verifies its signature, installs it and restarts.
+/// Downloads the offered version, verifies its signature, installs it and restarts. `progress` is told how many of
+/// the bytes are here.
 #[tauri::command]
-pub async fn update_install(app: AppHandle) -> Result<(), AppError> {
+pub async fn update_install(
+    app: AppHandle,
+    progress: Channel<serde_json::Value>,
+) -> Result<(), AppError> {
     #[cfg(feature = "updater")]
     if update_supported() {
         use tauri::Manager;
         app.state::<crate::state::AppState>().ensure_saved()?;
-        let Some(update) = app.state::<Pending>().0.lock().unwrap().take() else {
+        let Some(update) = app.state::<Pending>().0.lock().unwrap().clone() else {
             return Err(AppError::new(
                 "update_none",
-                "لا يوجد تحديث جاهز. تحقق من التحديثات أولاً.",
+                "لا يوجد تحديث جاهز. ابحث عن التحديثات أولاً.",
             ));
         };
-        let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| {
+        let (mut done, mut told) = (0, 0);
+        let count = |more: usize, total: Option<u64>| {
+            done += more as u64;
+            let Some(total) = total.filter(|t| *t > 0) else {
+                return;
+            };
+            if done * 100 / total != told {
+                told = done * 100 / total;
+                let _ = progress.send(serde_json::json!({"done": done, "total": total}));
+            }
+        };
+        let bytes = update.download(count, || {}).await.map_err(|e| {
             AppError::new(
                 "update_install",
                 "تعذّر تثبيت التحديث. لم يتغير شيء في نسختك الحالية.",
@@ -117,6 +133,6 @@ pub async fn update_install(app: AppHandle) -> Result<(), AppError> {
         })?;
         app.restart();
     }
-    let _ = app;
+    let _ = (app, progress);
     Err(unavailable())
 }

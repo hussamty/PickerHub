@@ -262,14 +262,14 @@ fn validate_daily(daily: Option<&str>) -> Result<(), StoreError> {
     if text.len() > 1024 * 1024 {
         return Err(StoreError::invalid(
             "daily_too_large",
-            "حالة الباقة اليومية أكبر من الحد المسموح.",
+            "ملف لوحة اليوم أكبر من الحد المسموح.",
         ));
     }
     let v: Value = serde_json::from_str(text).map_err(|_| StoreError::invalid_backup())?;
     if v.get("schema_version").and_then(Value::as_i64) != Some(1) {
         return Err(StoreError::invalid(
             "daily_unsupported",
-            "نسخة حالة الباقة اليومية غير مدعومة. حدّث PickerHub قبل الاستعادة.",
+            "هذه النسخة الاحتياطية من إصدار أحدث. حدّث PickerHub قبل الاستعادة.",
         ));
     }
     Ok(())

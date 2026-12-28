@@ -86,6 +86,9 @@ On a real phone, not an emulator ([mobile.md](mobile.md)). Note the model and th
 | Half an hour with the camera open: the phone gets warm, not hot; note the battery used | |
 | TalkBack reads every button by name, and Arabic is read as Arabic | |
 | Text at the phone's largest size: nothing is cut off | |
+| Settings → Check for updates, from the previous release: found, fetched, installed, and the library is still there | |
+| The same with the network off, and with the download interrupted: the settings say why, and a second press works | |
+| Every page with one hand: the main button and the bottom bar are in reach of the thumb | |
 
 ## 3. Displays
 
@@ -109,7 +112,7 @@ On a real phone, not an emulator ([mobile.md](mobile.md)). Note the model and th
 | Leave the app open for a working day: memory stays steady (note the start and end figures) | |
 | Change the system's dark or light mode with "follow system" on | |
 | Change the system's reduce-motion and high-contrast settings | |
-| Remove the network: nothing changes (the app is fully local) | |
+| Remove the network: nothing changes, except that Check for updates says it can't be reached | |
 | Fill the disk, then edit: a clear error, and the library is intact afterwards | |
 
 ## 5. Keyboard and assistive technology

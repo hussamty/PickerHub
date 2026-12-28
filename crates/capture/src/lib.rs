@@ -35,7 +35,7 @@ impl Rgb {
             } else {
                 Err(CaptureError::new(
                     "invalid_color",
-                    "قيمة قناة اللون غير صالحة.",
+                    "إحدى قيم اللون غير صحيحة.",
                 ))
             }
         };

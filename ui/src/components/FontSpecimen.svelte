@@ -67,7 +67,7 @@
 </script>
 
 {#if failed}
-  <span class="muted failed">{t("هذا الخط لا يحوي كل حروف النص")}</span>
+  <span class="muted failed">{t("هذا الخط تنقصه بعض حروف النص")}</span>
 {/if}
 <!-- The canvas shows text: to assistive technology it is a picture with that text as its name. -->
 <span class="picture" role="img" aria-label={label} hidden={failed}><canvas bind:this={canvas} style:width="{shown.width}px" style:height="{shown.height}px"></canvas></span>

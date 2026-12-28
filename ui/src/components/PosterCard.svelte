@@ -20,7 +20,7 @@
     <span class="more">{caption || p.moods.map((m) => t(MOOD_LABELS[m])).join(app.language === "ar" ? "، " : ", ")}</span>
   </button>
   {#if onsave}
-    <button class="save" class:saved onclick={onsave} aria-pressed={saved} title={t(saved ? "محفوظة في لوحاتك" : "حفظ في لوحاتي")} aria-label={t(saved ? "محفوظة في لوحاتك" : "حفظ في لوحاتي") + ": " + name}><Icon name={saved ? "check" : "bookmark"} size={17} /></button>
+    <button class="save over" class:saved onclick={onsave} aria-pressed={saved} title={t(saved ? "محفوظة في لوحاتك" : "حفظ في لوحاتي")} aria-label={t(saved ? "محفوظة في لوحاتك" : "حفظ في لوحاتي") + ": " + name}><Icon name={saved ? "check" : "bookmark"} size={17} /></button>
   {/if}
 </div>
 
@@ -91,13 +91,16 @@
     border-radius: 50%;
     background: var(--color-brand-ink);
     color: #fff;
+    /* Out of sight it takes no press either: a laptop's touch screen would find it there. */
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--dur-hover) var(--ease-out);
   }
   .poster:hover .save,
   .save:focus-visible,
   .save.saved {
     opacity: 1;
+    pointer-events: auto;
   }
   .save.saved {
     background: var(--color-brand);
@@ -106,6 +109,7 @@
   @media (hover: none) {
     .save {
       opacity: 1;
+      pointer-events: auto;
     }
   }
   @media (prefers-reduced-motion: reduce) {

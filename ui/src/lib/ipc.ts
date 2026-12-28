@@ -43,6 +43,8 @@ export async function send<T>(command: string, bytes: Uint8Array | ArrayBuffer, 
 }
 /** The page a picture is kept for. */
 export type Keep = "images" | "forge";
+/** A newer version of the app. `size` is what a phone would fetch, in bytes. */
+export type Update = { version: string; current: string; notes: string | null; date: string | null; size?: number };
 export type Report = (progress: { done: number; total: number }) => void;
 function channel(report?: Report) {
   const progress = new Channel<{ done: number; total: number }>();
@@ -128,8 +130,8 @@ export const ipc = {
     invoke<void>("apply_shortcut", { enabled, shortcut, quick }),
   stopSharing: () => invoke<void>("stop_sharing"),
   updateSupported: () => invoke<boolean>("update_supported"),
-  updateCheck: () => invoke<{ version: string; current: string; notes: string | null; date: string | null } | null>("update_check"),
-  updateInstall: () => invoke<void>("update_install"),
+  updateCheck: () => invoke<Update | null>("update_check"),
+  updateInstall: (report?: Report) => invoke<void>("update_install", { progress: channel(report) }),
   logTiming: (operation: string, milliseconds?: number) => invoke<void>("log_timing", { operation, milliseconds }),
   startSharing: () => invoke<boolean>("start_sharing"),
   capturePortal: () => invoke<boolean>("capture_portal"),

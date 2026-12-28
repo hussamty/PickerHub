@@ -10,7 +10,7 @@
   import Sheet from "./Sheet.svelte";
 
   let busy = $state(false);
-  const label = $derived(app.sharing ? "مشاركة الشاشة نشطة" : app.ws?.useWaylandScreenSharing ? "العدسة الحية جاهزة للاتصال" : "منتقي النظام");
+  const label = $derived(app.sharing ? "مشاركة الشاشة نشطة" : app.ws?.useWaylandScreenSharing ? "العدسة المكبّرة جاهزة" : "قطّارة النظام");
 
   async function system() {
     app.captureMenu = null;
@@ -24,7 +24,7 @@
     if (collect) { await pickMany(collect); return; }
     busy = true;
     try {
-      if (!(await ipc.startSharing())) app.toast("لم تبدأ المشاركة. يمكنك اختيار منتقي النظام من وضع الالتقاط.");
+      if (!(await ipc.startSharing())) app.toast("لم تبدأ مشاركة الشاشة. يمكنك استخدام قطّارة النظام من «طريقة الالتقاط».");
     } catch (e) {
       app.fail(e);
     } finally {
@@ -39,12 +39,12 @@
 
 {#if app.captureMenu}
   {@const collect = !!app.captureMenu.collect}
-  <Sheet title={t("وضع الالتقاط")} onclose={() => (app.captureMenu = null)} width={440}>
+  <Sheet title={t("طريقة الالتقاط")} onclose={() => (app.captureMenu = null)} width={440}>
     <p class="state">{t(label)}</p>
-    <p class="muted">{t(collect ? "يتطلب الالتقاط المتعدد العدسة الحية ومشاركة الشاشة." : "يستقبل منتقي النظام لوناً واحداً. تبقى مشاركة الشاشة للعدسة الحية نشطة حتى توقفها.")}</p>
+    <p class="muted">{t(collect ? "يحتاج التقاط عدة ألوان إلى العدسة المكبّرة ومشاركة الشاشة." : "تلتقط قطّارة النظام لوناً واحداً. وتبقى مشاركة الشاشة للعدسة المكبّرة حتى توقفها.")}</p>
     <div class="options">
-      <button class="pill" class:pill-accent={!collect} onclick={system}>{t("استخدام منتقي النظام")}</button>
-      <button class="pill" class:pill-accent={collect} disabled={busy || (!collect && app.sharing)} onclick={live}>{t(collect ? "استخدام العدسة الحية" : "بدء مشاركة الشاشة")}</button>
+      <button class="pill" class:pill-accent={!collect} onclick={system}>{t("استخدام قطّارة النظام")}</button>
+      <button class="pill" class:pill-accent={collect} disabled={busy || (!collect && app.sharing)} onclick={live}>{t(collect ? "استخدام العدسة المكبّرة" : "بدء مشاركة الشاشة")}</button>
       {#if app.sharing}
         <button class="pill" onclick={stop}>{t("إنهاء مشاركة الشاشة")}</button>
       {/if}

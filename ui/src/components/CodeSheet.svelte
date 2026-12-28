@@ -31,7 +31,7 @@
   }
 </script>
 
-<Sheet title={t("رمز QR للهاتف")} {onclose} width={400}>
+<Sheet title={t("رمز QR")} {onclose} width={400}>
   <figure>
     <!-- Always dark on white: many readers don't see a code the other way round. -->
     <div class="paper">

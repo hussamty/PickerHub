@@ -184,7 +184,7 @@ pub fn add(w: &mut Workspace, name: &str, mut new: Contents) -> Result<String, S
             w.themes.len() + new.themes.len(),
             MAX_THEMES,
             "too_many_themes",
-            "وصلت إلى الحد الأقصى للسمات.",
+            "وصلت إلى الحد الأقصى للمظاهر.",
         ),
         (
             w.gradients.len() + new.gradients.len(),

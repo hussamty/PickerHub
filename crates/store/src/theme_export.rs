@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 pub const THEME_FORMATS: [&str; 5] = ["css", "tailwind", "tokens", "flutter", "pubspec"];
 
 fn no_modes() -> StoreError {
-    StoreError::invalid("no_modes", "اختر وضعاً واحداً على الأقل للتصدير.")
+    StoreError::invalid("no_modes", "اختر الفاتح أو الداكن للتصدير.")
 }
 fn bad_format() -> StoreError {
     StoreError::invalid("invalid_format", "صيغة التصدير غير معروفة.")

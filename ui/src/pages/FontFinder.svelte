@@ -119,7 +119,7 @@
     <div class="target">
       <div class="prompt">
         <h2 id="font-start-title" tabindex="-1">{t("أفلت صورة فيها نص")}</h2>
-        <p class="muted">{t("حدّد سطراً، وقارن حروفه بخطوطك وبخطوط مفتوحة. يعمل للعربية والإنجليزية، ودون إنترنت.")}</p>
+        <p class="muted">{t("حدّد سطراً مكتوباً في الصورة، ونعرض لك أقرب الخطوط إليه. يعمل للعربية والإنجليزية ودون إنترنت.")}</p>
         <div class="row">{@render sources(true)}</div>
         {#if fonts.opening}
           <div class="row" role="status"><span class="progress" aria-hidden="true"></span>{t("جارٍ فتح الصورة…")}<button class="pill" onclick={() => fonts.stopOpening()}>{t("إلغاء")}</button></div>
@@ -154,18 +154,18 @@
       <FontStage />
       <div class="reading">
         {#if fonts.regions.length > 1}
-          <div class="regions" role="group" aria-label={t("المناطق المحددة")}>
+          <div class="regions" role="group" aria-label={t("الأسطر المحددة")}>
             {#each fonts.regions as r, i (r.id)}
               <span class="chip" class:on={r === region}>
-                <button aria-pressed={r === region} onclick={() => fonts.select(r)} title={r.text || t("المنطقة {0}", i + 1)}><span class="code">{i + 1}</span> <bdi>{r.text || "…"}</bdi></button>
-                <button class="drop" onclick={() => fonts.drop(r)} aria-label={t("حذف المنطقة {0}", i + 1)} title={t("حذف المنطقة {0}", i + 1)}><Icon name="x" size={14} /></button>
+                <button aria-pressed={r === region} onclick={() => fonts.select(r)} title={r.text || t("السطر {0}", i + 1)}><span class="code">{i + 1}</span> <bdi>{r.text || "…"}</bdi></button>
+                <button class="drop" onclick={() => fonts.drop(r)} aria-label={t("حذف السطر {0}", i + 1)} title={t("حذف السطر {0}", i + 1)}><Icon name="x" size={14} /></button>
               </span>
             {/each}
           </div>
         {/if}
         {#if region}
           <div class="field-group">
-            <label class="eyebrow" for="font-text">{t("النص في المنطقة")}</label>
+            <label class="eyebrow" for="font-text">{t("النص المكتوب")}</label>
             <input
               id="font-text"
               class="field"
@@ -199,9 +199,9 @@
             {:else if region.typed !== null}
               <button class="pill" onclick={() => fonts.reread(region)}><Icon name="restore" size={16} />{t("قراءة النص من الصورة")}</button>
             {:else}
-              <button class="pill" onclick={() => fonts.analyse(region, 0)}><Icon name="refresh" size={16} />{t("إعادة التحليل")}</button>
+              <button class="pill" onclick={() => fonts.analyse(region, 0)}><Icon name="refresh" size={16} />{t("إعادة البحث")}</button>
             {/if}
-            {#if fonts.regions.length === 1}<button class="pill pill-quiet" onclick={() => fonts.drop(region)}><Icon name="trash" size={16} />{t("حذف المنطقة")}</button>{/if}
+            {#if fonts.regions.length === 1}<button class="pill pill-quiet" onclick={() => fonts.drop(region)}><Icon name="trash" size={16} />{t("حذف السطر")}</button>{/if}
           </div>
           {#if region.error}
             <div class="refused" role="alert">

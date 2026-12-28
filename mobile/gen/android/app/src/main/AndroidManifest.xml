@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- No permission to use the network: the app works without one, and this says so. -->
+    <!-- "Check for updates" in the settings, and nothing else: the page itself is kept off the network by its content
+         security policy, and only UpdatePlugin.kt connects. Android asks the user before anything is installed. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- The live color picker. Asked for when the camera is first opened, never at launch. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- A short tick when a color is taken. -->
@@ -12,8 +15,10 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.pickerhub_mobile"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <!-- When a setting of the phone changes, the page stays: a new activity would load it again from the start.
+             Only a new display size is left out, as the web view would keep the width it had. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|colorMode|keyboard|keyboardHidden|navigation|touchscreen|locale|layoutDirection|grammaticalGender|uiMode|fontScale|fontWeightAdjustment|assetsPaths|mcc|mnc"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"

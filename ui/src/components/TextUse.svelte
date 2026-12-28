@@ -13,8 +13,8 @@
   <span class="code val">{tools.textSize}px</span>
 </label>
 <div class="weight-row">
-  <span class="muted">{t("وزن الخط")}</span>
-  <Choice options={WEIGHTS} raw value={Math.max(0, WEIGHTS.indexOf(String(tools.weight) as (typeof WEIGHTS)[number]))} onchange={(i) => (tools.weight = Number(WEIGHTS[i]))} label="وزن الخط" />
+  <span class="muted">{t("سُمك الخط")}</span>
+  <Choice options={WEIGHTS} raw value={Math.max(0, WEIGHTS.indexOf(String(tools.weight) as (typeof WEIGHTS)[number]))} onchange={(i) => (tools.weight = Number(WEIGHTS[i]))} label="سُمك الخط" />
 </div>
 
 <style>

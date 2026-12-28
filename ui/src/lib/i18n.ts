@@ -15,10 +15,10 @@ export function tr(language: string, text: string, ...args: (string | number)[])
   args.forEach((a, i) => (out = out.replaceAll(`{${i}}`, language === "ar" ? isolate(String(a)) : String(a))));
   return out;
 }
-/** A color code or a CSS value inside Arabic text keeps its own left-to-right order: without this
- *  #FF5A3C is drawn as FF5A3C#. */
+/** A color code, a CSS value or a version inside Arabic text keeps its own left-to-right order: without this
+ *  #FF5A3C is drawn as FF5A3C#, and 2.1.0-beta.1 as beta.1-2.1.0. */
 function isolate(text: string): string {
-  return /^[\x20-\x7e]*[#%()/:][\x20-\x7e]*$/.test(text) ? `\u2066${text}\u2069` : text;
+  return /^[\x20-\x7e]*[#%()/:][\x20-\x7e]*$|^\d+\.\d+\.\d+/.test(text) ? `\u2066${text}\u2069` : text;
 }
 /** The color name in the interface language, from a describe() result. */
 export function colorName(info: { name: string; english: string } | null | undefined): string {

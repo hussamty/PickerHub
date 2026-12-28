@@ -3368,7 +3368,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-app"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "ashpd",
  "base64 0.22.1",
@@ -3400,7 +3400,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-capture"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "ashpd",
  "block2",
@@ -3417,7 +3417,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-fonts"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "harfrust",
  "image",
@@ -3434,7 +3434,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-images"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "avif-parse",
  "image",
@@ -3448,11 +3448,12 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-mobile"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "pickerhub-images",
  "pickerhub-shell",
  "pickerhub-store",
+ "semver",
  "serde",
  "serde_json",
  "tauri",
@@ -3462,7 +3463,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-ocr"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "cc",
  "image",
@@ -3470,7 +3471,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-shell"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -3494,7 +3495,7 @@ dependencies = [
 
 [[package]]
 name = "pickerhub-store"
-version = "2.1.0-beta.1"
+version = "2.1.0-beta.2"
 dependencies = [
  "dirs 6.0.0",
  "pickerhub",

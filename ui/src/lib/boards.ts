@@ -5,6 +5,7 @@ import type { Gradient } from "./types";
 
 export const SIZES = ["small", "wide", "tall", "large"] as const;
 export type BoardSize = (typeof SIZES)[number];
+export const SIZE_NAMES: Record<BoardSize, string> = { small: "صغير", wide: "عريض", tall: "طويل", large: "كبير" };
 export interface BoardPicture { file: string; width: number; height: number; colors?: { hex: string; percent: number }[]; name?: string }
 export interface BoardItem {
   id: string;

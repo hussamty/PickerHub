@@ -5,7 +5,7 @@ import { artFor } from "./art";
 import { ipc } from "./ipc";
 import type { CollectionPalette, Five, PaletteView } from "./types";
 
-export const PARTS = ["الأرضية", "الحبر", "القائد", "المساند", "اللمسة"] as const;
+export const PARTS = ["الخلفية", "النص", "اللون الرئيسي", "اللون المساعد", "اللون المميّز"] as const;
 export interface Tuning { warmth: number; depth: number; energy: number }
 export const STILL: Tuning = { warmth: 0, depth: 0, energy: 0 };
 export interface Work { from: Five; tuning: Tuning; locked: boolean[] }
@@ -39,6 +39,7 @@ class Studio {
       this.made = made;
       app.daily.id = id;
       app.daily.place = "one";
+      if (app.page !== 6) app.daily.from = app.page;
       app.page = 6;
       return true;
     } catch (e) {
@@ -76,7 +77,7 @@ class Studio {
     try {
       const view = await ipc.paletteShuffle([...base], [...locked], ++this.seed);
       if (turn !== this.#turn) return;
-      if (view.colors.join() === base.join()) app.toast("لا توليفة أخرى تناسب الألوان المثبتة. افتح قفل أحدها.");
+      if (view.colors.join() === base.join()) app.toast("لا ألوان أخرى تناسب ما قفلته. افتح قفل لون منها.");
       this.work = { from: view.colors, tuning: STILL, locked: [...locked] };
       this.view = view;
     } catch (e) { app.fail(e); }

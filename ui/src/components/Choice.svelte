@@ -9,7 +9,8 @@
     raw = false,
     label = "",
     disabled = false,
-  }: { options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; disabled?: boolean } = $props();
+    wide = false,
+  }: { options: readonly string[]; value: number; onchange: (i: number) => void; raw?: boolean; label?: string; disabled?: boolean; /** Across the whole row, every option as wide as the others. */ wide?: boolean } = $props();
   let group: HTMLElement;
   // Where there is no room for all of them, the row scrolls sideways; the chosen one is never out of sight.
   $effect(() => {
@@ -32,7 +33,7 @@
   }
 </script>
 
-<div class="choice" class:disabled role="radiogroup" aria-label={label ? t(label) : undefined} aria-disabled={disabled || undefined} bind:this={group}>
+<div class="choice" class:disabled class:wide role="radiogroup" aria-label={label ? t(label) : undefined} aria-disabled={disabled || undefined} bind:this={group}>
   {#each options as option, i}
     <button role="radio" aria-checked={i === value} tabindex={i === (value >= 0 && value < options.length ? value : 0) ? 0 : -1} class:on={i === value} {disabled} onclick={() => onchange(i)} onkeydown={key}>{raw ? option : t(option)}</button>
   {/each}
@@ -59,6 +60,15 @@
   }
   .choice.disabled {
     opacity: 0.5;
+  }
+  .choice.wide {
+    display: flex;
+    flex: 0 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+  .wide button {
+    flex: 1 0 auto;
   }
   .choice::-webkit-scrollbar {
     display: none;

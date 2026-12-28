@@ -6,7 +6,7 @@ import type { FontScript, Gradient, Palette, TextRole, ThemeDocument, Workspace 
 export const KINDS = ["palette", "theme", "gradient", "board"] as const;
 export type Kind = (typeof KINDS)[number];
 /** What each kind is called when there may be several. */
-export const KIND_LABELS: Record<Kind, string> = { palette: "لوحات الألوان", theme: "السمات", gradient: "التدرجات", board: "لوحات الإلهام" };
+export const KIND_LABELS: Record<Kind, string> = { palette: "لوحات الألوان", theme: "المظاهر", gradient: "التدرجات", board: "لوحات الإلهام" };
 export interface Project { name: string; palettes: Palette[]; themes: ThemeDocument[]; gradients: Gradient[]; boards: Board[] }
 /** Anything that can be in a project, as a list shows it. */
 export interface Thing { kind: Kind; id: string; name: string; colors: string[]; project: string }

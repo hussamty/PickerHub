@@ -36,7 +36,7 @@
           app.page = 1;
         },
       };
-    if (shown === "theme") return first ? { label: t("سمة من {0}", first.name), run: () => openRoles(first) } : { label: t("سمة من صورة"), run: () => { forge.themeId = ""; app.page = FORGE_PAGE; } };
+    if (shown === "theme") return first ? { label: t("مظهر من {0}", first.name), run: () => openRoles(first) } : { label: t("مظهر من صورة"), run: () => { forge.themeId = ""; app.page = FORGE_PAGE; } };
     if (shown === "gradient") {
       const gradient = gradientFrom(first?.name ?? project.name, first ? first.colors.slice(0, 5).map((c) => c.hex) : [app.ws!.color]);
       return { label: first ? t("تدرج من {0}", first.name) : t("تدرج جديد"), run: () => openGradient({ ...gradient, collection: project.name }) };
@@ -72,7 +72,7 @@
           <label>
             <input class="tick" type="checkbox" value={key(x)} bind:group={chosen} />
             <span class="colors" aria-hidden="true">{#each x.colors.slice(0, 6) as hex, i (i)}<i style:background={hex}></i>{/each}</span>
-            <span class="name"><strong><bdi>{x.name}</bdi></strong>{#if x.project}<span class="muted">{t("في مشروع {0}", x.project)}</span>{/if}</span>
+            <span class="name"><strong dir="auto">{x.name}</strong>{#if x.project}<span class="muted">{t("في مشروع {0}", x.project)}</span>{/if}</span>
           </label>
         </li>
       {/each}
@@ -133,7 +133,7 @@
   .name {
     flex: 1;
     min-width: 0;
-    line-height: 1.4;
+    line-height: 1.7;
   }
   .name > * {
     display: block;

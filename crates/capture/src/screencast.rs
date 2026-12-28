@@ -155,7 +155,7 @@ impl Stream {
             let sink = (g.bin_get_by_name)(pipeline, name.as_ptr());
             if sink.is_null() || (g.set_state)(pipeline, 4) == 0 {
                 (g.unref)(pipeline);
-                return Err(CaptureError::new("stream", "تعذّر بدء تدفق الشاشة."));
+                return Err(CaptureError::new("stream", "تعذّر بدء عرض الشاشة."));
             }
             Ok(Self {
                 pipeline,
@@ -230,7 +230,7 @@ impl Stream {
             {
                 return Err(CaptureError::new(
                     "stream_size",
-                    "أبعاد تدفق الشاشة غير صالحة.",
+                    "مقاس صورة الشاشة غير صحيح.",
                 ));
             }
             let buffer = (g.sample_buffer)(self.latest);
@@ -244,7 +244,7 @@ impl Stream {
             let len = w as usize * h as usize * 4;
             if map.size < len {
                 (g.unmap)(buffer, &mut map);
-                return Err(CaptureError::new("stream_frame", "إطار الشاشة غير مكتمل."));
+                return Err(CaptureError::new("stream_frame", "لم تكتمل صورة الشاشة."));
             }
             let rgba = std::slice::from_raw_parts(map.data, len).to_vec();
             (g.unmap)(buffer, &mut map);
@@ -294,7 +294,7 @@ impl Stream {
             {
                 return Err(CaptureError::new(
                     "stream_size",
-                    "أبعاد تدفق الشاشة غير صالحة.",
+                    "مقاس صورة الشاشة غير صحيح.",
                 ));
             }
             let buffer = (g.sample_buffer)(self.latest);
@@ -308,7 +308,7 @@ impl Stream {
             let stride = w as usize * 4;
             if map.size < stride * h as usize {
                 (g.unmap)(buffer, &mut map);
-                return Err(CaptureError::new("stream_frame", "إطار الشاشة غير مكتمل."));
+                return Err(CaptureError::new("stream_frame", "لم تكتمل صورة الشاشة."));
             }
             let data = std::slice::from_raw_parts(map.data, map.size);
             // The frame may be at a different scale from the logical monitor (HiDPI).
@@ -368,7 +368,7 @@ impl Sharing {
         let fail = |e: ashpd::Error| {
             CaptureError::new(
                 "share_failed",
-                "لم تبدأ المشاركة. يمكنك اختيار منتقي النظام من وضع الالتقاط.",
+                "لم تبدأ مشاركة الشاشة. يمكنك استخدام قطّارة النظام من «طريقة الالتقاط».",
             )
             .with(e)
         };

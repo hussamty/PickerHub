@@ -51,13 +51,13 @@ function themeHtml(d: ThemeDocument, say: Say): string {
     const v = (role: string) => roles[role].hex;
     const { total, failing } = health(d, m);
     const low = d.findings.filter((f) => f.mode === m && !f.passes).map((f) => { const [fg, bg] = pairRoles(f.pair); return `${say("{0} على {1}", name(fg), name(bg))} ${ratioText(f.ratio)}`; });
-    const result = failing ? say("{0} من {1} من الأزواج تحقق تباين WCAG 2. الأقل من المطلوب: {2}.", total - failing, total, low.join(say("، "))) : say("كل الأزواج المفحوصة ({0}) تحقق تباين WCAG 2.", total);
+    const result = failing ? say("الألوان الواضحة معاً: {0} من {1} حسب WCAG 2. غير الواضحة: {2}.", total - failing, total, low.join(say("، "))) : say("كل الألوان المفحوصة ({0}) واضحة معاً حسب WCAG 2.", total);
     return `<section class="mode" style="background:${v("background")};color:${v("text")};border-color:${v("border")}">
 <h4 style="color:${v("muted")}">${esc(say(MODE_NAMES[m]))}</h4>
 <div class="sample" style="background:${v("surface")};border-color:${v("border")}">
 <p class="big">${esc(say("تصميم واضح للجميع"))}</p>
 <p style="color:${v("muted")}">${esc(say("هكذا يُقرأ النص على هذه الخلفية"))}</p>
-<p class="row"><span class="btn" style="background:${v("primary")};color:${v("onPrimary")};outline-color:${v("focus")}">${esc(say("الأساسي"))}</span><span class="btn" style="background:${v("accent")};color:${v("onAccent")};outline:0">${esc(say("التمييز"))}</span></p>
+<p class="row"><span class="btn" style="background:${v("primary")};color:${v("onPrimary")};outline-color:${v("focus")}">${esc(say("اللون الرئيسي"))}</span><span class="btn" style="background:${v("accent")};color:${v("onAccent")};outline:0">${esc(say("اللون المميّز"))}</span></p>
 <p class="row"><span style="color:${v("success")}">● ${esc(name("success"))}</span><span style="color:${v("warning")}">● ${esc(name("warning"))}</span><span style="color:${v("danger")}">● ${esc(name("danger"))}</span></p>
 </div>
 <ul class="roles">${ROLES.map((r) => `<li><i style="background:${v(r)};border-color:${v("border")}"></i><span>${esc(name(r))}<code dir="ltr" style="color:${v("muted")}">${kebab(r)}</code></span>${code(v(r))}</li>`).join("")}</ul>
@@ -142,7 +142,7 @@ export function projectFiles(p: Project, cover: Cover | null, language: "ar" | "
   const part = (title: string, body: string[]) => body.length && parts.push(`<h2>${esc(say(title))}</h2>\n${body.join("\n")}`);
 
   part("لوحات الألوان", p.palettes.filter((x) => x.colors.length).map((x) => `<article><h3><bdi>${esc(x.name)}</bdi></h3><ol class="swatches${x.colors.length > 10 ? " many" : ""}">${x.colors.map((c) => swatch(c.hex, c.name)).join("")}</ol></article>`));
-  part("السمات", p.themes.map((d) => themeHtml(d, say)));
+  part("المظاهر", p.themes.map((d) => themeHtml(d, say)));
 
   const gradient = names();
   const bars = p.gradients.map((g: Gradient) => {
@@ -154,7 +154,7 @@ export function projectFiles(p: Project, cover: Cover | null, language: "ar" | "
   part("التدرجات", bars.length ? [`<ul class="gradients">${bars.join("\n")}</ul>`] : []);
 
   const fonts = fontsIn(p);
-  const uses = { heading: "العناوين", body: "النص الأساسي", latin: "اللاتينية", arabic: "العربية" };
+  const uses = { heading: "العناوين", body: "نص الفقرات", latin: "اللاتينية", arabic: "العربية" };
   part("الخطوط", fonts.length ? [`<dl>${fonts.map((f) => `<dt><bdi>${esc(f.family)}</bdi></dt><dd>${esc([f.styles.join(say("، ")), ...new Set(f.uses.map((u) => `${say(uses[u.role])} (${say(uses[u.script])})`)), f.license ? say("الرخصة: {0}", f.license) : say("رخصته غير معروفة هنا، فتحقق منها قبل النشر.")].join(" · "))}</dd>`).join("")}</dl><p class="soft">${esc(say("ملفات الخطوط ليست في هذا المجلد."))}</p>`] : []);
 
   const folder = names();
@@ -175,7 +175,7 @@ export function projectFiles(p: Project, cover: Cover | null, language: "ar" | "
 
   const files: [string, string][] = [];
   if (p.palettes.some((x) => x.colors.length)) files.push(["palettes", "كل لوحة بأربع صيغ: CSS للمواقع، وASE لبرامج Adobe، وGPL لبرنامجي GIMP وInkscape، وSVG لأي برنامج رسم."]);
-  if (p.themes.length) files.push(["themes", fonts.length ? "كل سمة بوضعيها: متغيرات CSS، وTailwind v4، وDesign Tokens، وخطوطها لتطبيقات Flutter." : "كل سمة بوضعيها: متغيرات CSS، وTailwind v4، وDesign Tokens."]);
+  if (p.themes.length) files.push(["themes", fonts.length ? "كل مظهر بألوانه الفاتحة والداكنة: متغيرات CSS، وTailwind v4، وDesign Tokens، وخطوطه لتطبيقات Flutter." : "كل مظهر بألوانه الفاتحة والداكنة: متغيرات CSS، وTailwind v4، وDesign Tokens."]);
   if (bars.length) files.push(["gradients", "كل تدرج بكود CSS، ورسماً بصيغة SVG ما لم يكن مخروطياً."]);
   if (places.length) files.push(["moodboards", "صور لوحات الإلهام."]);
   files.push(["project.json", "يفتح به PickerHub المشروع كله على أي جهاز: صفحة المشاريع، ثم «فتح مشروع»."]);

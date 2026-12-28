@@ -268,6 +268,8 @@
   }
   .deck {
     position: relative;
+    /* The cards are stacked among themselves, never above the page's dock. */
+    isolation: isolate;
     width: 414px;
     height: 412px;
     direction: ltr;
@@ -335,7 +337,7 @@
   }
   .fname {
     font-size: var(--text-feature);
-    line-height: 1.45;
+    line-height: 1.7;
     display: -webkit-box;
     -webkit-line-clamp: 3;
     line-clamp: 3;
@@ -376,7 +378,7 @@
   }
   .rname {
     font-size: var(--text-heading);
-    line-height: 1.4;
+    line-height: 1.65;
   }
   .light {
     display: flex;

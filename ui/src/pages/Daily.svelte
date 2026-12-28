@@ -10,6 +10,7 @@
   import { NO_FILTERS, type Filters } from "../lib/gallery";
   import { t } from "../lib/i18n";
   import { ipc } from "../lib/ipc";
+  import { pageLevel } from "../lib/page-level.svelte";
   import { studio } from "../lib/studio.svelte";
   import type { CollectionPalette, Discovery, PaletteScheme } from "../lib/types";
   import Choice from "../components/Choice.svelte";
@@ -68,9 +69,18 @@
   async function open(p: CollectionPalette) {
     app.daily.place = p.id === today?.id ? "today" : "one";
     app.daily.id = p.id;
+    app.daily.from = undefined;
     studio.open(p);
     requestAnimationFrame(() => top.closest("main")?.scrollTo({ top: 0, behavior: app.motion ? "smooth" : "auto" }));
   }
+  /** One palette leads back to the gallery, or to the tool that sent it here. */
+  function leave() {
+    const { from } = app.daily;
+    app.daily.from = undefined;
+    app.daily.place = from === undefined ? "gallery" : "today";
+    if (from !== undefined) app.page = from;
+  }
+  pageLevel(() => (app.daily.place === "one" && studio.palette ? { title: words(studio.palette.name), back: leave } : null));
   const savedKeys = $derived(new Set(app.ws!.palettes.map((p) => p.colors.map((c) => c.hex.toUpperCase()).join())));
   async function save(p: CollectionPalette) {
     if (savedKeys.has(p.colors.join())) return;
@@ -79,18 +89,20 @@
   async function reveal(): Promise<Card[] | null> {
     if (!today) return null;
     const names = await ipc.names([...today.colors]);
-    return today.colors.map((hex, i) => ({ hex, ink: today!.on[i], label: t(["الأرضية", "الحبر", "القائد", "المساند", "اللمسة"][i]), code: hex, name: app.language === "en" ? names[i].english : names[i].name }));
+    return today.colors.map((hex, i) => ({ hex, ink: today!.on[i], label: t(["الخلفية", "النص", "اللون الرئيسي", "اللون المساعد", "اللون المميّز"][i]), code: hex, name: app.language === "en" ? names[i].english : names[i].name }));
   }
   const forYou = $derived(collection.forYou(6));
   const old = (d: Discovery) => d.colors ?? [d.light.background, d.light.text, d.light.primary, d.light.accent, d.light.surface].filter(Boolean);
 </script>
 
-<div class="top" bind:this={top}>
-  {#if app.daily.place === "one"}
+<div class="top" class:bare={app.compact && app.daily.place === "one"} bind:this={top}>
+  {#if app.compact}
+    {#if app.daily.place !== "one"}<Choice wide options={["اليوم", "المعرض"]} value={app.daily.place === "gallery" ? 1 : 0} onchange={(i) => (app.daily.place = i ? "gallery" : "today")} label="طريقة العرض" />{/if}
+  {:else if app.daily.place === "one"}
     <button class="pill" onclick={() => (app.daily.place = "gallery")}><Icon name="chevron-left" size={16} class="flip" />{t("المعرض")}</button>
-    <button class="pill" onclick={() => (app.daily.place = "today")}>{t("لوحة اليوم")}</button>
+    <button class="pill" onclick={() => (app.daily.place = "today")}>{t("اليوم")}</button>
   {:else}
-    <Choice options={["لوحة اليوم", "المعرض"]} value={app.daily.place === "gallery" ? 1 : 0} onchange={(i) => (app.daily.place = i ? "gallery" : "today")} label={t("طريقة العرض")} />
+    <Choice options={["اليوم", "المعرض"]} value={app.daily.place === "gallery" ? 1 : 0} onchange={(i) => (app.daily.place = i ? "gallery" : "today")} label={t("طريقة العرض")} />
   {/if}
 </div>
 
@@ -104,7 +116,7 @@
     <button class="pill pill-accent open" onclick={() => stage?.open()}><Icon name="mail-opened" size={17} />{t("افتح لوحة اليوم")}</button>
   </div>
 {:else if studio.palette}
-  <PaletteStudio when={app.daily.place === "today" ? long : ""} />
+  <PaletteStudio when={app.daily.place === "today" ? long : ""}>
   {#if app.daily.place === "today"}
     {#if collection.weekly && app.ws!.weeklyPalettes === undefined}
       <section class="glass card offer">
@@ -129,10 +141,11 @@
     </section>
   {/if}
   <button class="pill all" onclick={() => { app.daily.filters = NO_FILTERS; app.daily.place = "gallery"; top.closest("main")?.scrollTo({ top: 0 }); }}><Icon name="layout-grid" size={17} />{t("كل اللوحات ({0})", collection.set.palettes.length)}</button>
+  </PaletteStudio>
 {/if}
 
 {#if archive}
-  <Sheet title={t("أرشيفي")} onclose={() => (archive = false)} width={560} height={560}>
+  <Sheet title={t("لوحات الأيام السابقة")} onclose={() => (archive = false)} width={560} height={560}>
     <ul class="archive">
       {#each app.ws!.discoveries as d (d.id)}
         {@const p = d.palette ? collection.get(d.palette) : undefined}
@@ -153,6 +166,9 @@
     display: flex;
     gap: 10px;
     margin-bottom: -4px;
+  }
+  .top.bare {
+    display: none;
   }
   .top :global(.flip:dir(rtl)) {
     transform: scaleX(-1);
@@ -242,11 +258,21 @@
   .colors i {
     flex: 1;
   }
+  :global(:root.compact) .row-of {
+    margin-top: 12px;
+  }
+  :global(:root.compact) .all {
+    margin: 4px auto 6px;
+  }
   @media (max-width: 900px) {
     .week {
       grid-template-columns: repeat(7, 132px);
       overflow-x: auto;
       scroll-snap-type: x proximity;
+      scrollbar-width: none;
+    }
+    .week::-webkit-scrollbar {
+      display: none;
     }
     .six {
       grid-template-columns: repeat(6, 132px);

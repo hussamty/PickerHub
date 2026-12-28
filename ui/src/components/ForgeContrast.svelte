@@ -69,7 +69,7 @@
   }
   const forKind = (kind: string) => (kind === "text" ? t("للنص") : t("للرسوم والعناصر"));
   function cellLabel(f: ThemeFinding) {
-    const verdict = f.passes ? t("ناجح: {0}", t(LEVEL_NAMES[f.level])) : t("أقل من المطلوب {0}", ratioText(f.target));
+    const verdict = f.passes ? t("مناسب: {0}", t(LEVEL_NAMES[f.level])) : t("أقل من المطلوب {0}", ratioText(f.target));
     return t("{0}، {1}: {2}، {3}", pairName(f.pair), t(MODE_NAMES[f.mode]), ratioText(f.ratio), verdict);
   }
   /** The first repair that breaks no other pair: the one "Fix the safe ones" would apply. */
@@ -93,7 +93,7 @@
   const CELL = ".matrix .cell[tabindex='0']";
   async function apply(f: ThemeFinding, s: ThemeSuggestion) {
     if (await app.edit([{ op: "repairTheme", id: theme.id, mode: f.mode, pair: f.pair, hex: s.after }])) {
-      app.toast("أُصلح {0}: {1}", s.after, [pairName(f.pair), ratioText(s.ratio)]);
+      app.toast("صُحّح {0}: {1}", s.after, [pairName(f.pair), ratioText(s.ratio)]);
       refocus(CELL);
     }
   }
@@ -103,8 +103,8 @@
     if (!(await app.edit([{ op: "repairThemeAll", id, mode: null }]))) return;
     const now = app.ws?.themes?.find((d) => d.id === id);
     const left = now ? health(now).failing : before;
-    if (!left) app.toast("أُصلحت كل الأزواج ({0})", undefined, [before]);
-    else app.toast("أُصلح {0}، وبقي {1} يحتاج إلى قرارك", undefined, [Math.max(0, before - left), left]);
+    if (!left) app.toast("صُحّح كل ما كان غير واضح ({0})", undefined, [before]);
+    else app.toast("صُحّح {0}، وبقي {1} يحتاج إلى اختيارك", undefined, [Math.max(0, before - left), left]);
     refocus(CELL);
   }
   function close() {
@@ -125,34 +125,34 @@
         {@const h = health(theme, mode)}
         <li class:fail={h.failing > 0}>
           <Icon name={h.failing ? "alert-triangle" : "circle-check"} size={15} />
-          <span>{t("{0}: {1} من {2} ناجحة", t(MODE_NAMES[mode]), h.total - h.failing, h.total)}</span>
+          <span>{t("{0}: {1} من {2} واضحة", t(MODE_NAMES[mode]), h.total - h.failing, h.total)}</span>
         </li>
       {/each}
     </ul>
     {#if failing}
-      <button class="pill pill-accent" disabled={!safe.length} onclick={fixAll}><Icon name="wand" size={16} />{t("إصلاح الآمن منها ({0})", safe.length)}</button>
-      <p class="muted small">{t("يطبّق أفضل إصلاح لكل زوج إن لم يُفسد زوجاً آخر، ولا يمس الألوان المقفلة. ويمكن التراجع عنه.")}</p>
+      <button class="pill pill-accent" disabled={!safe.length} onclick={fixAll}><Icon name="wand" size={16} />{t("تصحيح تلقائي ({0})", safe.length)}</button>
+      <p class="muted small">{t("يجعل الألوان غير الواضحة أفتح أو أغمق بالقدر اللازم، ولا يغيّر الألوان المقفلة. ويمكنك التراجع عنه.")}</p>
     {:else}
-      <p class="ok small"><Icon name="circle-check" size={15} />{t("كل الأزواج تحقق التباين في الوضعين.")}</p>
+      <p class="ok small"><Icon name="circle-check" size={15} />{t("كل الألوان واضحة معاً في الفاتح والداكن.")}</p>
     {/if}
   </div>
 
   <div class="matrix-head">
-    <h3 class="eyebrow" id="forge-matrix-title">{t("مصفوفة التباين")}</h3>
+    <h3 class="eyebrow" id="forge-matrix-title">{t("جدول التباين")}</h3>
     {#if below.length}
       <Choice
-        options={[t("كل الأزواج ({0})", pairs.length), t("أقل من المطلوب ({0})", below.length)]}
+        options={[t("الكل ({0})", pairs.length), t("غير الواضحة ({0})", below.length)]}
         raw
         value={filtering ? 1 : 0}
         onchange={(i) => (forge.failingOnly = i === 1)}
-        label="الأزواج المعروضة"
+        label="الألوان المعروضة"
       />
     {/if}
   </div>
   <table class="matrix" role="grid" aria-labelledby="forge-matrix-title" aria-describedby="forge-matrix-hint" bind:this={table}>
     <thead>
       <tr>
-        <th scope="col">{t("الزوج")}</th>
+        <th scope="col">{t("اللونان")}</th>
         {#each MODES as mode}<th scope="col">{t(MODE_NAMES[mode])}</th>{/each}
       </tr>
     </thead>
@@ -219,16 +219,16 @@
                 <p class="verdict" class:fail={!f.passes}>
                   <Icon name={f.passes ? "circle-check" : "alert-triangle"} size={16} />
                   <span>
-                    {#if f.passes}{t("ناجح: {0}", t(LEVEL_NAMES[f.level]))}
+                    {#if f.passes}{t("مناسب: {0}", t(LEVEL_NAMES[f.level]))}
                     {:else}{t("أقل من المطلوب: يحتاج {0} على الأقل {1}.", ratioText(f.target), forKind(f.kind))}{#if f.level === "AA18"}{" "}{t("يكفي للنص الكبير فقط.")}{/if}{/if}
                   </span>
                 </p>
-                <p class="muted small">{t("WCAG يقرر النجاح، وAPCA نصيحة إضافية لسهولة القراءة.")}</p>
+                <p class="muted small">{t("النتيجة بحسب معيار WCAG، ومقياس APCA للاسترشاد فقط.")}</p>
 
                 {#if !f.passes}
                   {#if f.suggestions.length}
                     {@const best = recommended(f)}
-                    <h4 class="eyebrow">{t("إصلاحات مقترحة")}</h4>
+                    <h4 class="eyebrow">{t("تصحيحات مقترحة")}</h4>
                     <ol class="fixes">
                       {#each f.suggestions as s, i (s.role + s.after)}
                         <li class="fix" class:best={i === best}>
@@ -261,10 +261,10 @@
                     {@const locked = theme.modes[f.mode]?.[f.foreground]?.locked && theme.modes[f.mode]?.[f.background]?.locked}
                     <p class="muted small">
                       {locked
-                        ? t("اللونان مقفلان. افتح قفل أحدهما لتظهر الإصلاحات.")
-                        : t("لا إضاءة لهذين اللونين بدرجتهما تبلغ المطلوب. اختر لأحدهما لوناً آخر.")}
+                        ? t("اللونان مقفلان. افتح قفل أحدهما لتظهر التصحيحات.")
+                        : t("لا يكفي تفتيح اللونين أو تغميقهما. اختر لأحدهما لوناً آخر.")}
                     </p>
-                    <button class="pill" onclick={() => openRole(f.foreground)}><Icon name="palette" size={15} />{t("فتح {0} في الأدوار", name(f.foreground))}</button>
+                    <button class="pill" onclick={() => openRole(f.foreground)}><Icon name="palette" size={15} />{t("فتح {0} في «الألوان»", name(f.foreground))}</button>
                   {/if}
                 {/if}
               </section>

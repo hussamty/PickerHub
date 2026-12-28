@@ -135,12 +135,12 @@ class Camera {
   white() {
     if (this.gains) {
       this.gains = null;
-      return app.toast("عاد اللون كما تراه الكاميرا.");
+      return app.toast("أُلغي ضبط الإضاءة.");
     }
     const gains = this.#seen && balance(this.#seen);
-    if (!gains) return app.toast("وجّه الحلقة إلى ورقة بيضاء مضاءة، ثم اضغط مرة أخرى.");
+    if (!gains) return app.toast("وجّه الدائرة إلى ورقة بيضاء، ثم اضغط «ضبط الإضاءة» مرة أخرى.");
     this.gains = gains;
-    app.toast("ضُبطت الألوان على هذه الورقة.");
+    app.toast("ضُبطت الإضاءة، فالألوان الآن أقرب إلى حقيقتها.");
   }
   async torch() {
     try {

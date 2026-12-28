@@ -69,15 +69,15 @@
   }
 </script>
 
-<Sheet title={t("مصفوفة التباين")} {onclose} width={960}>
+<Sheet title={t("جدول التباين")} {onclose} width={960}>
   <div class="bar">
     <Select label="المطلوب" options={GOALS.map((g) => g.label)} value={goal} onchange={(i) => (goal = i)} width={190} />
-    <Select label="محاكاة رؤية الألوان" options={["رؤية عادية", "عمى الأحمر (Protanopia)", "عمى الأخضر (Deuteranopia)", "عمى الأزرق (Tritanopia)", "عمى الألوان الكلي (Achromatopsia)"]} value={mode} onchange={(i) => (mode = i)} />
-    <label class="only"><input class="tick" type="checkbox" bind:checked={only} />{t("الناجحة فقط")}</label>
+    <Select label="محاكاة عمى الألوان" options={["بلا محاكاة", "عمى الأحمر (Protanopia)", "عمى الأخضر (Deuteranopia)", "عمى الأزرق (Tritanopia)", "عمى الألوان الكلي (Achromatopsia)"]} value={mode} onchange={(i) => (mode = i)} />
+    <label class="only"><input class="tick" type="checkbox" bind:checked={only} />{t("الواضحة فقط")}</label>
     <span class="grow"></span>
     <button class="pill" onclick={save}><Icon name="download" size={16} />CSV</button>
   </div>
-  <p class="muted small">{t("الأزواج الناجحة: {0} من {1}. الصف لون النص، والعمود لون الخلفية.", passing, pairs)}{#if mode}{" "}{t("المحاكاة تقريبية، والقياس للألوان الأصلية.")}{/if}</p>
+  <p class="muted small">{t("الواضحة: {0} من {1}. لون النص في الصف، ولون الخلفية في العمود.", passing, pairs)}{#if mode}{" "}{t("المحاكاة تقريبية، والقياس للألوان الأصلية.")}{/if}</p>
   {#if parts > 1}
     <div class="bar">
       <span class="muted small">{t("النص")}</span>
@@ -102,9 +102,9 @@
                 {#if fg.hex === bg.hex}
                   <span class="same" aria-hidden="true">—</span>
                 {:else if only && !ok}
-                  <span class="same code" aria-label={t("راسب")}>{ratioNumber(ratio, 1)}</span>
+                  <span class="same code" aria-label={t("غير مناسب")}>{ratioNumber(ratio, 1)}</span>
                 {:else}
-                  <button style:background={shown(bg.hex)} style:color={shown(fg.hex)} aria-label="{fg.name} / {bg.name}: {ratioNumber(ratio)} · {t(ok ? 'ناجح' : 'راسب')}" title="{fg.hex} / {bg.hex}" onclick={() => { app.contrastFg = fg.hex; app.contrastBg = bg.hex; onclose(); app.page = 2; }}>
+                  <button style:background={shown(bg.hex)} style:color={shown(fg.hex)} aria-label="{fg.name} / {bg.name}: {ratioNumber(ratio)} · {t(ok ? 'مناسب' : 'غير مناسب')}" title="{fg.hex} / {bg.hex}" onclick={() => { app.contrastFg = fg.hex; app.contrastBg = bg.hex; onclose(); app.page = 2; }}>
                     <span class="aa" aria-hidden="true" data-specimen>Aa</span>
                     <span class="ratio code" class:ok aria-hidden="true">{ratioNumber(ratio, 1)}<Icon name={ok ? "check" : "x"} size={12} /></span>
                   </button>

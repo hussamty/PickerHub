@@ -15,7 +15,7 @@
   let { candidate, script, onclose }: { candidate: FontCandidate; script: FontScript; onclose: () => void } = $props();
   const ROLES: { id: TextRole; name: string }[] = [
     { id: "heading", name: "العناوين" },
-    { id: "body", name: "النص الأساسي" },
+    { id: "body", name: "نص الفقرات" },
   ];
   const themes = $derived(app.ws?.themes ?? []);
   let chosen = $state(Math.max(0, (app.ws?.themes ?? []).findIndex((d) => d.id === forge.themeId)));
@@ -50,11 +50,11 @@
   }
 </script>
 
-<Sheet title={t("استخدام {0} في سمة", candidate.family)} {onclose} width={480}>
+<Sheet title={t("استخدام {0} في مظهر", candidate.family)} {onclose} width={480}>
   {#if theme}
-    <div class="pick"><span class="eyebrow">{t("السمة")}</span><Select options={themes.map((d) => d.name)} raw value={chosen} onchange={(i) => (chosen = i)} label="السمة" /></div>
+    <div class="pick"><span class="eyebrow">{t("المظهر")}</span><Select options={themes.map((d) => d.name)} raw value={chosen} onchange={(i) => (chosen = i)} label="المظهر" /></div>
     <fieldset>
-      <legend class="eyebrow">{t("يُستخدم في")}</legend>
+      <legend class="eyebrow">{t("مكان الاستخدام")}</legend>
       {#each ROLES as r}<Toggle label={r.name} checked={roles[r.id]} onchange={(v) => (roles[r.id] = v)} />{/each}
     </fieldset>
     {#if covered.length > 1}
@@ -63,14 +63,14 @@
         {#each covered as s}<Toggle label={SCRIPT_NAMES[s]} checked={scripts[s]} onchange={(v) => (scripts[s] = v)} />{/each}
       </fieldset>
     {/if}
-    {#if replaced.length}<p class="muted">{t("سيحل محل {0}. يمكنك التراجع.", replaced.join(t("، ")))}</p>{/if}
+    {#if replaced.length}<p class="muted">{t("سيحل محل {0}، ويمكنك التراجع.", replaced.join(t("، ")))}</p>{/if}
     <div class="row">
-      <button class="pill pill-accent" disabled={!places.length || busy} onclick={apply}><Icon name="check" size={16} />{t("إضافة إلى السمة")}</button>
+      <button class="pill pill-accent" disabled={!places.length || busy} onclick={apply}><Icon name="check" size={16} />{t("إضافة إلى المظهر")}</button>
       {#if !places.length}<span class="muted">{t("اختر موضعاً واحداً على الأقل.")}</span>{/if}
     </div>
   {:else}
-    <p>{t("لا سمات في مكتبتك بعد. ولّد سمة من صورة، ثم عد لإضافة الخط إليها.")}</p>
-    <div class="row"><button class="pill pill-accent" onclick={toForge}><Icon name="wand" size={16} />{t("فتح صانع السمات")}</button></div>
+    <p>{t("لا مظاهر في مكتبتك بعد. أنشئ مظهراً من صورة، ثم عد لإضافة الخط إليه.")}</p>
+    <div class="row"><button class="pill pill-accent" onclick={toForge}><Icon name="wand" size={16} />{t("فتح تصميم المظهر")}</button></div>
   {/if}
 </Sheet>
 

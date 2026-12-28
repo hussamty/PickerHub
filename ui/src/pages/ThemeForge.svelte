@@ -10,7 +10,8 @@
   import { images } from "../lib/images.svelte";
   import { readable } from "../lib/pictures";
   import { forge, refocus } from "../lib/forge.svelte";
-  import { health, newThemeId, themeInput, themeName } from "../lib/forge";
+  import { newThemeId, themeInput, themeName } from "../lib/forge";
+  import { tellMade } from "../lib/actions";
   import type { ImageResult } from "../lib/types";
   import ForgeStart from "../components/ForgeStart.svelte";
   import ForgeDraft from "../components/ForgeDraft.svelte";
@@ -43,7 +44,7 @@
         const colors = r.colors.map((c, i) => ({ c, i })).sort((a, b) => b.c.percent - a.c.percent || a.i - b.i).map((x) => x.c);
         // The engine names a pasted picture in the source language; it is kept in the interface's.
         const name = r.name === "صورة ملصقة" ? t("صورة ملصقة") : r.name;
-        forge.draft = { result: { ...r, name, colors }, kept: colors.map(() => true), name: themeName(name, t("سمة جديدة")) };
+        forge.draft = { result: { ...r, name, colors }, kept: colors.map(() => true), name: themeName(name, t("مظهر جديد")) };
       }
     } catch (e) {
       if (forge.extraction.current(ticket) && !superseded(e)) app.fail(e);
@@ -147,18 +148,15 @@
     const draft = forge.draft;
     if (!draft || forge.busy) return;
     const { source, colors } = themeInput(draft.result, draft.kept);
-    if (!colors.length) return app.fail("اختر لوناً واحداً على الأقل لتوليد السمة.");
+    if (!colors.length) return app.fail("اختر لوناً واحداً على الأقل لإنشاء المظهر.");
     const id = newThemeId();
-    const name = draft.name.trim() || t("سمة جديدة");
+    const name = draft.name.trim() || t("مظهر جديد");
     if (!(await app.edit([{ op: "createTheme", id, name, source, colors }]))) return;
     const made = app.ws?.themes?.find((d) => d.id === id);
     if (forge.draft !== draft || forge.busy) return;
     forge.discard();
     openTheme(id);
-    if (!made) return;
-    const failing = health(made).failing;
-    if (failing) app.toast("وُلّدت السمة. {0} من الأزواج أقل من التباين المطلوب، وإصلاحها في «التباين».", undefined, [failing]);
-    else app.toast("وُلّدت السمة، وكل الأزواج تحقق التباين المطلوب.");
+    if (made) tellMade(made);
   }
 </script>
 

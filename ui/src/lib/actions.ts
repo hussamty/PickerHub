@@ -5,12 +5,12 @@ import { app, type MenuItem } from "./app.svelte";
 import { boards } from "./boards.svelte";
 import { ipc } from "./ipc";
 import { t } from "./i18n";
-import { MAX_NAME, clip, health, newThemeId } from "./forge";
+import { MAX_NAME, MODES, clip, health, newThemeId } from "./forge";
 import { forge } from "./forge.svelte";
 import { gradientFrom } from "./gradient";
 import { studio } from "./studio.svelte";
 import { FORGE_PAGE } from "./tools";
-import type { Gradient, Palette } from "./types";
+import type { Gradient, Palette, ThemeDocument } from "./types";
 
 export const FORMATS = ["css", "scss", "json", "csv", "txt", "gpl", "tailwind.css", "scale.css", "svg", "ase", "aco"] as const;
 const FORMAT_NAMES: Record<(typeof FORMATS)[number], string> = {
@@ -19,12 +19,12 @@ const FORMAT_NAMES: Record<(typeof FORMATS)[number], string> = {
   json: "ملف JSON",
   csv: "جدول CSV",
   txt: "ملف نصي",
-  gpl: "لوحة GIMP وInkscape",
-  "tailwind.css": "سمة Tailwind v4",
-  "scale.css": "سلّم درجات OKLCH",
-  svg: "عينات SVG",
-  ase: "تبادل عينات Adobe",
-  aco: "عينات Photoshop",
+  gpl: "ملف ألوان GIMP وInkscape",
+  "tailwind.css": "إعدادات Tailwind v4",
+  "scale.css": "درجات كاملة من كل لون (OKLCH)",
+  svg: "رسم SVG بالألوان",
+  ase: "ملف ألوان Adobe",
+  aco: "ملف ألوان Photoshop",
 };
 /** The export formats as menu rows: what each file is for, with its extension beside it. */
 export const FORMAT_MENU: MenuItem[] = FORMATS.map((f) => ({ label: FORMAT_NAMES[f], hint: "." + (f.includes(".") ? f.split(".").pop() : f) }));
@@ -44,10 +44,10 @@ export interface Source {
 export const paletteName = (p: Palette) => (p.collection ? `${p.collection} · ${p.name}` : p.name);
 
 /** Asks which palette, the current one first. "" is a new one, not made yet; null is a change of mind. */
-export async function choosePalette(title: string, anchor?: DOMRect, except = ""): Promise<string | null> {
+export async function choosePalette(title: string, anchor?: DOMRect, except = "", fresh = true): Promise<string | null> {
   const list = app.ws!.palettes.filter((p) => p.id !== except);
   list.sort((a, b) => Number(b.id === app.paletteId) - Number(a.id === app.paletteId));
-  const i = await app.choose(title, [...list.map((p) => ({ label: paletteName(p), raw: true, hint: String(p.colors.length), colors: p.colors.slice(0, 5).map((c) => c.hex) })), "لوحة جديدة…"], anchor);
+  const i = await app.choose(title, [...list.map((p) => ({ label: paletteName(p), raw: true, hint: String(p.colors.length), colors: p.colors.slice(0, 5).map((c) => c.hex) })), ...(fresh ? ["لوحة جديدة…"] : [])], anchor);
   if (i == null) return null;
   return list[i]?.id ?? "";
 }
@@ -113,7 +113,7 @@ export function checkContrast(source: Source) {
 /** Opens a gradient in the editor, asking first when it would replace unsaved work. */
 export async function openGradient(gradient: Gradient) {
   if (app.gradientDraft && JSON.stringify(app.gradientDraft) !== app.gradientBaseline) {
-    const i = await app.choose("في محرّر التدرجات تعديلات غير محفوظة", ["استبدالها", "إلغاء"]);
+    const i = await app.choose("في صفحة التدرج تعديلات غير محفوظة", ["استبدالها", "إلغاء"]);
     if (i !== 0) return;
   }
   app.gradientDraft = gradient;
@@ -130,16 +130,28 @@ export async function makeTheme(source: Source): Promise<boolean> {
     .filter((c) => !seen.has(c.hex) && seen.add(c.hex))
     .slice(0, 16)
     .map((c) => ({ hex: c.hex, percent: c.share ?? even }));
-  const name = clip(source.name, MAX_NAME).trim() || t("سمة جديدة");
+  const name = clip(source.name, MAX_NAME).trim() || t("مظهر جديد");
   if (!(await app.edit([{ op: "createTheme", id, name, source: { kind: "palette", label: name }, colors }]))) return false;
   const made = app.ws?.themes?.find((d) => d.id === id);
   forge.discard();
   forge.open(id, made?.source.natural);
   app.page = FORGE_PAGE;
-  const failing = made ? health(made).failing : 0;
-  if (failing) app.toast("وُلّدت السمة. {0} من الأزواج أقل من التباين المطلوب، وإصلاحها في «التباين».", undefined, [failing]);
-  else app.toast("وُلّدت السمة، وكل الأزواج تحقق التباين المطلوب.");
+  if (made) tellMade(made);
   return true;
+}
+/** What is said of a new theme: how many of its pairs can't be read, in light and in dark, as its page counts them. On a
+ *  phone the message covers the tab they are in, so it leads there itself. */
+export function tellMade(made: ThemeDocument) {
+  const [light, dark] = MODES.map((mode) => health(made, mode).failing);
+  if (!light && !dark) return app.toast("أُنشئ المظهر، وكل ألوانه واضحة معاً.");
+  app.toast("أُنشئ المظهر. فيه ألوان لا تتضح معاً: {0} في الفاتح و{1} في الداكن.", undefined, [light, dark], {
+    label: "عرضها",
+    run: () => {
+      forge.open(made.id, light && (made.source.natural !== "dark" || !dark) ? "light" : "dark");
+      forge.panel = 1;
+      app.page = FORGE_PAGE;
+    },
+  });
 }
 
 /** A palette's roles, in Theme Forge: thirteen of them, in light and dark, with their checks and exports. A
@@ -151,13 +163,14 @@ export async function openRoles(p: Palette, role = "") {
     id = newThemeId();
     const had = Object.keys(p.roles).length > 0;
     if (!(await app.edit([{ op: "paletteTheme", palette: p.id, id }]))) return;
-    app.toast(had ? "أدوار {0} الآن في صانع السمات: 13 دوراً للفاتح والداكن، وبألوانها نفسها." : "وُلّدت أدوار {0} من ألوانها.", undefined, [p.name]);
+    app.toast(had ? "ألوان الواجهة للوحة {0} هنا الآن: 13 لوناً للفاتح ومثلها للداكن." : "أُنشئت ألوان الواجهة من لوحة {0}.", undefined, [p.name]);
   }
   forge.discard();
   const made = app.ws?.palettes.find((x) => x.id === p.id);
   forge.open(id, app.ws?.themes?.find((d) => d.id === id)?.source.natural);
   if (made?.themeMode) forge.mode = made.themeMode;
   if (role) forge.role = role;
+  forge.editing = !!role && app.compact;
   forge.panel = 0;
   app.page = FORGE_PAGE;
 }
@@ -172,16 +185,16 @@ export async function sendColors(source: Source, anchor?: DOMRect) {
   const targets: [MenuItem, () => unknown][] = [
     ["إضافة إلى لوحة…", () => addToPalette(hexes, anchor ?? new DOMRect(innerWidth / 2 - 130, innerHeight / 3, 260, 0))],
     ["حفظ كلوحة جديدة…", () => newPalette(name, hexes)],
-    ["رؤيتها في عمل حقيقي", () => studio.show(name, hexes)],
+    ["معاينتها في تصميم", () => studio.show(name, hexes)],
     ["إضافة إلى لوحة إلهام", () => boards.add([{ kind: hexes.length === 1 ? "color" : "palette", size: hexes.length === 1 ? "small" : "wide", colors: hexes.slice(0, 12), text: name.slice(0, 80) }], "أُضيف إلى {0}")],
-    ["إنشاء سمة", () => makeTheme(source)],
+    ["إنشاء مظهر", () => makeTheme(source)],
     ["إنشاء تدرج", () => openGradient(gradientFrom(name, hexes))],
     ["فحص التباين", () => checkContrast(source)],
     ["نسخ كل الألوان", () => app.copy(hexes.join("\n"), true)],
-    ...(new Set(hexes).size <= MAX_CODE ? [["رمز QR للهاتف", () => (app.code = { name, colors: [...new Set(hexes)] })] as [MenuItem, () => unknown]] : []),
+    ...(new Set(hexes).size <= MAX_CODE ? [["رمز QR", () => (app.code = { name, colors: [...new Set(hexes)] })] as [MenuItem, () => unknown]] : []),
     ["تصدير…", () => exportColors(name, colors.map((c) => [c.name || c.hex, c.hex]), anchor)],
   ];
-  const i = await app.choose("إرسال إلى", targets.map(([item]) => item), anchor);
+  const i = await app.choose("استخدام الألوان في", targets.map(([item]) => item), anchor);
   if (i != null) await targets[i][1]();
 }
 /** Where a menu opened by this event grows from. */

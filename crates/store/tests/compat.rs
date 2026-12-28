@@ -20,7 +20,10 @@ fn a_1x_library_survives_a_round_trip_value_for_value() {
     let w = Workspace::parse(&original).unwrap();
     assert_eq!(w.palettes[0].name, "هوية TrineHub");
     assert_eq!(w.discoveries[0].light["background"], "#FAF6EF");
-    assert_eq!(json(&w.to_json()), json(&original));
+    // Everything comes back as it was, but for the mark that its color names are up to date.
+    let mut kept = json(&original);
+    kept["nameScheme"] = 2.into();
+    assert_eq!(json(&w.to_json()), kept);
 }
 
 #[test]
@@ -30,14 +33,16 @@ fn unknown_fields_are_written_back() {
     let written = json(&w.to_json());
     assert_eq!(written["futureSetting"]["keep"][2], 3);
     assert_eq!(written["palettes"][0]["pinned"], true);
-    assert_eq!(written, json(&original));
+    let mut kept = json(&original);
+    kept["nameScheme"] = 2.into();
+    assert_eq!(written, kept);
 }
 
 #[test]
 fn schema_1_is_upgraded_with_defaults() {
     let w = Workspace::parse(&fixture("v1-schema.json")).unwrap();
     assert_eq!(w.version, 2);
-    assert_eq!(w.name_scheme, 1);
+    assert_eq!(w.name_scheme, 2);
     assert_eq!(w.copy_format, "HEX");
     assert!(w.auto_copy);
     assert_eq!(w.limit, 8);
@@ -58,6 +63,28 @@ fn pre_1_1_automatic_names_are_renamed_once() {
     let w = Workspace::parse(&v.to_string()).unwrap();
     assert_eq!(w.palettes[0].colors[0].name, now);
     assert_eq!(w.palettes[0].colors[1].name, "اسمي الخاص");
+}
+
+#[test]
+fn clearer_color_names_reach_saved_swatches_once() {
+    let swatch = |id: &str, name: &str, hex: &str| serde_json::json!({"id": id, "name": name, "hex": hex, "favorite": false});
+    let mut v = json(&fixture("v12-escaped.json"));
+    v["palettes"][0]["colors"] = serde_json::json!([
+        swatch("x1", "زنجفري", "#E34234"),
+        swatch("x2", "ياقوتي", "#0F52BA"),
+        // The same words, given by a person to another color.
+        swatch("x3", "ياقوتي", "#9B111E"),
+        // A name of 1.0 in a library 1.1 has been through: whoever wrote it meant it.
+        swatch("x4", "رمادي", "#7B5EA7"),
+    ]);
+    let w = Workspace::parse(&v.to_string()).unwrap();
+    let names: Vec<_> = w.palettes[0].colors.iter().map(|c| &c.name[..]).collect();
+    assert_eq!(names, ["أحمر برتقالي", "أزرق ياقوتي", "ياقوتي", "رمادي"]);
+    // Asked for by name again after that, the old word stays.
+    let mut v = json(&w.to_json());
+    v["palettes"][0]["colors"][0]["name"] = "زنجفري".into();
+    let w = Workspace::parse(&v.to_string()).unwrap();
+    assert_eq!(w.palettes[0].colors[0].name, "زنجفري");
 }
 
 #[test]

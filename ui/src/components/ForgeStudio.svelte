@@ -13,7 +13,10 @@
   import type { ThemeDocument } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Choice from "./Choice.svelte";
+  import Options from "./Options.svelte";
   import Select from "./Select.svelte";
+  import Sheet from "./Sheet.svelte";
+  import Toggle from "./Toggle.svelte";
   import ForgePreview from "./ForgePreview.svelte";
 
   let { theme, onrole, oncontrast }: {
@@ -29,6 +32,9 @@
   const language = $derived(view.language || app.language);
   const width = $derived(WIDTHS[view.width] ?? 0);
   let inspect = $state(false);
+  /** In a narrow window: what is changed less often, in a sheet; marked on its button while it changes the view. */
+  let arranging = $state(false);
+  const arranged = $derived(inspect || view.vision > 0 || (!!view.language && view.language !== app.language));
   /** The role ringed in the samples: under the pointer or focus in the legend or the inspector. */
   let spot = $state("");
   // One interaction drives both panes. Nothing here is written to the library.
@@ -116,32 +122,48 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="studio glass" aria-label={t("معاينة تفاعلية")} onkeydown={stageKey}>
+<section class="studio" class:glass={!app.compact} aria-label={t("معاينة على واجهة")} onkeydown={stageKey}>
+  {#if app.compact}
+    <div class="brief">
+      <Select options={SCENES} value={view.scene} onchange={(i) => (view.scene = i)} label="شاشة المعاينة" grow />
+      <button class="round" class:on={arranged} onclick={() => (arranging = true)} aria-haspopup="dialog" title={t("خيارات المعاينة")} aria-label={t("خيارات المعاينة")}><Icon name="adjustments" size={18} /></button>
+    </div>
+    <Choice wide options={["فاتح", "داكن", "مقارنة"]} value={view.compare ? 2 : MODES.indexOf(forge.mode)}
+      onchange={(i) => { view.compare = i === 2; if (!view.compare) forge.mode = MODES[i]; }} label="فاتح أو داكن" />
+    {#if arranging}
+      <Sheet title={t("خيارات المعاينة")} onclose={() => (arranging = false)} width={420}>
+        <Toggle label="معرفة لون كل جزء" hint="المس أي جزء من الشاشة لترى ألوانه ووضوحها." checked={inspect} onchange={(v) => { inspect = v; spot = ""; }} />
+        <Options label="لغة المعاينة" options={["العربية", "الإنجليزية"]} value={language === "ar" ? 0 : 1} onchange={(i) => (view.language = i ? "en" : "ar")} />
+        <Options label="محاكاة عمى الألوان" options={VISIONS} value={view.vision} onchange={(i) => (view.vision = i)} />
+      </Sheet>
+    {/if}
+  {:else}
   <div class="head">
-    <Choice options={SCENES} value={view.scene} onchange={(i) => (view.scene = i)} label="الواجهة النموذجية" />
+    <Choice options={SCENES} value={view.scene} onchange={(i) => (view.scene = i)} label="شاشة المعاينة" />
     <div class="modes">
       <Choice options={["فاتح", "داكن", "مقارنة"]} value={view.compare ? 2 : MODES.indexOf(forge.mode)}
-        onchange={(i) => { view.compare = i === 2; if (!view.compare) forge.mode = MODES[i]; }} label="الوضع" />
+        onchange={(i) => { view.compare = i === 2; if (!view.compare) forge.mode = MODES[i]; }} label="فاتح أو داكن" />
     </div>
   </div>
 
   <div class="tools" role="toolbar" aria-label={t("أدوات المعاينة")}>
-    <button class="pill inspect" aria-pressed={inspect} onclick={() => { inspect = !inspect; spot = ""; }} title={t("أشر إلى أي جزء لترى أدواره وتباينها")}>
-      <Icon name="pointer" size={16} />{t("فحص الأدوار")}
+    <button class="pill inspect" aria-pressed={inspect} onclick={() => { inspect = !inspect; spot = ""; }} title={t("أشر إلى أي جزء لترى ألوانه ووضوحها")}>
+      <Icon name="pointer" size={16} />{t("معرفة لون كل جزء")}
     </button>
     <Choice options={WIDTH_NAMES} value={view.width} onchange={(i) => (view.width = i)} label="مقاس الشاشة" />
     <span class="vision" class:on={view.vision > 0}>
       <Icon name="eye" size={16} />
-      <Select options={VISIONS} value={view.vision} onchange={(i) => (view.vision = i)} label="محاكاة رؤية الألوان" />
+      <Select options={VISIONS} value={view.vision} onchange={(i) => (view.vision = i)} label="محاكاة عمى الألوان" />
     </span>
-    <Choice options={["العربية", "English"]} raw value={language === "ar" ? 0 : 1} onchange={(i) => (view.language = i ? "en" : "ar")} label="لغة النموذج" />
+    <Choice options={["العربية", "English"]} raw value={language === "ar" ? 0 : 1} onchange={(i) => (view.language = i ? "en" : "ar")} label="لغة المعاينة" />
     {#if !view.compare}{@render facts(forge.mode, 0)}{/if}
   </div>
+  {/if}
 
   <div class="notes" aria-live="polite">
-    {#if inspect}<p><Icon name="pointer" size={15} />{t("أشر إلى أي جزء لترى أدواره وتباينها، وانقر لتثبيت البطاقة. اضغط Esc لإنهاء الفحص.")}</p>{/if}
-    {#if view.vision}<p><Icon name="eye" size={15} />{t("محاكاة رؤية الألوان تقريبية. قياسات التباين للألوان الأصلية.")}</p>{/if}
-    {#if !inspect && !view.vision}<p>{t("جرّب عناصر الواجهة ببيانات تجريبية. لا تُحفظ تفاعلاتك.")}</p>{/if}
+    {#if inspect}<p><Icon name="pointer" size={15} />{t(app.phone ? "المس أي جزء من الشاشة لترى ألوانه ووضوحها." : "أشر إلى أي جزء لترى ألوانه ووضوحها، وانقر لتثبيت البطاقة. اضغط Esc للإنهاء.")}</p>{/if}
+    {#if view.vision}<p><Icon name="eye" size={15} />{t("محاكاة عمى الألوان تقريبية، ونتائج التباين محسوبة على الألوان الأصلية.")}</p>{/if}
+    {#if !inspect && !view.vision}<p>{t("اضغط على أي عنصر لتجرّبه. البيانات تجريبية ولا تُحفظ.")}</p>{/if}
   </div>
 
   <div class="body" class:compare={view.compare} class:noted={inspect && view.vision > 0}>
@@ -174,7 +196,7 @@
   </div>
 
   <div class="legend" role="group" aria-labelledby="forge-legend-title">
-    <h3 class="legend-title" id="forge-legend-title">{t("الأدوار في هذه الشاشة")}</h3>
+    <h3 class="legend-title" id="forge-legend-title">{t("الألوان في هذه الشاشة")}</h3>
     <div class="chips">
       {#each present as role (role)}
         {@const below = modes.some((m) => failing[m]?.has(role))}
@@ -186,11 +208,11 @@
           onfocus={() => (spot = role)}
           onblur={() => (spot = "")}
           onclick={() => onrole(role, forge.mode)}
-          title={t("تحرير {0}", t(roleName(role)))}
+          title={t("تعديل {0}", t(roleName(role)))}
         >
           <span class="swatch" aria-hidden="true">{#each modes as m (m)}<i style:background={see(theme.modes[m]?.[role]?.hex ?? "")}></i>{/each}</span>
           {t(roleName(role))}
-          {#if below}<Icon name="alert-triangle" size={14} /><span class="sr-only">{t("فيه زوج أقل من المطلوب")}</span>{/if}
+          {#if below}<Icon name="alert-triangle" size={14} /><span class="sr-only">{t("فيه لونان غير واضحين معاً")}</span>{/if}
         </button>
       {/each}
     </div>
@@ -202,11 +224,11 @@
 {#snippet facts(mode: string, i: number)}
   {@const h = health(theme, mode)}
   <span class="facts">
-    <span class="code dims" title={t("مقاس الشاشة بالبكسل")}>{Math.round(Math.min(width || Infinity, paneWidths[i] ?? 0))} px</span>
-    <button class="health" class:fail={h.failing > 0} onclick={() => oncontrast(mode)} title={t("عرض التباين في الوضع {0}", modeName(mode))}>
+    <span class="code dims" title={t("عرض الشاشة بالبكسل")}>{Math.round(Math.min(width || Infinity, paneWidths[i] ?? 0))} px</span>
+    <button class="health" class:fail={h.failing > 0} onclick={() => oncontrast(mode)} title={t("عرض التباين ({0})", modeName(mode))}>
       <Icon name={h.failing ? "alert-triangle" : "circle-check"} size={15} />
       <span class="code">{h.total - h.failing}/{h.total}</span>
-      <span class="sr-only">{h.failing ? t("{0} من الأزواج أقل من المطلوب", h.failing) : t("كل الأزواج تحقق التباين")}</span>
+      <span class="sr-only">{h.failing ? t("ألوان غير واضحة معاً: {0}", h.failing) : t("كل الألوان واضحة معاً")}</span>
     </button>
   </span>
 {/snippet}
@@ -219,6 +241,18 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 12px 16px 14px;
+  }
+  :global(:root.compact) .studio {
+    padding: 0;
+  }
+  .brief {
+    display: flex;
+    gap: 8px;
+  }
+  .brief .on {
+    background: var(--color-brand);
+    border-color: transparent;
+    color: var(--color-brand-ink);
   }
   .head,
   .tools,
@@ -317,6 +351,10 @@
   }
   .body.compare.noted {
     --frame-height: max(320px, calc(100vh - 474px));
+  }
+  /* A phone's own screen, as tall as there is room for between the controls and the dock. */
+  :global(:root.compact) .body {
+    --frame-height: clamp(380px, calc(100vh - 400px), 640px);
   }
   .views {
     display: grid;

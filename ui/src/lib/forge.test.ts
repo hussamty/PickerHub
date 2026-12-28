@@ -90,7 +90,7 @@ describe("names for what Rust decides", () => {
   });
   it("speak of a palette when the theme was made from one", () => {
     const made = { ...doc, source: { ...doc.source, kind: "palette" } } as ThemeDocument;
-    const about = [...Object.values(RULE_TEXT), ...Object.values(ORIGIN_NAMES), ...Object.values(ORIGIN_TEXT), "ألوان صورتك", "لون المصدر من صورتك، في الوضعين"];
+    const about = [...Object.values(RULE_TEXT), ...Object.values(ORIGIN_NAMES), ...Object.values(ORIGIN_TEXT), "ألوان صورتك", "اللون المأخوذ من صورتك، في الفاتح والداكن"];
     for (const text of about.flatMap((ar) => [ar, catalog[ar]])) {
       expect(ofSource(doc, text)).toBe(text);
       expect(ofSource(made, text)).not.toMatch(/صور|image|picture/i);

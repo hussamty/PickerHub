@@ -25,9 +25,9 @@
     return has
       ? [
           { id: "contrast-" + p.id, icon: "contrast-2", label: t("فحص تباين {0}", p.name), run: async () => checkContrast(await source()) },
-          { id: "theme-" + p.id, icon: "wand", label: t("سمة من {0}", p.name), run: async () => makeTheme(await source()) },
+          { id: "theme-" + p.id, icon: "wand", label: t("مظهر من {0}", p.name), run: async () => makeTheme(await source()) },
           { id: "gradient-" + p.id, icon: "color-swatch", label: t("تدرج من {0}", p.name), run: () => openGradient(gradientFrom(p.name, hexes())) },
-          { id: "work-" + p.id, icon: "eye", label: t("{0} في عمل حقيقي", p.name), run: () => studio.show(p.name, hexes()) },
+          { id: "work-" + p.id, icon: "eye", label: t("معاينة {0} في تصميم", p.name), run: () => studio.show(p.name, hexes()) },
           { id: "export-" + p.id, icon: "download", label: t("تصدير {0}", p.name), run: async () => exportColors(p.name, (await source()).colors.map((c) => [c.name, c.hex])) },
         ]
       : [];

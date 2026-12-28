@@ -135,7 +135,7 @@ FONT_VIEWS = """
     document.querySelectorAll(".compare [role=radio]")[1].click(); await wait(300); await seen("font-overlay");
     press((b) => b.matches("button.license")); await ready(() => document.querySelector("[role=dialog] pre")?.textContent); await wait(300); await seen("font-license"); await shut();
     press((b) => b.querySelector("svg.code, .icon") && /^(الكود|Code)$/.test(b.textContent.trim())); await ready(() => document.querySelector("[role=dialog] pre")?.textContent); await wait(300); await seen("font-code"); await shut();
-    press((b) => /^(استخدام في سمة|Use in a theme)$/.test(b.textContent.trim())); await wait(500); await seen("font-apply"); await shut();
+    press((b) => /^(استخدام في مظهر|Use in a theme)$/.test(b.textContent.trim())); await wait(500); await seen("font-apply"); await shut();
     press((b) => /^(الخطوط \\(|Fonts \\()/.test(b.textContent.trim())); await wait(500); await seen("font-library");
     press((b) => /^(إضافة خطوط|Add fonts)$/.test(b.textContent.trim())); await wait(400); await seen("font-import"); h.app.dialog = null; h.app.menu = null; await wait(200); await shut();
     // A region with nothing in it: the page says so.

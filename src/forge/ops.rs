@@ -26,7 +26,7 @@ fn changed_since() -> ForgeError {
 fn stale() -> ForgeError {
     ForgeError::new(
         "repair_stale",
-        "تغيّرت السمة منذ اقتراح هذا الإصلاح. راجع الاقتراحات الجديدة.",
+        "تغيّر المظهر بعد هذا الاقتراح. راجع الاقتراحات الجديدة.",
     )
 }
 fn upper(hex: &str) -> Result<String, ForgeError> {
@@ -57,7 +57,7 @@ pub fn create(
     if primitives.is_empty() {
         return Err(ForgeError::new(
             "no_colors",
-            "اختر لوناً واحداً على الأقل لتوليد السمة.",
+            "اختر لوناً واحداً على الأقل لإنشاء المظهر.",
         ));
     }
     if !matches!(source.kind.as_str(), "image" | "palette") {

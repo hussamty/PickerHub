@@ -17,7 +17,13 @@ pub fn schedule(app: tauri::AppHandle) {
         std::thread::sleep(std::time::Duration::from_millis(2500));
         let window = app.get_webview_window("main").expect("main window");
         if let Some(js) = script {
-            window.eval(&js).unwrap();
+            // On a busy computer the page takes longer than that: the script runs once the library is open.
+            let ready = "window.__pickerhub?.app?.ws";
+            window
+                .eval(format!(
+                    "(function go(left) {{ if (left && !{ready}) return setTimeout(go, 50, left - 1);\n{js}\n}})(400)"
+                ))
+                .unwrap();
         }
         std::thread::sleep(std::time::Duration::from_millis(wait));
         let Some(path) = shot else { return };

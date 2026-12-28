@@ -63,7 +63,7 @@
     return { height, rect, inner, placements, label, compact, leaders: true };
   });
   function stacked() {
-    const label = { w: (width - 8) / 2, h: 46 };
+    const label = { w: (width - 8) / 2, h: 58 };
     const scale = Math.min((width - 2 * PAD) / bw, MAX_H / bh);
     const rect = { x: (width - bw * scale) / 2 - PAD, y: 0, w: bw * scale + 2 * PAD, h: bh * scale + 2 * PAD };
     const inner = { x: rect.x + PAD, y: PAD, w: rect.w - 2 * PAD, h: rect.h - 2 * PAD };
@@ -229,6 +229,7 @@
     <button
       class="label glass-surface glass-thick glass-interactive glass-elevated"
       class:hot={hot === i}
+      class:below={!geo.leaders}
       dir={app.language === "ar" ? "rtl" : "ltr"}
       style:left="{p.label.x}px"
       style:top="{p.label.y}px"
@@ -241,12 +242,12 @@
       onfocus={() => (hot = i)}
       onblur={() => hot === i && (hot = -1)}
       onclick={(e) => onopen(c,e.currentTarget.getBoundingClientRect())}
-      title={t("إجراءات اللون")}
+      title={t("خيارات اللون")}
       aria-label="{name(c)} {c.hex} {share(c)}"
     >
       <span class="chip" style:background={c.hex}></span>
       <span class="text">
-        {#if !geo.compact}<span class="cname">{name(c)}</span>{/if}
+        {#if !geo.compact || !geo.leaders}<span class="cname">{name(c)}</span>{/if}
         <span class="code meta">{c.hex}  {share(c)}</span>
       </span>
     </button>
@@ -332,6 +333,11 @@
     flex: none;
     border-radius: 5px;
     box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .below .chip {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
   }
   .text {
     display: flex;

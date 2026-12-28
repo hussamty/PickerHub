@@ -25,7 +25,7 @@
   function value(c: ThemeChange, v: string): { hex: string; label: string } {
     if (c.mode) return { hex: v, label: v };
     const p = theme.primitives.find((x) => x.id === v);
-    return p ? { hex: p.hex, label: p.hex } : { hex: "", label: t("اختيار القاعدة") };
+    return p ? { hex: p.hex, label: p.hex } : { hex: "", label: t("تلقائي") };
   }
   function followers(c: ThemeChange) {
     return [...new Set(c.follows.map((f) => `${name(f.role)} (${t(MODE_NAMES[f.mode] ?? f.mode)})`))].join(t("، "));
@@ -44,7 +44,7 @@
   <div class="empty">
     <Icon name="history" size={22} />
     <p>{t("لا تغييرات بعد.")}</p>
-    <p class="muted small">{t("تظهر هنا الإصلاحات والتعديلات، ولكل منها زر للتراجع عنه وحده.")}</p>
+    <p class="muted small">{t("تظهر هنا تعديلاتك، ويمكنك التراجع عن كل تعديل وحده.")}</p>
   </div>
 {:else}
   <p class="muted small">{t("الأحدث أولاً. يمكنك التراجع عن أي تغيير وحده، وCtrl+Z يتراجع عن آخر تعديل في المكتبة كلها.")}</p>
@@ -57,7 +57,7 @@
           <Icon name={ICONS[c.kind] ?? "history"} size={15} class={c.kind === "revert" ? "flip-rtl" : ""} />
           <strong>{t(CHANGE_NAMES[c.kind] ?? c.kind)}</strong>
           <span>{name(c.role)}</span>
-          <span class="muted">· {c.mode ? t(MODE_NAMES[c.mode] ?? c.mode) : t("الوضعان")}</span>
+          <span class="muted">· {c.mode ? t(MODE_NAMES[c.mode] ?? c.mode) : t("الفاتح والداكن")}</span>
         </div>
         <div class="values">
           {#if from.hex}<span class="swatch" style:background={from.hex}></span>{/if}<span class="code">{from.label}</span>

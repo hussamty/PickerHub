@@ -6,7 +6,7 @@ import { MODES, Ticket, type Mode } from "./forge";
 import { usingKeyboard } from "./modality";
 
 /** The editor panels: roles, contrast, changes, fonts. */
-export const PANELS = ["الأدوار", "التباين", "التغييرات", "الخطوط"] as const;
+export const PANELS = ["الألوان", "التباين", "التغييرات", "الخطوط"] as const;
 
 export interface Draft {
   result: ImageResult;
@@ -22,6 +22,8 @@ class Forge {
   panel = $state(0);
   /** The role open in the roles inspector. */
   role = $state("primary");
+  /** That role's editor is open over the list, as it is in a narrow window. */
+  editing = $state(false);
   /** The role under the pointer or keyboard focus in the roles list: the preview rings the places
    *  that use it. Empty when none is. */
   spot = $state("");

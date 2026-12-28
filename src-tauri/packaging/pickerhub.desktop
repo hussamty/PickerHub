@@ -14,5 +14,5 @@ Actions=preview-envelope;
 
 [Desktop Action preview-envelope]
 Name=Preview the daily envelope
-Name[ar]=معاينة ظرف باقة اليوم
+Name[ar]=معاينة ظرف لوحة اليوم
 Exec={{exec}} --preview-envelope

@@ -146,7 +146,7 @@ impl ForgeError {
         Self { code, message }
     }
     pub fn invalid() -> Self {
-        Self::new("invalid_theme", "بيانات السمة غير صالحة.")
+        Self::new("invalid_theme", "بيانات المظهر غير صالحة.")
     }
 }
 impl std::fmt::Display for ForgeError {

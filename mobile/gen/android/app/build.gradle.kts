@@ -14,6 +14,16 @@ val tauriProperties = Properties().apply {
     }
 }
 
+/** The number Android goes by, which must grow with every release. Tauri's own is the same for every test version of a
+ *  release and for the release itself. Here 2.1.0-beta.2 is 20100302, 2.1.0-rc.1 is 20100601 and 2.1.0 is 20100999. */
+fun numberOf(version: String): Int {
+    val (release, test) = version.substringBefore("+").split("-", limit = 2).let { it[0] to it.getOrNull(1) }
+    val (major, minor, patch) = release.split(".").map(String::toInt)
+    val kind = mapOf("alpha" to 0, "beta" to 300, "rc" to 600)
+    val last = test?.let { (kind[it.substringBefore(".")] ?: 0) + (it.substringAfter(".", "0").toIntOrNull() ?: 0) } ?: 999
+    return major * 10_000_000 + minor * 100_000 + patch * 1_000 + last
+}
+
 android {
     compileSdk = 37
     namespace = "org.pickerhub.companion"
@@ -22,8 +32,8 @@ android {
         applicationId = "org.pickerhub.companion"
         minSdk = 26
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0.0")
+        versionCode = numberOf(versionName!!)
     }
     buildTypes {
         getByName("debug") {

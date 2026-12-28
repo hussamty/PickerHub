@@ -10,6 +10,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
+/// Which automatic color names a library's swatches carry: 1 since 1.1, 2 since the Arabic ones were put more
+/// clearly (`names::before`). Older versions open either.
+const NAME_SCHEME: i64 = 2;
 pub const SCHEMA: i64 = 2;
 /// Written once a library holds more themes than PickerHub 2.0 accepts. 2.0 then says that it comes from a
 /// newer PickerHub, where it would otherwise take it for damaged and go back to an older copy.
@@ -227,7 +230,7 @@ impl Default for Workspace {
     fn default() -> Self {
         Self {
             version: SCHEMA,
-            name_scheme: 1,
+            name_scheme: NAME_SCHEME,
             color: "#87CEEB".into(),
             limit: 32,
             use_wayland_screen_sharing: false,
@@ -312,10 +315,7 @@ impl Workspace {
                 return Err(StoreError::invalid_backup());
             }
         }
-        let old_names = obj
-            .get("nameScheme")
-            .and_then(Value::as_i64)
-            .is_none_or(|n| n < 1);
+        let names_of = obj.get("nameScheme").and_then(Value::as_i64).unwrap_or(0);
         if newer(&root) {
             return Err(StoreError::NewerVersion);
         }
@@ -333,9 +333,10 @@ impl Workspace {
             }
         }
         w.validate()?;
-        if old_names {
-            refresh_automatic_names(w.palettes.iter_mut().flat_map(|p| p.colors.iter_mut()));
-            w.name_scheme = 1;
+        if names_of < NAME_SCHEME {
+            let swatches = w.palettes.iter_mut().flat_map(|p| p.colors.iter_mut());
+            refresh_automatic_names(swatches, names_of < 1);
+            w.name_scheme = NAME_SCHEME;
         }
         Ok(w)
     }
@@ -440,17 +441,22 @@ impl Workspace {
 
 /// Before 1.1 a new swatch was named after the nearest of 51 references by RGB distance. A swatch whose
 /// name is still exactly what that gave its color was never renamed by its owner, so it takes its
-/// perceptual name, in the same language. Names people typed stay.
-pub fn refresh_automatic_names<'a>(swatches: impl Iterator<Item = &'a mut Swatch>) {
+/// perceptual name, in the same language. So does one with an Arabic name that has been put more clearly
+/// since. Names people typed stay.
+pub fn refresh_automatic_names<'a>(
+    swatches: impl Iterator<Item = &'a mut Swatch>,
+    before_1_1: bool,
+) {
     for swatch in swatches {
         let Some(c) = parse_hex(&swatch.hex) else {
             continue;
         };
         let (old_ar, old_en) = pickerhub::names::previous(c);
         let now = pickerhub::names::name(c);
-        if swatch.name == old_ar {
+        let reworded = pickerhub::names::before(&now) == Some(swatch.name.as_str());
+        if reworded || (before_1_1 && swatch.name == old_ar) {
             swatch.name = now.arabic.to_string();
-        } else if swatch.name == old_en {
+        } else if before_1_1 && swatch.name == old_en {
             swatch.name = now.english.to_string();
         }
     }

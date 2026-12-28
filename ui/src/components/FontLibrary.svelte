@@ -41,7 +41,7 @@
   {#if library}
     <p class="total"><strong>{t("{0} عائلة", number(library.families))}</strong> <span class="muted">{t("{0} تكتب العربية، و{1} تكتب الإنجليزية", number(library.arabic), number(library.latin))}</span></p>
     <ul>
-      <li><Icon name="sparkles" /><span class="what"><span>{t("خطوط PickerHub المفتوحة")}</span><span class="muted">{t("{0} خطاً، موثّقة الرخص", number(library.bundled))}</span></span></li>
+      <li><Icon name="sparkles" /><span class="what"><span>{t("خطوط PickerHub المجانية")}</span><span class="muted">{t("{0} خطاً، موثّقة الرخص", number(library.bundled))}</span></span></li>
       <li><Icon name="settings" /><span class="what"><span>{t("خطوط جهازك")}</span><span class="muted">{t("{0} خطاً، تُقرأ من مكانها", number(library.system))}</span></span></li>
       {#each library.sources as s (s.id)}
         <li class:missing={s.missing}>
@@ -67,7 +67,7 @@
   <div class="row">
     <button class="pill pill-accent" disabled={busy} onclick={add}><Icon name="plus" size={16} />{t("إضافة خطوط")}</button>
     <button class="pill" disabled={busy} onclick={() => fonts.refresh(false)}><Icon name="refresh" size={16} />{t("تحديث")}</button>
-    <button class="pill pill-quiet" disabled={busy} onclick={() => fonts.refresh(true)} title={t("يقرأ كل ملفات الخطوط من جديد")}>{t("إعادة بناء الفهرس")}</button>
+    <button class="pill pill-quiet" disabled={busy} onclick={() => fonts.refresh(true)} title={t("تفيد إن لم يظهر خط أضفته حديثاً")}>{t("إعادة قراءة كل الخطوط")}</button>
   </div>
   <p class="muted foot">{t("تُقرأ الخطوط على جهازك، ولا تُثبَّت في النظام ولا تُرسل قائمتها إلى أي مكان.")}</p>
 </Sheet>

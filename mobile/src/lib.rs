@@ -1,6 +1,8 @@
 //! PickerHub's phone companion: the desktop app's library, commands and pages (`crates/shell`, `ui/src`) on a
-//! phone, with a page of its own for the camera. It has no permission to use the network.
+//! phone, with a page of its own for the camera. It uses the network to look for a newer version of itself, when asked to
+//! (`update.rs`), and for nothing else.
 mod phone;
+mod update;
 
 use pickerhub_shell::{boards, commands, files, images, palettes, projects, shot, sources, state};
 use pickerhub_shell::{support, weekly};
@@ -15,6 +17,8 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(phone::plugin())
+        .plugin(update::plugin())
+        .manage(update::Found::default())
         .manage(sources::Sources::default())
         .manage(images::Pixels::default())
         .manage(weekly::Weekly::default())
@@ -65,6 +69,9 @@ pub fn run() {
             phone::phone_settings,
             phone::phone_leave,
             phone::camera_code,
+            update::update_supported,
+            update::update_check,
+            update::update_install,
         ])
         .setup(|app| {
             // Tests, in a desktop window, bring a folder of their own as they do for the desktop app.

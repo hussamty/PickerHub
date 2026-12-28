@@ -26,9 +26,9 @@ export function readTyped(text: string, behind: string): Typed | null {
   let hex = color.hex;
   if (color.alpha < 1) {
     hex = composite(color.hex, behind, color.alpha);
-    notes.push({ text: "لون شفاف، مُزج على {0}.", args: [behind], label: "استخدام اللون المعتم {0}", labelArgs: [color.hex], hex: color.hex });
+    notes.push({ text: "لون شفاف، حُسب فوق {0}.", args: [behind], label: "استخدام {0} بلا شفافية", labelArgs: [color.hex], hex: color.hex });
   }
-  if (color.meant) notes.push({ text: "قُرئت القيمة كما يقرؤها CSS.", label: "هل تقصد {0}؟", labelArgs: [color.meant.text], hex: color.meant.hex });
-  if (color.clipped) notes.push({ text: "اللون خارج نطاق sRGB. هذا أقرب لون بالسطوع والدرجة نفسيهما." });
+  if (color.meant) notes.push({ text: "قُرئ الرمز كما تقرؤه المتصفحات.", label: "هل تقصد {0}؟", labelArgs: [color.meant.text], hex: color.meant.hex });
+  if (color.clipped) notes.push({ text: "لا تعرض الشاشات العادية هذا اللون. هذا أقرب لون إليه." });
   return { hex, notes };
 }

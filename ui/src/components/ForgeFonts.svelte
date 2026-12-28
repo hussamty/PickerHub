@@ -16,7 +16,7 @@
   let { theme }: { theme: ThemeDocument } = $props();
   const ROLES: { id: TextRole; name: string; size: number }[] = [
     { id: "heading", name: "العناوين", size: 34 },
-    { id: "body", name: "النص الأساسي", size: 20 },
+    { id: "body", name: "نص الفقرات", size: 20 },
   ];
   const slots = $derived(
     ROLES.map((r) => ({
@@ -39,7 +39,7 @@
     };
   });
   async function remove(role: TextRole, script: FontScript) {
-    if (await app.edit([{ op: "setThemeFont", id: theme.id, role, script, font: null }], "أُزيل الخط من السمة")) refocus(`[data-font="${role}-${script}"] button`);
+    if (await app.edit([{ op: "setThemeFont", id: theme.id, role, script, font: null }], "أُزيل الخط من المظهر")) refocus(`[data-font="${role}-${script}"] button`);
   }
 </script>
 
@@ -62,7 +62,7 @@
             <div class="about">
               <span class="name"><bdi>{font.family}</bdi> <bdi class="muted">{font.style}</bdi></span>
               {#if here === null}
-                <span class="note"><Icon name="alert-triangle" size={14} />{t("هذا الخط غير موجود على هذا الجهاز. اسمه وبياناته محفوظة في السمة.")}</span>
+                <span class="note"><Icon name="alert-triangle" size={14} />{t("هذا الخط غير موجود على هذا الجهاز. اسمه وبياناته محفوظة في المظهر.")}</span>
               {:else if here && !here.exact}
                 <span class="note"><Icon name="info-circle" size={14} />{t("نسخة أخرى من {0} هي المتاحة هنا.", font.family)}</span>
               {/if}
@@ -71,7 +71,7 @@
           <div class="acts">
             <button class="pill pill-quiet" onclick={() => (app.page = FONT_PAGE)}><Icon name="typography" size={16} />{t(font ? "تغيير من صورة" : "اختيار خط من صورة")}</button>
             {#if font}
-              <button class="round" onclick={() => remove(role.id, script)} title={t("إزالة الخط من السمة")} aria-label={`${t("إزالة الخط من السمة")}: ${font.family}`}><Icon name="trash" size={16} /></button>
+              <button class="round" onclick={() => remove(role.id, script)} title={t("إزالة الخط من المظهر")} aria-label={`${t("إزالة الخط من المظهر")}: ${font.family}`}><Icon name="trash" size={16} /></button>
             {/if}
           </div>
         </div>

@@ -22,16 +22,16 @@
 </script>
 
 <Sheet title={t("استيراد لوحة")} {onclose} width={560}>
-  <p class="count"><strong>{t("الألوان في الملف: {0}", colors.length)}</strong>{#if found.skippedCount}<span class="muted">{" · " + t("أسطر متروكة ليست ألواناً: {0}", found.skippedCount)}</span>{/if}</p>
+  <p class="count"><strong>{t("الألوان في الملف: {0}", colors.length)}</strong>{#if found.skippedCount}<span class="muted">{" · " + t("أسطر بلا ألوان: {0}", found.skippedCount)}</span>{/if}</p>
   <div class="swatches" role="list">
     {#each colors.slice(0, SHOWN) as c (c.id)}<span role="listitem" style:background={c.hex} title="{c.name} · {c.hex}" aria-label="{c.name} {c.hex}"></span>{/each}
     {#if colors.length > SHOWN}<span class="more code" role="listitem">+{colors.length - SHOWN}</span>{/if}
   </div>
-  {#if found.translucent}<p class="note"><Icon name="info-circle" size={15} />{t("ألوان شفافة تُحفظ بلونها المعتم: {0}", found.translucent)}</p>{/if}
+  {#if found.translucent}<p class="note"><Icon name="info-circle" size={15} />{t("ألوان شفافة تُحفظ دون شفافية: {0}", found.translucent)}</p>{/if}
   {#if found.converted}<p class="note"><Icon name="info-circle" size={15} />{t("ألوان CMYK أو خارج sRGB، تُحفظ بأقرب لون يظهر على الشاشة: {0}", found.converted)}</p>{/if}
   {#if found.skipped.length}
     <details>
-      <summary>{t("الأسطر المتروكة")} <span class="code">{found.skippedCount}</span></summary>
+      <summary>{t("أسطر لم تُقرأ")} <span class="code">{found.skippedCount}</span></summary>
       <ul class="code" dir="ltr">{#each found.skipped as line}<li>{line}</li>{/each}{#if found.skippedCount > found.skipped.length}<li>…</li>{/if}</ul>
     </details>
   {/if}
@@ -41,7 +41,7 @@
     <button class="pill" disabled={!found.unique} onclick={() => save(into.id)}>
       {found.unique ? t("إضافة {0} إلى {1}", found.unique, into.name) : t("كلها موجودة في {0}", into.name)}
     </button>
-    {#if found.duplicates && found.unique}<span class="muted small">{t("مكررة تُتجاوز: {0}", found.duplicates)}</span>{/if}
+    {#if found.duplicates && found.unique}<span class="muted small">{t("مكررة لن تُضاف: {0}", found.duplicates)}</span>{/if}
   </div>
 </Sheet>
 

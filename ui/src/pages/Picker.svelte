@@ -7,13 +7,14 @@
   import { onDestroy } from "svelte";
   import { hex as toHex, oklch, perceptual as lchColor, inSrgbGamut, formatsForHex, inkForHex } from "../lib/color-tools";
   import { readTyped, type Note } from "../lib/typed";
+  import Dock from "../components/Dock.svelte";
   import Icon from "../components/Icon.svelte";
   import Select from "../components/Select.svelte";
   import Choice from "../components/Choice.svelte";
   import Spectrum from "../components/Spectrum.svelte";
   import ColorNotes from "../components/ColorNotes.svelte";
 
-  const KINDS = ["متجاورة", "متكاملة", "ثلاثية", "متكاملة منقسمة", "أحادية اللون", "عالية التباين", "مربعة", "رباعية"];
+  const KINDS = ["متجاورة", "متقابلة", "ثلاثية", "متقابلة منقسمة", "درجات لون واحد", "عالية التباين", "مربعة", "رباعية"];
   const MAIN = ["HEX", "RGB", "HSL", "OKLCH"] as const;
   const MORE = ["RGBA", "HSV", "HSB", "CMYK"] as const;
 
@@ -143,7 +144,7 @@
   async function actions(e: MouseEvent) {
     const hex = shownHex,
       anchor = anchorOf(e);
-    const i = await app.choose("إجراءات اللون", ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة…", "تصدير اللون"], anchor);
+    const i = await app.choose("خيارات اللون", ["نسخ رمز اللون", "استخدام كلون للنص", "استخدام كلون للخلفية", "إضافة إلى لوحة…", "تصدير اللون"], anchor);
     if (i === 0) app.copy(hex);
     if (i === 1) useInContrast(hex, "fg");
     if (i === 2) useInContrast(hex, "bg");
@@ -158,7 +159,111 @@
   });
 </script>
 
-{#if frame}
+<!-- In a narrow window the color's own name is a button, not a heading, so these stand right under the page's. -->
+{#snippet title(name: string)}<svelte:element this={app.compact ? "h2" : "h3"} class="title">{t(name)}</svelte:element>{/snippet}
+{#snippet method()}
+  <Choice options={["HSV", "OKLCH"]} raw value={perceptual ? 1 : 0} onchange={(i) => (perceptual = i === 1)} label="طريقة الضبط" />
+{/snippet}
+{#snippet typing()}
+  <form class="hexrow" onsubmit={(e) => { e.preventDefault(); applyHex(); }}>
+    <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" autocomplete="off" aria-label={t("رمز اللون")} />
+    <button class="round" type="submit" title={t("تطبيق اللون")} aria-label={t("تطبيق اللون")}><Icon name="check" size={17} /></button>
+  </form>
+{/snippet}
+{#snippet tuning()}
+  {#if perceptual}
+    <div class="lch-grid" dir="ltr">
+      {#each ["L","C","H"] as axis,i}
+        <label class="lch-row">
+          <span class="code axis">{axis}</span>
+          <input type="range" min="0" max={[1,.4,360][i]} step={[.005,.001,1][i]} value={lch[i]}
+            oninput={e => { dragging = true; adjust(i, +e.currentTarget.value, false); }}
+            onchange={e => adjust(i, +e.currentTarget.value, true)} />
+          <span class="code val-num">{lch[i].toFixed(i===2?0:3)}</span>
+        </label>
+      {/each}
+    </div>
+    <div class="lch-meta">
+      <small class="code muted">sRGB · C ≤ {chromaLimit.toFixed(3)}</small>
+      {#if clipped}<small class="gamut-note">{t("استُخدم أقرب لون تعرضه الشاشات")}</small>{/if}
+    </div>
+  {:else}
+    <Spectrum hex={shownHex} height={app.compact ? 168 : 120} oninput={(hex) => { dragging = true; showLive(hex); }} onchange={settle} />
+  {/if}
+{/snippet}
+{#snippet codes()}
+  <section class="glass card">
+    <header class="head">
+      {@render title("رموز اللون")}
+      <button class="round" onclick={() => app.copy(allFormats, true)} title={t("نسخ كل الرموز")} aria-label={t("نسخ كل الرموز")}><Icon name="copy" size={16} /></button>
+    </header>
+    <div class="formats">
+      {#each more ? [...MAIN, ...MORE] : MAIN as key}
+        <button class="format" onclick={() => app.copy(shownFormats[key], true)} title={t("نسخ ") + key}>
+          <span class="key code">{key === "CMYK" ? "CMYK ≈" : key}</span>
+          <span class="code val">{shownFormats[key]}</span>
+          <Icon name="copy" size={15} class="muted" />
+        </button>
+      {/each}
+    </div>
+    <button class="pill wide between" onclick={() => (more = !more)} aria-expanded={more}>
+      {t("رموز أخرى")}
+      <Icon name={more ? "chevrons-up" : "chevrons-down"} size={16} />
+    </button>
+    {#if more}<p class="muted small">{t("رموز CMYK تقريبية، فراجعها قبل الطباعة")}</p>{/if}
+  </section>
+{/snippet}
+{#snippet matching()}
+  <section class="glass card">
+    <header class="head">
+      {@render title("ألوان متناسقة")}
+      <div class="tools">
+        <Select options={KINDS} value={kind} onchange={(i) => (kind = i)} label="ألوان متناسقة" width={150} />
+        <button class="round" onclick={(e) => sendColors({ name: t(KINDS[kind]), colors: frame!.harmony }, anchorOf(e))} title={t("استخدام هذه الألوان في…")} aria-label={t("استخدام هذه الألوان في…")} aria-haspopup="menu"><Icon name="send" size={16} /></button>
+      </div>
+    </header>
+    <div class="strip" dir="ltr">
+      {#each frame!.harmony as h}
+        <button style:background={h.hex} style:color={h.ink} onclick={() => commit(h.hex)} class="code on-swatch" aria-label="{t('تطبيق اللون')} {h.hex}">{h.hex}</button>
+      {/each}
+    </div>
+  </section>
+{/snippet}
+{#snippet recent()}
+  {#if app.ws!.history.length}
+    <section class="recent">
+      <span class="muted small">{t("الألوان الأخيرة")}</span>
+      <button class="pill" onclick={() => (app.page = 5)}>{t("عرض السجل")}</button>
+      <div class="dots">
+        {#each app.ws!.history.slice(0, 6) as hex}
+          <button class="dot" style:background={hex} title={hex} aria-label="{t('تطبيق اللون')} {hex}" onclick={() => commit(hex)}></button>
+        {/each}
+      </div>
+    </section>
+  {/if}
+{/snippet}
+
+{#if frame && app.compact}
+  <!-- The color stays in sight while it is being tuned; a press on it copies its code. -->
+  <button class="specimen now" class:dragging style:background={shownHex} style:color={shownInk} onclick={() => app.copy(shownHex)} aria-label="{t('نسخ اللون')}: {colorName(frame)} {shownHex}">
+    <span class="called"><strong>{colorName(frame)}</strong><small>{t(frame.base)}{t("، ")}{t(frame.shade)}</small></span>
+    <span class="code hex">{shownHex}<Icon name="copy" size={16} /></span>
+  </button>
+  <section class="glass card">
+    {@render tuning()}
+    {@render typing()}
+    <ColorNotes {notes} onpick={use} />
+    <div class="head"><span class="muted small">{t("طريقة الضبط")}</span>{@render method()}</div>
+  </section>
+  {@render recent()}
+  {@render codes()}
+  {@render matching()}
+  <Dock
+    before={{ icon: "send", label: t("استخدام في…"), run: (e) => sendColors({ name: colorName(frame!), colors: [{ hex: shownHex, name: colorName(frame!) }] }, anchorOf(e)), menu: true }}
+    main={{ icon: "plus", label: t("إضافة إلى اللوحة"), detail: app.palette?.name, run: () => addToPalette([shownHex]) }}
+    other={{ label: t("إضافة إلى لوحة أخرى"), run: (e) => addToPalette([shownHex], anchorOf(e)) }}
+  />
+{:else if frame}
   <div class="grid">
     <div class="col">
       <section class="specimen" class:dragging style:background={shownHex} style:color={shownInk}>
@@ -171,7 +276,7 @@
           <div class="quick">
             <button class="round on-color" onclick={() => app.copy(shownHex)} title={t("نسخ اللون")} aria-label={t("نسخ اللون")}><Icon name="copy" size={17} /></button>
             <button class="round on-color" onclick={() => exportColors(colorName(frame), [[colorName(frame), shownHex]])} title={t("تصدير اللون")} aria-label={t("تصدير اللون")}><Icon name="download" size={17} /></button>
-            <button class="round on-color" onclick={actions} title={t("إجراءات اللون")} aria-label={t("إجراءات اللون")}><Icon name="dots" size={17} /></button>
+            <button class="round on-color" onclick={actions} title={t("خيارات اللون")} aria-label={t("خيارات اللون")}><Icon name="dots" size={17} /></button>
           </div>
           <strong class="code hex">{shownHex}</strong>
         </div>
@@ -179,33 +284,12 @@
 
       <section class="glass card">
         <div class="head">
-          <label class="eyebrow" for="hex-field">{t("قيمة اللون")} <span class="muted">{t("أي صيغة CSS أو HSV أو CMYK")}</span></label>
-          <Choice options={["HSV", "OKLCH"]} raw value={perceptual ? 1 : 0} onchange={(i) => (perceptual = i === 1)} label="مساحة الضبط" />
+          <label class="eyebrow" for="hex-field">{t("رمز اللون")} <span class="muted">{t("بأي صيغة: HEX أو RGB أو HSL أو CMYK")}</span></label>
+          {@render method()}
         </div>
-        <form class="hexrow" onsubmit={(e) => { e.preventDefault(); applyHex(); }}>
-          <input id="hex-field" class="field code" dir="ltr" bind:value={hexText} maxlength="160" spellcheck="false" autocomplete="off" aria-label={t("قيمة اللون")} />
-          <button class="round" type="submit" title={t("اعتماد اللون")} aria-label={t("اعتماد اللون")}><Icon name="check" size={17} /></button>
-        </form>
+        {@render typing()}
         <ColorNotes {notes} onpick={use} />
-        {#if perceptual}
-          <div class="lch-grid" dir="ltr">
-            {#each ["L","C","H"] as axis,i}
-              <label class="lch-row">
-                <span class="code axis">{axis}</span>
-                <input type="range" min="0" max={[1,.4,360][i]} step={[.005,.001,1][i]} value={lch[i]}
-                  oninput={e => { dragging = true; adjust(i, +e.currentTarget.value, false); }}
-                  onchange={e => adjust(i, +e.currentTarget.value, true)} />
-                <span class="code val-num">{lch[i].toFixed(i===2?0:3)}</span>
-              </label>
-            {/each}
-          </div>
-          <div class="lch-meta">
-            <small class="code muted">sRGB · C ≤ {chromaLimit.toFixed(3)}</small>
-            {#if clipped}<small class="gamut-note">{t("ضُبط اللون ضمن نطاق sRGB")}</small>{/if}
-          </div>
-        {:else}
-        <Spectrum hex={shownHex} oninput={(hex) => { dragging = true; showLive(hex); }} onchange={settle} />
-        {/if}
+        {@render tuning()}
         <div class="add">
           <button class="pill pill-accent" onclick={() => addToPalette([shownHex])}>
             <Icon name="plus" size={16} /><span>{t("إضافة إلى")}</span><span class="dest" dir="auto">{app.palette?.name}</span>
@@ -216,53 +300,11 @@
     </div>
 
     <div class="col">
-      <section class="glass card">
-        <header class="head">
-          <h3>{t("صيغ اللون")}</h3>
-          <button class="round" onclick={() => app.copy(allFormats, true)} title={t("نسخ جميع الصيغ")} aria-label={t("نسخ جميع الصيغ")}><Icon name="copy" size={16} /></button>
-        </header>
-        <div class="formats">
-          {#each more ? [...MAIN, ...MORE] : MAIN as key}
-            <button class="format" onclick={() => app.copy(shownFormats[key], true)} title={t("نسخ ") + key}>
-              <span class="key code">{key === "CMYK" ? "CMYK ≈" : key}</span>
-              <span class="code val">{shownFormats[key]}</span>
-              <Icon name="copy" size={15} class="muted" />
-            </button>
-          {/each}
-        </div>
-        <button class="pill wide between" onclick={() => (more = !more)} aria-expanded={more}>
-          {t("المزيد من الصيغ")}
-          <Icon name={more ? "chevrons-up" : "chevrons-down"} size={16} />
-        </button>
-        {#if more}<p class="muted small">{t("sRGB · CMYK تقريبي للطباعة")}</p>{/if}
-      </section>
+      {@render codes()}
 
-      <section class="glass card">
-        <header class="head">
-          <h3>{t("تناغم الألوان")}</h3>
-          <div class="tools">
-            <Select options={KINDS} value={kind} onchange={(i) => (kind = i)} label="تناغم الألوان" width={150} />
-            <button class="round" onclick={(e) => sendColors({ name: t(KINDS[kind]), colors: frame!.harmony }, anchorOf(e))} title={t("إرسال المجموعة إلى…")} aria-label={t("إرسال المجموعة إلى…")} aria-haspopup="menu"><Icon name="send" size={16} /></button>
-          </div>
-        </header>
-        <div class="strip" dir="ltr">
-          {#each frame.harmony as h}
-            <button style:background={h.hex} style:color={h.ink} onclick={() => commit(h.hex)} class="code on-swatch" aria-label="{t('اعتماد اللون')} {h.hex}">{h.hex}</button>
-          {/each}
-        </div>
-      </section>
+      {@render matching()}
 
-      {#if app.ws!.history.length}
-        <section class="recent">
-          <span class="muted small">{t("الألوان الأخيرة")}</span>
-          <button class="pill" onclick={() => (app.page = 5)}>{t("عرض السجل")}</button>
-          <div class="dots">
-            {#each app.ws!.history.slice(0, 6) as hex}
-              <button class="dot" style:background={hex} title={hex} aria-label="{t('اعتماد اللون')} {hex}" onclick={() => commit(hex)}></button>
-            {/each}
-          </div>
-        </section>
-      {/if}
+      {@render recent()}
     </div>
   </div>
 {/if}
@@ -296,6 +338,42 @@
   }
   .specimen.dragging {
     transition: none;
+  }
+  .now {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 92px;
+    padding: 14px 18px;
+    text-align: start;
+    cursor: pointer;
+  }
+  .now .hex {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 600;
+  }
+  .called {
+    display: grid;
+    min-width: 0;
+    line-height: 1.7;
+  }
+  .called strong {
+    font-size: var(--text-title);
+    font-weight: 600;
+  }
+  @media (min-height: 620px) {
+    .now {
+      position: sticky;
+      top: 6px;
+      z-index: 5;
+    }
+  }
+  :global(:root.compact) .card {
+    padding: 16px;
   }
   .lch-grid {
     display: flex;
@@ -388,6 +466,8 @@
   }
   .add .dest {
     max-width: 22ch;
+    /* An Arabic name keeps the dots under its last letter in the English interface too. */
+    line-height: 1.66;
     overflow: hidden;
     text-overflow: ellipsis;
     text-decoration: underline;
@@ -410,7 +490,7 @@
     justify-content: space-between;
     gap: 10px;
   }
-  .head h3 {
+  .title {
     margin: 0;
     font-size: var(--text-title);
     font-weight: 600;
@@ -467,6 +547,16 @@
   }
   .strip button:hover {
     flex: 1.3;
+  }
+  /* Five codes in a row stay whole on a small phone; with the phone's largest text they take a second one. */
+  :global(:root.compact) .strip {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  :global(:root.compact) .strip button {
+    flex: 1 0 auto;
+    min-height: 64px;
+    font-size: min(var(--text-caption), 3.4vw);
   }
   .recent {
     display: flex;

@@ -130,7 +130,7 @@
               {#if chosen.kin.length}<p class="muted">{t("ترسم هذه الحروف نفسها أيضاً: {0}", chosen.kin.join(t("، ")))}</p>{/if}
             </div>
             <dl>
-              <div><dt>{t("الوزن")}</dt><dd class="code">{weights(chosen)}</dd></div>
+              <div><dt>{t("سُمك الحروف")}</dt><dd class="code">{weights(chosen)}</dd></div>
               {#if Math.abs(chosen.width - 100) >= 1}<div><dt>{t("العرض")}</dt><dd class="code">{Math.round(chosen.width)}%</dd></div>{/if}
               {#if Math.abs(chosen.tracking) >= 5}<div><dt>{t("تباعد الحروف")}</dt><dd class="code">{(chosen.tracking / 1000).toFixed(3)}em</dd></div>{/if}
               <div><dt>{t("المصدر")}</dt><dd>{t(ORIGINS[chosen.origin])}</dd></div>
@@ -143,7 +143,7 @@
               <p class="muted note">{t("تحقق من رخصته عند ناشره قبل استخدامه في عملك.")}</p>
             {/if}
             <div class="actions">
-              <button class="pill pill-accent" onclick={() => onapply(chosen)}><Icon name="wand" size={16} />{t("استخدام في سمة")}</button>
+              <button class="pill pill-accent" onclick={() => onapply(chosen)}><Icon name="wand" size={16} />{t("استخدام في مظهر")}</button>
               {#if can(chosen, "saveWithLicense")}
                 <button class="pill" disabled={saving} onclick={() => save(chosen)}><Icon name="download" size={16} />{t("حفظ الخط ورخصته")}</button>
               {/if}
@@ -170,10 +170,10 @@
   {#if run.alternatives.length}
     <section class="glass result" aria-labelledby="font-alternatives">
       <div class="said">
-        <h2 id="font-alternatives">{t("بدائل مفتوحة")}</h2>
+        <h2 id="font-alternatives">{t("بدائل مجانية")}</h2>
         <p class="muted">{t("خطوط مجانية موثّقة الرخصة، وهي أقرب ما لدينا إلى نص الصورة.")}</p>
       </div>
-      <div class="cards" role="radiogroup" aria-label={t("بدائل مفتوحة")}>
+      <div class="cards" role="radiogroup" aria-label={t("بدائل مجانية")}>
         {#each run.alternatives as c, i (c.faceId)}
           <div class="card">
             {@render option(c, run.alternatives, i, chosen?.faceId === c.faceId || (!alternative && i === 0))}

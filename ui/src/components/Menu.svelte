@@ -4,19 +4,35 @@
   // over a dimmed page. One column of rows, keyboard first: the first row takes focus, the arrow
   // keys, Home and End move between rows, a letter jumps to the next row starting with it, Escape and
   // Tab close it, and focus goes back to what opened it.
+  //
+  // On a phone it stands on the bottom edge instead, whatever opened it: rows wide and high enough for a thumb, each
+  // with its icon, closed by a press outside, by pulling it down or by going back.
   import { onMount } from "svelte";
   import { t } from "../lib/i18n";
-  import type { MenuItem } from "../lib/app.svelte";
+  import { app, type MenuItem } from "../lib/app.svelte";
+  import { MENU_ICONS } from "../lib/menu-icons";
+  import { portal } from "../lib/portal";
+  import { pull } from "../lib/pull";
+  import Icon from "./Icon.svelte";
 
   let { title, items, anchor, onpick }: { title: string; items: MenuItem[]; anchor?: DOMRect; onpick: (i: number | null) => void } = $props();
 
+  const rising = app.phone;
   const rows = $derived(
-    items.map((item) =>
-      typeof item === "string"
-        ? { label: t(item), hint: "", danger: item.startsWith("حذف"), colors: [] }
-        : { label: item.raw ? item.label : t(item.label), hint: item.hint ?? "", danger: !!item.danger, colors: item.colors ?? [] },
-    ),
+    items.map((given) => {
+      const item = typeof given === "string" ? { label: given } : given;
+      return {
+        label: item.raw ? item.label : t(item.label),
+        icon: item.icon ?? (item.raw ? "" : (MENU_ICONS[item.label] ?? "")),
+        hint: item.hint ?? "",
+        danger: !!item.danger || item.label.startsWith("حذف"),
+        colors: item.colors ?? [],
+        on: item.on,
+      };
+    }),
   );
+  /** Names in a list where some rows have an icon all start in one line. */
+  const drawn = $derived(rising && rows.some((r) => r.icon));
   const id = `menu-${Math.random().toString(36).slice(2, 8)}`;
   let panel: HTMLElement;
   let height = $state(0),
@@ -25,7 +41,7 @@
 
   // Anchored menus open below their control, or above it when the window has no room below.
   const place = $derived.by(() => {
-    if (!anchor || !width) return null;
+    if (!anchor || !width || rising) return null;
     const start = rtl ? anchor.right - width : anchor.left;
     const left = Math.max(8, Math.min(innerWidth - width - 8, start));
     const below = anchor.bottom + 6 + height <= innerHeight - 8 || anchor.top < height + 14;
@@ -33,7 +49,7 @@
     return { left, top: Math.max(8, top), below };
   });
 
-  const options = () => [...panel.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  const options = () => [...panel.querySelectorAll<HTMLElement>("[role^=menuitem]")];
   function focusAt(i: number) {
     const list = options();
     if (list.length) list[(i + list.length) % list.length].focus();
@@ -44,7 +60,9 @@
     const box = panel.getBoundingClientRect();
     width = box.width;
     height = box.height;
-    requestAnimationFrame(() => focusAt(0));
+    // A list to choose from opens at what is chosen.
+    const at = Math.max(0, rows.findIndex((r) => r.on));
+    requestAnimationFrame(() => focusAt(at));
     return () => {
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
@@ -70,14 +88,19 @@
   }
 </script>
 
-<div class="catch" class:dim={!anchor} onpointerdown={() => onpick(null)} aria-hidden="true"></div>
+<div class="layer" use:portal>
+<div class="catch" class:dim={!anchor || rising} onpointerdown={() => onpick(null)} aria-hidden="true"></div>
 <!-- The menu lives in the window's top layer, outside the page's landmarks: a named region holds it. -->
 <section class="region" aria-labelledby={id}>
 <div
-  class="menu glass glass-thick glass-live glass-elevated"
-  class:anchored={!!anchor}
+  class="menu glass glass-thick glass-elevated"
+  class:glass-live={!rising}
+  class:glass-opaque={rising}
+  class:anchored={!!anchor && !rising}
+  class:rising
   class:above={place && !place.below}
-  class:measuring={!!anchor && !place}
+  class:measuring={!!anchor && !rising && !place}
+  data-rises
   role="menu"
   aria-labelledby={id}
   tabindex="-1"
@@ -86,16 +109,19 @@
   style:top={place ? place.top + "px" : undefined}
   onkeydown={keys}
 >
-  <p class="title" {id} dir="auto">{title}</p>
+  <p class="title" {id} dir="auto" use:pull={() => onpick(null)}>{title}</p>
   {#each rows as row, i}
-    <button role="menuitem" tabindex="-1" class:danger={row.danger} onclick={() => onpick(i)}>
+    <button role={row.on === undefined ? "menuitem" : "menuitemradio"} aria-checked={row.on} tabindex="-1" class:danger={row.danger} class:on={row.on} onclick={() => onpick(i)}>
+      {#if drawn}<span class="lead">{#if row.icon}<Icon name={row.icon} size={20} />{:else if row.colors.length === 1}<i class="drop" style:background={row.colors[0]}></i>{/if}</span>{/if}
       <span class="label" dir="auto">{row.label}</span>
-      {#if row.colors.length}<span class="colors" aria-hidden="true">{#each row.colors as hex}<i style:background={hex}></i>{/each}</span>{/if}
-      {#if row.hint}<span class="hint code">{row.hint}</span>{/if}
+      {#if row.colors.length > (drawn ? 1 : 0)}<span class="colors" aria-hidden="true">{#each row.colors as hex}<i style:background={hex}></i>{/each}</span>{/if}
+      {#if row.hint}<span class="hint" class:code={/^[ -~]*$/.test(row.hint)} dir="auto">{row.hint}</span>{/if}
+      {#if row.on}<Icon name="check" size={rising ? 20 : 15} />{/if}
     </button>
   {/each}
 </div>
 </section>
+</div>
 
 <style>
   /* A box of its own (not display: contents, which can drop the landmark from the accessibility
@@ -171,7 +197,9 @@
       opacity: 0;
     }
   }
+  /* A list too long for the window scrolls; its title keeps its height. */
   .title {
+    flex: none;
     margin: 0;
     padding: 6px 12px 4px;
     font-size: var(--text-label);
@@ -220,6 +248,7 @@
     height: 16px;
   }
   .label {
+    line-height: 1.6;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -230,5 +259,90 @@
   }
   .danger {
     color: var(--danger);
+  }
+  .menu.rising {
+    inset: auto 0 0;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 600px;
+    height: auto;
+    max-height: min(82vh, calc(100vh - var(--edge-top, 0px) - 44px));
+    padding: 0 10px calc(12px + var(--edge-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 26px 26px 0 0;
+    background: var(--glass-thick-fallback);
+    overscroll-behavior: contain;
+    animation-name: menu-rise;
+    animation-duration: var(--dur-enter);
+  }
+  @keyframes menu-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 48px, 0);
+    }
+  }
+  /* The title stays while a long list scrolls beneath it. */
+  .rising .title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 28px 12px 10px;
+    font-size: var(--text-title);
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--glass-thick-fallback);
+  }
+  .rising .title::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 99px;
+    background: var(--tint-strong);
+  }
+  .rising button {
+    justify-content: flex-start;
+    gap: 14px;
+    --tall: 52px;
+    min-height: var(--tall);
+    padding: 8px 12px;
+    border-radius: 14px;
+    font-size: var(--text-body);
+  }
+  .rising .label {
+    flex: 1;
+    white-space: normal;
+    line-height: 1.6;
+  }
+  .rising .colors i {
+    width: 15px;
+    height: 24px;
+  }
+  .rising .colors {
+    border-radius: 7px;
+  }
+  .rising .on {
+    font-weight: 600;
+    background: var(--tint);
+  }
+  .lead {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    min-height: 24px;
+    color: var(--muted);
+  }
+  .danger .lead {
+    color: inherit;
+  }
+  .drop {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--line);
   }
 </style>

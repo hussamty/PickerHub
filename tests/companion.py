@@ -1,10 +1,11 @@
 """The phone companion (mobile/, ui/src/mobile) in a desktop window: the camera page on frames drawn here, files in
-and out, going back, and every page at the width of a phone, upright and on its side. What only Android can answer (its camera, its share
-sheet, its system bars) is checked on a phone: docs/mobile.md.
+and out, going back, the way each page is worked with a thumb, a newer version found and fetched, and every page at the
+width of a phone, upright and on its side. What only Android can answer (its camera, its share sheet, its system bars,
+its installer) is checked on a phone: docs/mobile.md.
 
     npm --prefix ui run build:mobile
     cargo build -p pickerhub-mobile --features custom-protocol,qa
-    python3 tests/companion.py [flow] [ar] [en] [side]
+    python3 tests/companion.py [flow] [ar] [en] [side] [large]
 
 `python3 tests/companion.py a11y` audits what only the phone has, and every page in its layout, with axe-core. As for
 `ui_tauri.py --a11y`, the interface needs VITE_QA=1 and the app needs its prototypes unfrozen.
@@ -112,15 +113,67 @@ PHONE = HEAD + r"""
     $('.bottom [data-tool="6"]').click(); await until(() => app.page === 6);
     $(".bottom button:last-child").click(); await until(() => $("[role=dialog] .tiles"));
     const tools = $$("[role=dialog] .tiles button").map((b) => b.textContent.trim());
-    check("The other tools are one press away, without the one a phone can't have", tools.length === 11 && tools.includes("Camera") && !tools.includes("Font Finder"), tools);
+    check("The other tools are one press away, without the one a phone can't have", tools.length === 12 && tools.includes("Camera") && tools.at(-1) === "Settings" && !tools.includes("Font Finder"), tools);
     history.back(); await until(() => !$("[role=dialog]"), "the closed sheet");
     check("Going back first closes what is open", app.page === 6);
     await back(3); await back(11);
     check("and then returns through the pages", true);
 
+    // What a page is for stands right above the bottom bar, however far the page is scrolled.
+    const street = app.ws.palettes.find((p) => p.name === "Street").id;
+    await app.edit([{ op: "setProject", kind: "palette", id: street, project: "Corner café" }]);
+    app.paletteId = street;
+    const far = {};
+    for (const p of [0, 1, 3, 4, 5, 6]) {
+      app.page = p; await until(() => $(".dock .go"), "the main action of page " + p);
+      const main = $("main"), foot = $(".bottom").getBoundingClientRect().top;
+      for (const at of [0, main.scrollHeight]) {
+        main.scrollTop = at; await wait(120);
+        const dock = $(".dock").getBoundingClientRect(), go = $(".dock .go").getBoundingClientRect();
+        if (dock.bottom > foot + 1 || foot - dock.bottom > 24 || go.height < 43) far[p + "@" + at] = [dock.top, dock.bottom, foot, go.height].map(Math.round);
+      }
+    }
+    check("The main action of a page stands above the bottom bar, wherever the page is scrolled", !Object.keys(far).length, far);
+
+    // A project opens inside its page: the title names it, and going back leaves it before the page.
+    app.page = 10; await until(() => $(".project")); $(".project").click();
+    await until(() => $(".top h1")?.textContent === "Corner café", "the project's own title, got " + $(".top h1")?.textContent);
+    // Things leave it in a step of its own, so that no card carries a cross the rest of the time.
+    const removing = async () => { $$(".dock .act").at(-1).click(); await until(() => $("[role=menu]")); $$("[role=menuitem]").find((b) => b.textContent.includes("Take things out")).click(); await until(() => $(".cards.removing"), "the crosses"); };
+    await removing(); history.back(); await until(() => !$(".cards.removing"), "the end of the step");
+    check("Going back ends the taking out before it leaves the project", $(".top h1").textContent === "Corner café", $(".top h1").textContent);
+    await removing(); $(".out").click(); await until(() => !app.ws.palettes.find((p) => p.id === street)?.collection, "the palette out of its project"); await wait(60);
+    check("What is taken out of a project stays in the library", app.ws.palettes.some((p) => p.id === street) && !$(".cards.removing"));
+    await app.edit([{ op: "setProject", kind: "palette", id: street, project: "Corner café" }]); app.toasts = [];
+    if (!app.level) { await until(() => $(".project"), "the project again"); $(".project").click(); await until(() => app.level); }
+    history.back(); await until(() => $(".project"), "the list of projects");
+    check("Going back leaves a project before it leaves the page", app.page === 10 && $(".top h1").textContent === "Projects", $(".top h1").textContent);
+
+    // Holding a color chooses it, and presses then add to the choice instead of copying.
+    app.page = 5; await until(() => $$(".tile .words").length >= 2, "the color history"); app.toasts = []; await wait(40);
+    $(".tile .words").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await until(() => app.level, "the choice"); $$(".tile .words")[1].click(); await wait(80);
+    check("Holding a color starts a choice of several", $$(".tile .words[aria-pressed=true]").length === 2 && !$(".toast"), $$(".tile .words").map((b) => b.getAttribute("aria-pressed")));
+    history.back(); await until(() => !app.level); await wait(60);
+    check("Going back lets the choice go", app.page === 5 && !$(".tile .words[aria-pressed=true]"));
+
+    // Menus and sheets rise from the lower edge, and a finger pulls them down again.
+    const drag = async (grip, by) => {
+      const box = grip.getBoundingClientRect(), send = (type, y) => grip.dispatchEvent(new PointerEvent(type, { clientX: box.left + 90, clientY: box.top + 12 + y, pointerId: 1, isPrimary: true, bubbles: true, cancelable: true }));
+      grip.setPointerCapture = () => {};
+      send("pointerdown", 0); for (let y = 0; y <= by; y += by / 5) { send("pointermove", y); await wait(30); } send("pointerup", by); await wait(260);
+    };
+    app.page = 1; await until(() => button("Palette tools"));
+    button("Palette tools").click(); await until(() => $("[role=menu]"));
+    const menu = $("[data-rises]").getBoundingClientRect();
+    check("A menu rises from the lower edge, as wide as the screen", Math.abs(menu.bottom - innerHeight) < 2 && menu.width > innerWidth - 2, [menu.bottom, menu.width]);
+    await drag($("[data-rises] .title"), 30); check("A short pull leaves it", !!$("[role=menu]"));
+    await drag($("[data-rises] .title"), 160); check("A long one closes it", !$("[role=menu]"));
+    $(".bottom button:last-child").click(); await until(() => $("[role=dialog] .tiles"));
+    await drag($("[data-rises] .head"), 160); check("and a sheet the same", !$("[role=dialog]"));
+
     // A file from the phone, and one to share.
     pickWith(async () => new File([JSON.stringify({ name: "From a friend", colors: [{ name: "Sea", hex: "#1B3A5C" }, { name: "Sand", hex: "#E9D8B4" }] })], "لوحة.json", { type: "application/json" }));
-    app.page = 1; await until(() => button("Palette tools"));
     button("Palette tools").click(); await until(() => $("[role=menu]")); button("Import palette", $("[role=menu]")).click();
     await until(() => app.importing?.palette.name === "From a friend", "the file");
     check("A picked file is read", app.importing.palette.colors.length === 2);
@@ -130,12 +183,40 @@ PHONE = HEAD + r"""
     check("Picking nothing changes nothing", !app.importing && !$$(".toast.error").length);
     app.paletteId = app.ws.palettes.find((p) => p.name === "Street").id; await wait(80);
     app.toasts = [];
-    button("Export palette").click(); await until(() => $("[role=menu]")); button("JSON file", $("[role=menu]")).click();
+    button("Export", $(".dock")).click(); await until(() => $("[role=menu]")); button("JSON file", $("[role=menu]")).click();
     await wait(500);
     check("Sharing a file says nothing it can't know", !$$(".toast").some((t) => /saved/i.test(t.textContent)));
     app.settingsOpen = true; await until(() => button("Share a backup"));
     button("Share a backup").click(); await wait(500);
-    check("The settings are the phone's own", !$("[role=dialog]").innerText.includes("F8") && $("[role=dialog]").innerText.includes("no permission to use the network"));
+    check("The settings are the phone's own", !$("[role=dialog]").innerText.includes("F8") && $("[role=dialog]").innerText.includes("goes online only when you press"));
+""" + TAIL
+
+# The settings against a folder that stands for the release (mobile/src/update.rs). What Android asks before it installs
+# can only be seen on a phone.
+UPDATE = HEAD + r"""
+    const card = () => $("[role=dialog] .about"), press = (name) => button(name, card()).click();
+    app.page = 6; app.settingsOpen = true; await until(() => card() && button("Check for updates", card())?.disabled === false, "the button");
+    check("The settings open with the version and the button that looks for a newer one", card().innerText.includes(app.version), card().innerText);
+    press("Check for updates");
+"""
+FOUND = UPDATE + r"""
+    await until(() => button("Download and install", card()), "the offer, got " + card().innerText);
+    check("A newer version is named, with its size", /Version .?9\.9\.9.? is available \(2\.0 MB\)/.test(card().innerText) && card().innerText.includes("Two notes."), card().innerText);
+    press("Download and install"); await until(() => $("[role=dialog] progress"), "the download");
+    const seen = new Set(); while ($("[role=dialog] progress")) { seen.add($("[role=dialog] progress").value); await wait(30); }
+    check("Its download shows how far it is", seen.size > 4 && Math.max(...seen) <= 1, [...seen]);
+    await until(() => button("Download and install", card()), "the offer again");
+    check("Declined at the last question, the offer stays", !$(".problem"));
+    app.settingsOpen = false; await until(() => !$("[role=dialog]")); app.settingsOpen = true; await until(card);
+    check("and is still there when the settings open again", !!button("Download and install", card()));
+""" + TAIL
+LATEST = UPDATE + r"""
+    await until(() => card().innerText.includes("You have the latest version"), "the answer, got " + card().innerText);
+    check("With nothing newer it says so, and can be asked again", !!button("Check for updates", card()) && !button("Download and install", card()));
+""" + TAIL
+OFFLINE = UPDATE + r"""
+    await until(() => $(".problem", card()), "the reason");
+    check("Without a connection it says so by the button, which can be pressed again", /Make sure you are online/.test($(".problem").textContent) && !button("Check for updates", card()).disabled, $(".problem").textContent);
 """ + TAIL
 
 AUDIT = HEAD + r"""
@@ -161,23 +242,6 @@ AUDIT = HEAD + r"""
     check("Nothing for a screen reader or a weak eye to stumble on, on any page", !Object.keys(found).length, found);
 """ + TAIL
 
-# The pages a phone shows, walked in one language for what sticks out or is too small (small_window.py).
-SWEEP = small_window.SWEEP
-for desktop_only in [
-    '      h.page(8); await until(() => $(".example")); $(".example").click(); await until(() => h.fonts.active?.answer && !h.fonts.active.busy, 900); await wait(500); await see(lang + " font result"); h.fonts.close();\n',
-    '      app.captureMenu = {}; await wait(400); await see(lang + " capture"); app.captureMenu = null; await wait(200);\n',
-]:
-    assert desktop_only in SWEEP, desktop_only
-    SWEEP = SWEEP.replace(desktop_only, "")
-# Nothing is dropped on a phone: the pictures come in through the pages' own pickers.
-SWEEP = SWEEP.replace('const url = c.toDataURL("image/png");', 'const url = c.toDataURL("image/png"), pic = new File([Uint8Array.from(atob(url.split(",")[1]), (b) => b.charCodeAt(0))], "sea.png", { type: "image/png" });')
-SWEEP = SWEEP.replace('h.drop(url, "sea.png"); await until(() => h.forge.draft);', 'h.forge.pending = pic; await until(() => h.forge.draft);')
-SWEEP = SWEEP.replace('h.drop(url, "sea.png"); await until(() => $(".tile img"));', 'const given = new DataTransfer(); given.items.add(pic); $("input.files").files = given.files; $("input.files").dispatchEvent(new Event("change", { bubbles: true })); await until(() => $(".tile img"));')
-assert "h.drop(" not in SWEEP
-SWEEP = SWEEP.replace("for (let p = 0; p < h.tools; p++) {", "for (const p of [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11]) {").replace("for (const panel of [0, 1, 2, 3])", "for (const panel of [0, 1, 2])")
-SWEEP = SWEEP.replace('window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })); await wait(400); await see(lang + " commands"); await shut(); if ($("#command-list")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));', "")
-
-
 def flow(root: pathlib.Path) -> None:
     os.environ["XDG_CACHE_HOME"] = str(root / "cache")
     report("phone", PHONE, root / "library")
@@ -186,16 +250,25 @@ def flow(root: pathlib.Path) -> None:
     assert any(n.startswith("PickerHub-backup") for n in shared), shared
     print("PASS phone: the palette and the backup are ready to be shared, and nothing else is")
     assert len(shared) == 2, shared
+    for version, script in (("9.9.9", FOUND), ("1.0.0", LATEST), ("", OFFLINE)):
+        release = root / f"release-{version}"
+        release.mkdir()
+        os.environ.pop("PICKERHUB_RELEASE", None)
+        if version:
+            os.environ["PICKERHUB_RELEASE"] = str(release)
+            (release / "latest.json").write_text(json.dumps({"version": version, "notes": "Two notes.", "pub_date": "2026-12-26T00:00:00Z", "platforms": {}}))
+            (release / f"PickerHub_{version}_android-arm64.apk").write_bytes(bytes(2 << 20))
+        report("update", script, root / f"update-{version}")
+    os.environ.pop("PICKERHUB_RELEASE", None)
 
 
-def walk(language: str, size: tuple[int, int] = (380, 700)) -> None:
-    small_window.SWEEP = SWEEP
+def walk(language: str, size: tuple[int, int] = (360, 640), **settings) -> None:
     small_window.W, small_window.H = size
-    small_window.sweep(language)
+    small_window.sweep(language, **settings)
 
 
 if __name__ == "__main__":
-    jobs = sys.argv[1:] or ["flow", "ar", "en", "side"]
+    jobs = sys.argv[1:] or ["flow", "ar", "en", "side", "large"]
     for job in jobs:
         if job == "flow":
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -205,5 +278,7 @@ if __name__ == "__main__":
                 report("phone", AUDIT, pathlib.Path(tmp))
         elif job == "side":
             walk("ar", (860, 400))
+        elif job == "large":
+            walk("ar", comfortableText=True)
         else:
             walk(job)

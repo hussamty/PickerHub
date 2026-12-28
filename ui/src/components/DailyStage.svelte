@@ -263,7 +263,7 @@
     ctx.restore();
     // The printed face: the name of the pack, debossed, and a stamp line with the maker and the number.
     const family = getComputedStyle(stage).fontFamily;
-    const name = t("باقة اليوم");
+    const name = t("لوحة اليوم");
     let size = 21;
     ctx.font = `600 ${size}px ${family}`;
     while (size > 15 && ctx.measureText(name).width > W - 36) { size -= 0.5; ctx.font = `600 ${size}px ${family}`; }
@@ -665,7 +665,7 @@
       class="hit"
       style:left="{envX() - 18}px"
       style:top="{ENV_Y + HEAD - 18}px"
-      aria-label={t("افتح باقة اليوم")}
+      aria-label={t("افتح لوحة اليوم")}
       onclick={(e) => { if (e.detail === 0) open(); }}
     ></button>
   {/if}
@@ -675,6 +675,8 @@
 <style>
   .stage {
     position: relative;
+    /* Its cards and confetti are stacked among themselves, never above the bottom bar or a sheet. */
+    isolation: isolate;
     overflow: hidden;
     direction: ltr;
   }

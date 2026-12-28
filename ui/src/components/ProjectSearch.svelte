@@ -2,6 +2,7 @@
   // One search over everything with colors in it: the user's palettes, their moodboards and the gallery.
   // By words (a project, palette, color name, HEX code, role or mood), by a color, or by both.
   import { app } from "../lib/app.svelte";
+  import { openRoles } from "../lib/actions";
   import { boardColors } from "../lib/boards";
   import { boards } from "../lib/boards.svelte";
   import { FAMILIES, MOOD_LABELS, USE_LABELS, collection, words } from "../lib/collection.svelte";
@@ -12,8 +13,16 @@
   import ColorField from "./ColorField.svelte";
   import Sheet from "./Sheet.svelte";
 
-  let { onclose, onjump }: { onjump: (id: string, hex?: string, role?: string, swatch?: string) => void; onclose: () => void } =
-    $props();
+  const onclose = () => (app.searching = false);
+  /** Opens a palette the search found: at the color it found in it, or in the theme that holds its role. */
+  async function jump(r: Row) {
+    onclose();
+    app.paletteId = r.palette;
+    Object.assign(app.libraryFilters, { query: r.role ? "" : (r.hex ?? ""), favorites: false, pageIndex: 0 }, r.swatch && { cardId: r.swatch });
+    app.found = r.swatch ?? "";
+    app.page = 1;
+    if (r.role) await openRoles(app.palette!, r.role);
+  }
   let query = $state("");
   let near = $state("");
   let typed = 0;
@@ -71,15 +80,15 @@
 </script>
 
 <Sheet title={t("بحث في كل الألوان")} {onclose} width={600}>
-  <input class="field" dir="auto" bind:value={query} oninput={() => (typed = performance.now())} placeholder={t("اسم أو مشروع أو لون أو HEX أو مزاج")} aria-label={t("بحث")} maxlength="80" />
-  <div class="near"><span class="muted">{t("فيها لون قريب من")}</span><ColorField hex={near} label="فيها لون قريب من" optional grow onchange={(hex) => (near = hex)} /></div>
+  <input class="field" dir="auto" bind:value={query} oninput={() => (typed = performance.now())} placeholder={t("اسم أو مشروع أو لون أو طابع")} aria-label={t("بحث")} maxlength="80" />
+  <div class="near"><span class="muted">{t("تحتوي لوناً قريباً من")}</span><ColorField hex={near} label="تحتوي لوناً قريباً من" optional grow onchange={(hex) => (near = hex)} /></div>
   {#if nothing}<p class="muted">{t("لا توجد نتائج مطابقة.")}</p>{/if}
   {#if results.length}
     <h3>{t("لوحاتي")}</h3>
     <ul>
       {#each results.slice(0, 30) as r}
         <li>
-          <button onclick={() => { onjump(r.palette,r.hex,r.role,r.swatch); }}>
+          <button onclick={() => jump(r)}>
             {#if r.hex}<span class="chip" style:background={r.hex}></span>{/if}
             <span class="label">{r.label}</span>
             {#if r.hex}<span class="code muted">{r.hex}</span>{/if}

@@ -16,7 +16,7 @@ export const MOOD_LABELS: Record<string, string> = {
   soft: "ناعم", earthy: "ترابي", playful: "مرح", elegant: "أنيق", retro: "كلاسيكي", fresh: "منعش",
 };
 export const USE_LABELS: Record<string, string> = {
-  web: "مواقع", app: "تطبيقات", brand: "هويات", social: "منشورات", packaging: "تغليف", editorial: "مجلات", interior: "ديكور", event: "فعاليات",
+  web: "مواقع", app: "تطبيقات", brand: "هويات بصرية", social: "منشورات التواصل", packaging: "تغليف", editorial: "مجلات", interior: "ديكور", event: "فعاليات",
 };
 /** Hue families in wheel order, with the color that stands for each in the filter. */
 export const FAMILIES: [string, string, string][] = [

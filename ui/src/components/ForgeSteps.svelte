@@ -4,11 +4,11 @@
   import { forge } from "../lib/forge.svelte";
   import Icon from "./Icon.svelte";
 
-  const steps = ["إضافة صورة", "اختيار الألوان", "تحرير السمة"];
+  const steps = ["إضافة صورة", "اختيار الألوان", "تعديل المظهر"];
   const current = $derived(forge.draft ? 1 : !forge.busy && app.ws?.themes?.some((d) => d.id === forge.themeId) ? 2 : 0);
 </script>
 
-<ol aria-label={t("خطوات إنشاء السمة")}>
+<ol aria-label={t("خطوات إنشاء المظهر")}>
   {#each steps as step, i}
     <li class:done={i < current} aria-current={i === current ? "step" : undefined}>
       <span aria-hidden="true">{#if i < current}<Icon name="check" size={15} />{:else}{i + 1}{/if}</span>

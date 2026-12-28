@@ -17,8 +17,8 @@
 </script>
 
 <Sheet title={t("رخصة {0}", candidate.family)} {onclose} width={720}>
-  <p class="muted" dir="auto">{candidate.license.copyright}</p>
-  <p>{t("رخصة مفتوحة موثّقة")} · <span class="code">{candidate.license.identifier}</span></p>
+  <p class="muted prose" dir="auto">{candidate.license.copyright}</p>
+  <p>{t("مجاني، ورخصته مؤكدة")} · <span class="code">{candidate.license.identifier}</span></p>
   {#if error}
     <p role="alert">{t(error.message)}</p>
   {:else}

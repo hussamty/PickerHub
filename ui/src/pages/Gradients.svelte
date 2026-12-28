@@ -7,6 +7,9 @@
   import { pageSteps } from "../lib/page-steps.svelte";
   import { projects } from "../lib/projects.svelte";
   import { onDestroy, untrack } from "svelte";
+  import { anchorOf } from "../lib/actions";
+  import type { MenuItem } from "../lib/app.svelte";
+  import Dock from "../components/Dock.svelte";
   import Icon from "../components/Icon.svelte";
   import Choice from "../components/Choice.svelte";
   import ColorField from "../components/ColorField.svelte";
@@ -93,12 +96,19 @@
     };
     el.onpointerup = el.onpointercancel = () => (el.onpointermove = el.onpointerup = el.onpointercancel = null);
   }
+  function dropStop() {
+    draft.stops.splice(active, 1);
+    active = Math.min(active, draft.stops.length - 1);
+  }
+  const reverse = () => draft.stops.forEach((s) => (s.pos = 100 - s.pos));
+  const spread = () => [...draft.stops].sort((a, b) => a.pos - b.pos).forEach((s, i, all) => (s.pos = Math.round((i * 100) / (all.length - 1))));
   function setAlpha(s: Stop, value: number) {
     if (value >= 100) delete s.alpha;
     else s.alpha = Math.max(0, Math.round(value));
   }
   async function save() {
-    const name = draft.name.trim() || (await app.prompt("اسم التدرج", t("تدرجي")));
+    // A narrow window has no field for the name on the page: a new gradient is named as it is saved.
+    const name = draft.name.trim() && (draft.id || !app.compact) ? draft.name.trim() : await app.prompt("اسم التدرج", draft.name || t("تدرجي"));
     if (!name) return;
     const id = draft.id || crypto.randomUUID().replaceAll("-", "");
     const gradient = { ...$state.snapshot(draft), id, name };
@@ -108,9 +118,9 @@
   }
   const saved = $derived(app.ws!.gradients.find((g) => g.id === draft.id));
   /** Another project for a saved gradient: known here at once, and no edit of the gradient itself. */
-  async function project(e: MouseEvent) {
+  async function project(anchor: DOMRect) {
     const g = saved!;
-    await projects.choose("gradient", g.id, g.name, g.collection ?? "", (e.currentTarget as HTMLElement).getBoundingClientRect());
+    await projects.choose("gradient", g.id, g.name, g.collection ?? "", anchor);
     const was = JSON.parse(baseline) as Gradient;
     for (const x of [draft, was]) {
       delete x.collection;
@@ -121,6 +131,29 @@
   async function remove(g: Gradient) {
     if (!(await app.edit([{ op: "deleteGradient", id: g.id }], "حُذف التدرج {0}", { args: [g.name] }))) return;
     if (draft.id === g.id) open(fresh());
+  }
+  const copyCss = () => app.copy(`background: ${css};`, true);
+  function duplicate() {
+    draft.id = "";
+    draft.name += " (2)";
+  }
+  /** What else can be done with the gradient, in a narrow window. */
+  async function more(e: MouseEvent) {
+    const anchor = anchorOf(e);
+    const all: [MenuItem, () => unknown, boolean?][] = [
+      ["نسخ CSS", copyCss],
+      ["تغيير اسم التدرج", async () => {
+        const name = await app.prompt("تغيير اسم التدرج", draft.name, "اسم التدرج");
+        if (name) draft.name = name;
+      }],
+      ["تكرار التدرج", duplicate],
+      [{ label: "إضافة إلى مشروع…", hint: saved?.collection }, () => project(anchor), !!saved],
+      ["تدرج جديد", () => replaceDraft(fresh())],
+      ["حذف التدرج", () => remove(saved!), !!saved],
+    ];
+    const list = all.filter(([, , has = true]) => has);
+    const i = await app.choose("خيارات التدرج", list.map(([l]) => l), anchor);
+    if (i != null) await list[i][1]();
   }
   /** The gradient as a file: CSS, an SVG where one can hold it, or a picture at a common size. */
   async function exportAs(e: MouseEvent) {
@@ -145,86 +178,40 @@
   }
 </script>
 
-<div class="grid">
-  <section class="glass card editor" aria-label={t("محرّر التدرجات")}>
-    <div class="preview"><span style:background={css}></span></div>
-
-    <div class="line">
-      <input class="field name" dir="auto" bind:value={draft.name} maxlength="100" aria-label={t("اسم التدرج")} placeholder={t("اسم التدرج")} />
-      <Choice options={["خطي", "دائري", "مخروطي"]} value={KINDS.indexOf(kind)} onchange={(i) => setKind(draft, KINDS[i])} label="النوع" />
-    </div>
-
-    <div class="group">
-      <div class="group-head">
-        <span class="eyebrow">{t("نقاط التدرج")}</span>
-        <span class="muted small">{t("انقر مرتين على الشريط لإضافة نقطة")}</span>
-      </div>
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="bar" dir="ltr" bind:this={bar} ondblclick={(e) => { if (!(e.target as HTMLElement).closest(".knob")) addStop(e); }}>
-        <span class="blend" style:--blend={barCss(draft)}></span>
-        {#each draft.stops as s, i}
-          <button class="knob" class:on={i === active} style:left="{s.pos}%" style:--stop={stopColor(s)}
-            aria-label={t("موضع النقطة") + " " + s.pos + "%"}
-            aria-pressed={i === active}
-            onfocus={() => (active = i)} onclick={() => (active = i)}
-            onpointerdown={(e) => drag(e, i)}
-            onkeydown={(e) => { if (e.key.startsWith("Arrow")) e.preventDefault(); const step = e.shiftKey ? 10 : 1; if (e.key === "ArrowLeft" || e.key === "ArrowDown") s.pos = Math.max(0, s.pos - step); if (e.key === "ArrowRight" || e.key === "ArrowUp") s.pos = Math.min(100, s.pos + step); }}
-          ></button>
-        {/each}
-      </div>
-      {#if stop}
-        <div class="line stop">
-          <ColorField hex={stop.hex} label="لون النقطة" oninput={(h) => (stop.hex = h)} onchange={(h) => (stop.hex = h)} />
-          <label class="inline"><span class="muted">{t("موضع النقطة")}</span>
-            <input class="field code pos" dir="ltr" type="number" min="0" max="100" value={stop.pos} required oninput={(e) => { if (e.currentTarget.validity.valid) stop.pos = e.currentTarget.valueAsNumber; }} onblur={(e) => { e.currentTarget.value = String(stop.pos); }} aria-label={t("موضع النقطة")} />
-          </label>
-          <label class="inline"><span class="muted">{t("الشفافية")}</span>
-            <input class="alpha" dir="ltr" type="range" min="0" max="100" value={alphaOf(stop)} oninput={(e) => setAlpha(stop, e.currentTarget.valueAsNumber)} aria-label={t("شفافية النقطة")} />
-            <span class="code percent">{alphaOf(stop)}%</span>
-          </label>
-          <button class="pill" onclick={() => (stop.hex = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون المحدد")}</button>
-        </div>
-      {/if}
-      <div class="line">
-        <button class="pill" onclick={() => addStop()} disabled={draft.stops.length >= 32}><Icon name="plus" size={16} />{t("إضافة نقطة")}</button>
-        <button class="pill" disabled={draft.stops.length <= 2} onclick={() => { draft.stops.splice(active, 1); active = Math.min(active, draft.stops.length - 1); }}><Icon name="minus" size={16} />{t("إزالة النقطة")}</button>
-        <button class="pill pill-quiet" onclick={() => draft.stops.forEach((s) => (s.pos = 100 - s.pos))}><Icon name="arrows-exchange" size={16} />{t("عكس النقاط")}</button>
-        <button class="pill pill-quiet" onclick={() => [...draft.stops].sort((a, b) => a.pos - b.pos).forEach((s, i, all) => (s.pos = Math.round((i * 100) / (all.length - 1))))}>{t("توزيع النقاط")}</button>
-      </div>
-    </div>
-
-    <div class="group">
-      <span class="eyebrow">{t("الشكل والمزج")}</span>
-      <div class="line">
-        <Select options={INTERPOLATIONS} raw value={Math.max(0, INTERP_VALUES.indexOf((draft.interpolation ?? "") as "" | "oklch" | "oklab"))} onchange={(i) => (draft.interpolation = INTERP_VALUES[i])} label="مزج الألوان" width={112} />
-        {#if kind !== "radial"}
-          <input class="angle" dir="ltr" type="range" min="0" max="360" bind:value={draft.angle} aria-label={t("الزاوية")} />
-          <span class="code angle-value">{draft.angle}°</span>
-          <Choice options={ANGLES.map((a) => a + "°")} raw value={ANGLES.indexOf(draft.angle as (typeof ANGLES)[number])} onchange={(i) => (draft.angle = ANGLES[i])} label="الزاوية" />
-        {/if}
-        {#if kind === "radial"}
-          <Select options={SHAPE_LABELS} value={Math.max(0, SHAPES.indexOf((draft.shape ?? "circle") as "circle" | "ellipse"))} onchange={(i) => (draft.shape = SHAPES[i])} label="الشكل" width={128} />
-        {/if}
-        {#if kind !== "linear"}
-          <Select options={ORIGIN_LABELS} value={Math.max(0, ORIGINS.indexOf((draft.origin ?? "center") as "center" | "top" | "bottom" | "left" | "right"))} onchange={(i) => (draft.origin = ORIGINS[i])} label="الموضع" width={112} />
-        {/if}
-      </div>
-    </div>
-
-    <code class="css code">{css}</code>
-    <div class="line actions">
-      <button class="pill pill-accent" onclick={save}><Icon name="device-floppy" size={16} />{t("حفظ التدرج")}</button>
-      <button class="pill" onclick={() => app.copy(`background: ${css};`, true)}><Icon name="copy" size={16} />{t("نسخ CSS")}</button>
-      <button class="pill" onclick={exportAs} aria-haspopup="menu"><Icon name="download" size={16} />{t("تصدير")}</button>
-      <button class="pill pill-quiet" onclick={() => { draft.id = ""; draft.name += " (2)"; }}>{t("نسخ التدرج")}</button>
-      {#if saved}<button class="pill pill-quiet" onclick={project} aria-haspopup="menu"><Icon name="folder" size={16} />{saved.collection || t("المشروع…")}</button>{/if}
-      {#if dirty}<span class="unsaved" role="status">{t("تعديلات غير محفوظة")}</span>{/if}
-    </div>
-  </section>
-
+{#snippet stops()}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="bar" dir="ltr" bind:this={bar} ondblclick={(e) => { if (!(e.target as HTMLElement).closest(".knob")) addStop(e); }}>
+    <span class="blend" style:--blend={barCss(draft)}></span>
+    {#each draft.stops as s, i}
+      <button class="knob" class:on={i === active} style:left="{s.pos}%" style:--stop={stopColor(s)}
+        aria-label={t("مكان اللون") + " " + s.pos + "%"}
+        aria-pressed={i === active}
+        onfocus={() => (active = i)} onclick={() => (active = i)}
+        onpointerdown={(e) => drag(e, i)}
+        onkeydown={(e) => { if (e.key.startsWith("Arrow")) e.preventDefault(); const step = e.shiftKey ? 10 : 1; if (e.key === "ArrowLeft" || e.key === "ArrowDown") s.pos = Math.max(0, s.pos - step); if (e.key === "ArrowRight" || e.key === "ArrowUp") s.pos = Math.min(100, s.pos + step); }}
+      ></button>
+    {/each}
+  </div>
+{/snippet}
+{#snippet changes()}
+  <button class="pill" onclick={() => addStop()} disabled={draft.stops.length >= 32}><Icon name="plus" size={16} />{t("لون جديد")}</button>
+  <button class="pill" disabled={draft.stops.length <= 2} onclick={dropStop}><Icon name="minus" size={16} />{t("إزالة اللون")}</button>
+  <button class="pill pill-quiet" onclick={reverse}><Icon name="arrows-exchange" size={16} />{t("عكس الترتيب")}</button>
+  <button class="pill pill-quiet" onclick={spread}>{t("توزيع بالتساوي")}</button>
+{/snippet}
+{#snippet mixing()}
+  <Select options={INTERPOLATIONS} raw value={Math.max(0, INTERP_VALUES.indexOf((draft.interpolation ?? "") as "" | "oklch" | "oklab"))} onchange={(i) => (draft.interpolation = INTERP_VALUES[i])} label="طريقة المزج" width={112} />
+{/snippet}
+{#snippet shape()}
+  <Select options={SHAPE_LABELS} value={Math.max(0, SHAPES.indexOf((draft.shape ?? "circle") as "circle" | "ellipse"))} onchange={(i) => (draft.shape = SHAPES[i])} label="الشكل" width={128} />
+{/snippet}
+{#snippet origin()}
+  <Select options={ORIGIN_LABELS} value={Math.max(0, ORIGINS.indexOf((draft.origin ?? "center") as "center" | "top" | "bottom" | "left" | "right"))} onchange={(i) => (draft.origin = ORIGINS[i])} label="الموضع" width={112} />
+{/snippet}
+{#snippet kept()}
   <section class="glass card">
     <header class="head">
-      <h2>{t("مكتبة التدرجات")}</h2>
+      <h2>{t("تدرجاتي المحفوظة")}</h2>
       <button class="round" onclick={() => replaceDraft(fresh())} title={t("تدرج جديد")} aria-label={t("تدرج جديد")}><Icon name="plus" size={16} /></button>
     </header>
     {#if app.ws!.gradients.length === 0}
@@ -242,7 +229,111 @@
       {/each}
     </ul>
   </section>
-</div>
+{/snippet}
+
+{#if app.compact}
+  <!-- The gradient and its colors stay in sight while everything under them changes it. -->
+  <div class="stick">
+    <div class="preview"><span style:background={css}></span></div>
+    {@render stops()}
+  </div>
+  <p class="what"><b dir="auto">{draft.name || t("تدرجي")}</b>{#if dirty}<span class="muted" role="status">{t("تعديلات غير محفوظة")}</span>{/if}</p>
+  {#if stop}
+    <section class="glass card">
+      <div class="line">
+        <ColorField hex={stop.hex} label="اللون المختار" grow oninput={(h) => (stop.hex = h)} onchange={(h) => (stop.hex = h)} />
+        <button class="round" onclick={() => (stop.hex = app.ws!.color)} title={t("استخدام اللون الحالي")} aria-label={t("استخدام اللون الحالي")}><span class="chip" style:background={app.ws!.color}></span></button>
+      </div>
+      <label class="slide"><span class="muted">{t("مكان اللون")}</span><input dir="ltr" type="range" min="0" max="100" value={stop.pos} oninput={(e) => (stop.pos = e.currentTarget.valueAsNumber)} /><span class="code">{stop.pos}%</span></label>
+      <label class="slide"><span class="muted">{t("الظهور")}</span><input dir="ltr" type="range" min="0" max="100" value={alphaOf(stop)} oninput={(e) => setAlpha(stop, e.currentTarget.valueAsNumber)} aria-label={t("ظهور اللون")} /><span class="code">{alphaOf(stop)}%</span></label>
+      <div class="pairs">{@render changes()}</div>
+    </section>
+  {/if}
+  <section class="glass card">
+    <Choice wide options={["خطي", "دائري", "مخروطي"]} value={KINDS.indexOf(kind)} onchange={(i) => setKind(draft, KINDS[i])} label="النوع" />
+    {#if kind !== "radial"}<label class="slide"><span class="muted">{t("الزاوية")}</span><input dir="ltr" type="range" min="0" max="360" bind:value={draft.angle} /><span class="code">{draft.angle}°</span></label>{/if}
+    <details>
+      <summary>{t("خيارات متقدمة")}<Icon name="chevron-down" size={18} /></summary>
+      <div class="deep">
+        <div class="ask"><span class="muted">{t("طريقة المزج")}</span>{@render mixing()}</div>
+        {#if kind === "radial"}<div class="ask"><span class="muted">{t("الشكل")}</span>{@render shape()}</div>{/if}
+        {#if kind !== "linear"}<div class="ask"><span class="muted">{t("الموضع")}</span>{@render origin()}</div>{/if}
+        <code class="css code">{css}</code>
+      </div>
+    </details>
+  </section>
+  {@render kept()}
+  <Dock
+    before={{ icon: "download", label: t("تصدير"), run: exportAs, menu: true }}
+    main={{ icon: "device-floppy", label: t("حفظ التدرج"), run: save, disabled: !dirty && !!saved }}
+    after={{ icon: "dots", label: t("خيارات"), run: more, menu: true }}
+  />
+{:else}
+  <div class="grid">
+    <section class="glass card editor" aria-label={t("تدرج الألوان")}>
+      <div class="preview"><span style:background={css}></span></div>
+
+      <div class="line">
+        <input class="field name" dir="auto" bind:value={draft.name} maxlength="100" aria-label={t("اسم التدرج")} placeholder={t("اسم التدرج")} />
+        <Choice options={["خطي", "دائري", "مخروطي"]} value={KINDS.indexOf(kind)} onchange={(i) => setKind(draft, KINDS[i])} label="النوع" />
+      </div>
+
+      <div class="group">
+        <div class="group-head">
+          <span class="eyebrow">{t("ألوان التدرج")}</span>
+          <span class="muted small">{t("اضغط مرتين على الشريط لإضافة لون")}</span>
+        </div>
+        {@render stops()}
+        {#if stop}
+          <div class="line stop">
+            <ColorField hex={stop.hex} label="اللون المختار" oninput={(h) => (stop.hex = h)} onchange={(h) => (stop.hex = h)} />
+            <label class="inline"><span class="muted">{t("مكان اللون")}</span>
+              <input class="field code pos" dir="ltr" type="number" min="0" max="100" value={stop.pos} required oninput={(e) => { if (e.currentTarget.validity.valid) stop.pos = e.currentTarget.valueAsNumber; }} onblur={(e) => { e.currentTarget.value = String(stop.pos); }} aria-label={t("مكان اللون")} />
+            </label>
+            <label class="inline"><span class="muted">{t("الظهور")}</span>
+              <input class="alpha" dir="ltr" type="range" min="0" max="100" value={alphaOf(stop)} oninput={(e) => setAlpha(stop, e.currentTarget.valueAsNumber)} aria-label={t("ظهور اللون")} />
+              <span class="code percent">{alphaOf(stop)}%</span>
+            </label>
+            <button class="pill" onclick={() => (stop.hex = app.ws!.color)}><span class="chip" style:background={app.ws!.color} aria-hidden="true"></span>{t("استخدام اللون الحالي")}</button>
+          </div>
+        {/if}
+        <div class="line">
+          {@render changes()}
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="eyebrow">{t("الشكل والمزج")}</span>
+        <div class="line">
+          {@render mixing()}
+          {#if kind !== "radial"}
+            <input class="angle" dir="ltr" type="range" min="0" max="360" bind:value={draft.angle} aria-label={t("الزاوية")} />
+            <span class="code angle-value">{draft.angle}°</span>
+            <Choice options={ANGLES.map((a) => a + "°")} raw value={ANGLES.indexOf(draft.angle as (typeof ANGLES)[number])} onchange={(i) => (draft.angle = ANGLES[i])} label="الزاوية" />
+          {/if}
+          {#if kind === "radial"}
+            {@render shape()}
+          {/if}
+          {#if kind !== "linear"}
+            {@render origin()}
+          {/if}
+        </div>
+      </div>
+
+      <code class="css code">{css}</code>
+      <div class="line actions">
+        <button class="pill pill-accent" onclick={save}><Icon name="device-floppy" size={16} />{t("حفظ التدرج")}</button>
+        <button class="pill" onclick={copyCss}><Icon name="copy" size={16} />{t("نسخ CSS")}</button>
+        <button class="pill" onclick={exportAs} aria-haspopup="menu"><Icon name="download" size={16} />{t("تصدير")}</button>
+        <button class="pill pill-quiet" onclick={duplicate}>{t("تكرار التدرج")}</button>
+        {#if saved}<button class="pill pill-quiet" onclick={(e) => project(anchorOf(e))} aria-haspopup="menu"><Icon name="folder" size={16} />{saved.collection || t("إضافة إلى مشروع…")}</button>{/if}
+        {#if dirty}<span class="unsaved" role="status">{t("تعديلات غير محفوظة")}</span>{/if}
+      </div>
+    </section>
+
+    {@render kept()}
+  </div>
+{/if}
 
 <style>
   .grid {
@@ -261,6 +352,94 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  .stick {
+    display: grid;
+    gap: 12px;
+    margin-bottom: -8px;
+    padding-bottom: 14px;
+    background: var(--canvas);
+  }
+  .stick .preview {
+    height: 128px;
+  }
+  @media (min-height: 620px) {
+    .stick {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+  }
+  .what {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 4px -4px;
+  }
+  .what b {
+    min-width: 0;
+    line-height: 1.7;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .what .muted {
+    flex: none;
+    font-size: var(--text-label);
+  }
+  :global(:root.compact) .card {
+    padding: 16px;
+    gap: 14px;
+  }
+  .slide {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr) 46px;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--text-label);
+  }
+  .slide .code {
+    text-align: end;
+  }
+  .pairs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .pairs :global(.pill) {
+    padding-inline: 8px;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: -6px 0;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary > :global(:last-child) {
+    transition: rotate var(--dur-hover) var(--ease-out);
+  }
+  details[open] summary > :global(:last-child) {
+    rotate: 180deg;
+  }
+  .deep {
+    display: grid;
+    gap: 12px;
+    padding-top: 12px;
+  }
+  .ask {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: var(--text-label);
   }
   .group {
     display: flex;

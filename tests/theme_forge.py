@@ -118,6 +118,11 @@ FIRST = r"""
     check("Generating saves a theme named after the image", made.name === "sunset" && (await invoke("boot")).workspace.themes.some((d) => d.id === made.id));
     check("The image's colors are kept exactly as extracted", made.primitives.length === 6 && made.primitives.every((p) => colors.includes(p.hex)));
     check("Every role has a color in both modes", ["light", "dark"].every((m) => Object.keys(made.modes[m]).length === 13));
+    const show = () => [...document.querySelectorAll(".toast .act")].find((b) => b.textContent.trim() === "Show");
+    await until(show, "the message about the new theme");
+    show().click();
+    check("The message about pairs that can't be read leads to them", forge.panel === 1 && failing(made).some((f) => f.mode === forge.mode), forge.session());
+    forge.panel = 0; forge.mode = "light"; await pause(60);
     check("The preview shows the light roles", figure().style.getPropertyValue("--t-background").trim() === made.modes.light.background.hex);
     check("The editor is the last creation step", step()?.includes("Edit theme"));
     const savedBeforePreview = JSON.stringify((await invoke("boot")).workspace.themes.find((d) => d.id === made.id));
@@ -452,10 +457,10 @@ SECOND = r"""
     press(document.activeElement, "ArrowLeft");
     await until(() => document.activeElement?.dataset.cell?.endsWith("-1"), "the left arrow");
     check("Right to left, the left arrow moves to the next column", true);
-    check("The labels are in Arabic", document.querySelector(".matrix th").textContent.trim() === "الزوج");
+    check("The labels are in Arabic", document.querySelector(".matrix th").textContent.trim() === "اللونان");
 
     // A second theme from the same picture, repaired in one go by "Fix the safe ones".
-    button("سمة جديدة").click();
+    button("مظهر جديد").click();
     await until(() => document.querySelector("#forge-start-title"), "the start screen");
     check("The start screen lists the saved theme", [...document.querySelectorAll("button.theme")].some((b) => b.textContent.includes("sunset")));
     document.querySelector(".example").click();
@@ -466,13 +471,13 @@ SECOND = r"""
     document.querySelector("button.theme").click();
     await until(() => forge.themeId === saved.id && figure(), "reopen the saved theme");
     check("Saved themes open on the role editor", forge.panel === 0 && forge.role === "primary");
-    button("سمة جديدة").click();
+    button("مظهر جديد").click();
     await until(() => document.querySelector("#forge-start-title"), "new theme");
     const second = await generate("second.png");
     const before = failing(second).length;
     check("The second theme has pairs to repair", before > 0);
     panels()[1].click();
-    await until(() => button("إصلاح الآمن منها"), "Fix the safe ones");
+    await until(() => button("تصحيح تلقائي"), "Fix the safe ones");
     // The matrix narrows to the pairs below target, and opens the first of them.
     const rows = () => document.querySelectorAll(".matrix tbody tr:not(.detail)").length;
     const filter = () => document.querySelector(".matrix-head [role=radiogroup]");
@@ -482,7 +487,7 @@ SECOND = r"""
     await until(() => rows() === below, "the pairs below target");
     check("Below target shows only the pairs that need repair, the first one open",
       [...document.querySelectorAll(".matrix tbody tr:not(.detail) .cell")].some((c) => c.classList.contains("fail")) && document.querySelector("#forge-inspect"));
-    button("إصلاح الآمن منها").click();
+    button("تصحيح تلقائي").click();
     await until(() => failing().length < before, "the safe repairs");
     check("Fix the safe ones repairs what it can and logs each repair", failing().length === 0 && theme().changes.every((c) => c.kind === "repair") && theme().changes.length > 0);
     await until(() => rows() === pairs().length, "every pair again");

@@ -1,7 +1,7 @@
 <script lang="ts" module>
   export const SCENES = ["web", "app", "poster", "chart", "brand"] as const;
   export type SceneKind = (typeof SCENES)[number];
-  export const SCENE_LABELS: Record<SceneKind, string> = { web: "موقع", app: "تطبيق هاتف", poster: "ملصقات", chart: "رسوم بيانية", brand: "هوية" };
+  export const SCENE_LABELS: Record<SceneKind, string> = { web: "موقع", app: "تطبيق هاتف", poster: "ملصقات", chart: "رسوم بيانية", brand: "هوية بصرية" };
 
   // What the scenes say, in each language. They are pictures of designs, so this isn't interface text.
   const COPY = {

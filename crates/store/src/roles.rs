@@ -102,7 +102,7 @@ pub fn link(w: &mut Workspace, palette: &str, id: &str, now: &str) -> Result<(),
     if w.themes.len() >= MAX_THEMES {
         return Err(StoreError::invalid(
             "too_many_themes",
-            "وصلت إلى الحد الأقصى للسمات.",
+            "وصلت إلى الحد الأقصى للمظاهر.",
         ));
     }
     if w.themes.iter().any(|t| t.id == id) {

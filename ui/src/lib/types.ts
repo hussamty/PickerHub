@@ -162,7 +162,7 @@ export type Op =
   | { op: "noteThemeExport"; id: string; format: string; file: string };
 export const ROLES = ["background", "surface", "primary", "accent", "text", "muted", "border"] as const;
 export const ROLE_LABELS: Record<string, string> = {
-  background: "الخلفية", surface: "السطح", primary: "الأساسي", accent: "التمييز", text: "النص", muted: "النص الثانوي", border: "الحدود",
+  background: "الخلفية", surface: "خلفية البطاقات", primary: "اللون الرئيسي", accent: "اللون المميّز", text: "النص", muted: "النص الثانوي", border: "الحدود",
 };
 export interface ImageColor { hex: string; name: string; english: string; family: string; percent: number; x?: number; y?: number; depth?: number }
 export interface ImageResult { name: string; width: number; height: number; previewWidth: number; previewHeight: number; preview: string; colors: ImageColor[]; fingerprint?: string; /** The original picture, kept in Rust for a while: what "Find fonts in this image" reads. */ source?: string }

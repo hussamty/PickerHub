@@ -273,11 +273,11 @@
     </div>
   </div>
   <div class="tools">
-    <div class="group" role="group" aria-label={t("حجم العرض")}>
+    <div class="group" role="group" aria-label={t("تكبير الصورة")}>
       <button class="round small" onclick={() => zoomTo(zoom / 1.25)} title={t("تصغير")} aria-label={t("تصغير")}><Icon name="zoom-out" size={16} /></button>
       <span class="code percent" aria-live="off">{Math.round(zoom * 100)}%</span>
       <button class="round small" onclick={() => zoomTo(zoom * 1.25)} title={t("تكبير")} aria-label={t("تكبير")}><Icon name="zoom-in" size={16} /></button>
-      <button class="round small" disabled={fitted} onclick={fit} title={t("ملاءمة الصورة")} aria-label={t("ملاءمة الصورة")}><Icon name="maximize" size={16} /></button>
+      <button class="round small" disabled={fitted} onclick={fit} title={t("إظهار الصورة كاملة")} aria-label={t("إظهار الصورة كاملة")}><Icon name="maximize" size={16} /></button>
       <button class="pill pill-quiet actual" disabled={zoom === 1} onclick={() => zoomTo(1)} title={t("الحجم الفعلي")} aria-label={t("الحجم الفعلي")}><span class="code">1:1</span></button>
     </div>
     <div class="group">
@@ -286,7 +286,7 @@
         <span class="muted lines">{line < 0 ? t("الأسطر المقترحة: {0}", fonts.lines.length) : t("السطر {0} من {1}", line + 1, fonts.lines.length)}</span>
         <button class="round small" onclick={() => step(1)} title={t("السطر التالي")} aria-label={t("السطر التالي")}><Icon name="arrow-down" size={16} /></button>
       {/if}
-      <button class="pill pill-quiet" onclick={insert}><Icon name="plus" size={16} />{t("منطقة جديدة")}</button>
+      <button class="pill pill-quiet" onclick={insert}><Icon name="plus" size={16} />{t("سطر جديد")}</button>
     </div>
   </div>
   <p id="font-stage-help" class="sr-only">{t("الأسهم تنقل المنطقة، وShift معها يغيّر حجمها، وCtrl معها يسرّعها. Enter يعيد القراءة، وDelete يحذف المنطقة، و+ و- يكبّران الصورة ويصغّرانها.")}</p>

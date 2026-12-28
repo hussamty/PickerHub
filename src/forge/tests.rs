@@ -533,7 +533,7 @@ fn a_stale_repair_is_refused() {
         .clone();
     let stale = ForgeError::new(
         "repair_stale",
-        "تغيّرت السمة منذ اقتراح هذا الإصلاح. راجع الاقتراحات الجديدة.",
+        "تغيّر المظهر بعد هذا الاقتراح. راجع الاقتراحات الجديدة.",
     );
     assert_eq!(
         ops::repair(&mut doc, "light", "primary/background", "#123456", LATER),

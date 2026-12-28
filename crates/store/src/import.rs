@@ -823,7 +823,7 @@ pub fn parse_palette(bytes: &[u8]) -> Result<Palette, StoreError> {
             ..Swatch::default()
         });
     }
-    refresh_automatic_names(p.colors.iter_mut());
+    refresh_automatic_names(p.colors.iter_mut(), true);
     Ok(p)
 }
 

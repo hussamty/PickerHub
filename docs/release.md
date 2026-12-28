@@ -32,7 +32,8 @@ place, and it signs the rebuilt archive again for the updater.
 * An installer is accepted only if its minisign signature matches the built-in key **and** names the
   version the manifest announces (`requireSignedVersion`), so a forged manifest cannot pair a new
   version number with an old, genuinely signed installer.
-* The library is flushed to disk before the installer runs; the app restarts afterwards.
+* The library is flushed to disk before the installer runs; the app restarts afterwards. Settings show how far the
+  download is, and why an update came to nothing.
 * Supported: AppImage, `.deb`, `.rpm`, the Windows NSIS installer and the macOS app.
 
 ## One-time setup (the maintainer)
@@ -86,13 +87,14 @@ signed with no other change.
    `mobile/tauri.conf.json`, every `crates/*/Cargo.toml` and `ui/package.json` (the root `Cargo.toml` is the
    color core, versioned on its own), and add the entry to `CHANGELOG.md`.
 2. Run the full checks locally (`cargo test --workspace`, `npm --prefix ui test`,
-   `python3 tests/ui_tauri.py --pages`) and on CI.
+   `python3 tests/ui_tauri.py --pages`) and on CI. When a page has changed, run `python3 tests/phone_walk.py` on an
+   Android emulator as well ([mobile.md](mobile.md), "Build and test"): GitHub doesn't.
 3. Tag and push: `git tag v2.0.0 && git push origin v2.0.0`.
 4. When the workflow finishes, open the draft release. It holds every installer, its `.sig`,
    `latest.json` and `SHA256SUMS`. Install each on a real machine and run docs/beta-checklist.md,
-   including **the update check from the previous release**.
-5. Replace the draft's notes with the changelog entry, and publish. `latest.json` is live from that
-   moment.
+   including **the update check from the previous release**, on a computer and on a phone.
+5. Check that the signed phone package is in the draft (next section), replace the draft's notes with the
+   changelog entry, and publish. `latest.json` is live from that moment, for computers and phones.
 
 To withdraw a bad release, publish a newer one; never re-use a version. Deleting a release's
 `latest.json` stops new offers but cannot recall installs already made.
@@ -122,6 +124,40 @@ sh scripts/sign_android.sh dist/phone/PickerHub_<version>_android-arm64-unsigned
 
 Or let the workflow sign: add the repository secrets `ANDROID_SIGNING_KEY` and `ANDROID_SIGNING_CERT`, as the script's
 first lines say, and the signed package is in the draft from the start.
+
+### What phones update from
+
+**Check for updates** in the phone app reads the same `latest.json` for the version, and fetches
+`PickerHub_<version>_android-arm64.apk` from that release. So:
+
+- The file has **exactly that name**, and is in the release **before it is published**. Until it is there, phones are told
+  that they have the latest version.
+- It is signed with the project's Android key. Android refuses an update signed with another one, and says so.
+- Its version number (`versionCode`) must be higher than the last one's. `numberOf` in
+  `mobile/gen/android/app/build.gradle.kts` makes it from the version: an alpha comes before a beta, a beta before a
+  release candidate, and that before the release itself.
+
+2.1.0-beta.1 has no such button: whoever has it installs the next version by hand, over it, once.
+
+### Google's developer verification
+
+Google has announced that in 2027 phones with its services will install **and update** only apps that a verified developer
+has registered, wherever the package comes from. Until then nothing changes for a package from the releases page
+([overview](https://developer.android.com/developer-verification/guides),
+[questions and answers](https://developer.android.com/developer-verification/guides/faq), read on 26 December 2026). To be
+ready for it, the maintainer:
+
+1. Opens a full distribution account in the Android Developer Console: an identity check and a fee, 25 dollars when this
+   was written.
+2. Registers `org.pickerhub.companion` with the fingerprint of the project's Android key, and proves the key by uploading a
+   package signed with it, as the console asks:
+
+   ```bash
+   openssl x509 -in ~/.tauri/pickerhub-android.pem -noout -fingerprint -sha256
+   ```
+
+Unregistered, the app could then be installed and updated only by people who turn on Android's "advanced flow" for such
+apps, or with `adb`.
 
 ## The expanded font pack
 

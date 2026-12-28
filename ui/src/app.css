@@ -258,6 +258,21 @@
     color: inherit;
     user-select: text;
   }
+  /* A name in the other script reads in its own direction, and still stands where the interface's lines begin.
+     Text of more than a line (`prose`) begins where its own lines do. */
+  :where(bdi, [dir="auto"]):not(input, textarea, .prose) {
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
+  }
+  /* What is inside a button fills it, as in any other box. Chromium, on Android and Windows, would line it up at the
+     button's start, and a card that is a button would be as wide as its longest name. */
+  :where(button) {
+    align-items: normal;
+  }
+  /* A plain color: the web views before Chromium 119 draw nothing for Tailwind's mix of the field's own. */
+  ::placeholder {
+    color: var(--muted);
+  }
   ::selection {
     background: color-mix(in srgb, var(--color-brand) 55%, transparent);
   }
@@ -524,9 +539,6 @@
   &:focus-visible {
     --focus-offset: 1px;
   }
-  &::placeholder {
-    color: var(--muted);
-  }
 }
 /* A checkbox, drawn the same by every web view and in both themes. */
 @utility tick {
@@ -577,15 +589,21 @@
 }
 
 /* ---------- Touch ----------
-   Everything pressed with a finger is at least 44 px each way, whatever size its component gave it. Left as
+   Everything pressed with a finger is at least 44 px each way, whatever size its component gave it; one that is to
+   be higher still says so in --tall. Left as
    they are: colors side by side in a strip, where a finger has the strip's height, parts that carry a larger
    invisible target of their own, and Theme Forge's samples, which show a design and not this app. */
 :root.touch :is(button, summary, [role="option"], [role="menuitem"], label:has(> input)):not(.knob, .swatch, .strip *, .colors *, .shades *, .chips *, [data-specimen] *, .views *) {
-  min-height: var(--hit);
+  min-height: max(var(--hit), var(--tall, 0px));
 }
 /* The ones with nothing but an icon or a color in them. */
-:root.touch :is(.round, .dot, .pick, .shut, .save, .out, .other, .source, .dots button, .tools button):not([data-specimen] *, .views *) {
+:root.touch :is(.round, button.dot, .pick, .shut, .save, .out, .other, .source, .dots button, .tools button):not([data-specimen] *, .views *) {
   min-width: var(--hit);
+}
+/* On a picture a finger gets its 44 px, and the picture loses only the circle a mouse is shown. */
+:root.touch button.over {
+  padding: 5px;
+  background-clip: content-box;
 }
 :root.touch input[type="range"]:not(.hue)::-webkit-slider-thumb {
   width: 26px;
@@ -596,13 +614,6 @@
 :root.phone .desk {
   display: none !important;
 }
-/* A phone's keyboard shortens the page. A sheet with a field to type in stands near the top from the start, so
-   that it doesn't move away under the finger when the keyboard opens. */
-:root.phone .sheet:has(textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"])) {
-  margin-top: calc(var(--edge-top, 0px) + 64px);
-  margin-bottom: auto;
-}
-
 /* An empty dir="auto" field resolves to left-to-right; keep a right-to-left placeholder in place. */
 input[dir="auto"]:placeholder-shown {
   direction: inherit;

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only what the user is sharing right now can be read by another app (crates/shell/src/files.rs, `Phone`). -->
+<!-- What another app can be let read: what the user is sharing right now (crates/shell/src/files.rs, `Phone`), and
+     the update Android is asked to install (UpdatePlugin.kt). -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <cache-path name="shared" path="files/out/" />
+  <cache-path name="updates" path="updates/" />
 </paths>

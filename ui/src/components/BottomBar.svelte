@@ -1,6 +1,7 @@
 <script lang="ts">
   // The navigation of a narrow window: the four tools most work passes through, and the rest one press away in
-  // the same three groups as the side bar. Wide windows have the side bar (Spine.svelte) instead.
+  // the same three groups as the side bar, with the settings after them. Every place keeps its icon and its name
+  // whatever is open. Wide windows have the side bar (Spine.svelte) instead.
   import { app } from "../lib/app.svelte";
   import { t } from "../lib/i18n";
   import { BAR, GROUPS, TOOLS } from "../lib/tools";
@@ -23,14 +24,13 @@
       <span class="mark"><Icon name={tools[x.page].icon} size={21} /></span><span class="name">{t(x.name)}</span>
     </button>
   {/each}
-  <!-- A tool that isn't one of the four is shown here while it is open. -->
   <button class:on={!listed} aria-haspopup="dialog" aria-expanded={open} onclick={() => (open = true)}>
-    <span class="mark"><Icon name={listed ? "dots" : tools[app.page].icon} size={21} /></span><span class="name">{t("المزيد")}</span>
+    <span class="mark"><Icon name="layout-grid" size={21} /></span><span class="name">{t("المزيد")}</span>
   </button>
 </nav>
 
 {#if open}
-  <Sheet title={t("الأدوات")} onclose={() => (open = false)}>
+  <Sheet title={t("كل الأدوات")} onclose={() => (open = false)}>
     {#each groups as group (group.name)}
       <section aria-label={t(group.name)}>
         <h3 class="eyebrow">{t(group.name)}</h3>
@@ -39,7 +39,9 @@
         </div>
       </section>
     {/each}
-    <button class="pill" onclick={() => { open = false; app.settingsOpen = true; }}><Icon name="settings" size={17} />{t("الإعدادات")}</button>
+    <div class="tiles last">
+      <button class="settings" onclick={() => { open = false; app.settingsOpen = true; }}><Icon name="settings" size={22} /><span>{t("الإعدادات")}</span></button>
+    </div>
   </Sheet>
 {/if}
 
@@ -57,13 +59,14 @@
   .bottom button {
     display: grid;
     justify-items: center;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
     min-height: 52px;
     align-content: center;
     font-size: 11.5px;
     font-weight: 500;
-    line-height: 1.4;
+    /* Room for the dots under a last ي: the names are cut to their line. */
+    line-height: 1.68;
     color: var(--muted);
     border-radius: 14px;
     cursor: pointer;
@@ -112,23 +115,30 @@
   }
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
     gap: 8px;
   }
+  .last {
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
   .tiles button {
-    display: grid;
-    justify-items: center;
-    align-content: start;
-    gap: 6px;
-    min-height: 84px;
-    padding: 14px 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    --tall: 54px;
+    min-height: var(--tall);
+    padding: 6px 14px;
     border-radius: 16px;
     border: 1px solid var(--line);
-    font-size: var(--text-label);
+    font-size: var(--text-control);
     font-weight: 500;
     line-height: 1.35;
-    text-align: center;
+    text-align: start;
     cursor: pointer;
+  }
+  .settings {
+    grid-column: 1 / -1;
   }
   .tiles button:hover {
     background: var(--tint);

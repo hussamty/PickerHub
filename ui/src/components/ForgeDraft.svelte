@@ -6,6 +6,9 @@
   import { MAX_NAME, shareText } from "../lib/forge";
   import { fonts } from "../lib/fonts.svelte";
   import { FONT_PAGE } from "../lib/tools";
+  import { pageLevel } from "../lib/page-level.svelte";
+  import Dock from "./Dock.svelte";
+  import ForgeSteps from "./ForgeSteps.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -20,6 +23,7 @@
   const kept = $derived(draft.kept.filter(Boolean).length);
   const colorName = (c: { name: string; english: string }) => (app.language === "en" ? c.english : c.name);
   let making = $state(false);
+  pageLevel(() => ({ title: t("ألوان الصورة"), back: ondiscard }));
   async function make() {
     if (making || busy || !kept) return;
     making = true;
@@ -31,6 +35,7 @@
   }
 </script>
 
+{#if app.compact}<ForgeSteps />{/if}
 <section class="glass draft" aria-labelledby="forge-draft-title">
   <div class="body">
     <figure>
@@ -42,8 +47,8 @@
           {/each}
         </div>
       </div>
-      <button class="pill" disabled={busy || making} onclick={onchoose}><Icon name="arrows-exchange" size={16} />{t("صورة أخرى")}</button>
-      {#if draft.result.source}<button class="pill pill-quiet" disabled={busy || making} onclick={() => { fonts.pending = draft.result.source!; app.page = FONT_PAGE; }}><Icon name="typography" size={16} />{t("العثور على خطوط هذه الصورة")}</button>{/if}
+      {#if !app.compact}<button class="pill" disabled={busy || making} onclick={onchoose}><Icon name="arrows-exchange" size={16} />{t("صورة أخرى")}</button>{/if}
+      {#if draft.result.source && !app.compact}<button class="pill pill-quiet" disabled={busy || making} onclick={() => { fonts.pending = draft.result.source!; app.page = FONT_PAGE; }}><Icon name="typography" size={16} />{t("معرفة خطوط هذه الصورة")}</button>{/if}
       <figcaption class="muted"><bdi>{draft.result.name}</bdi><span class="code">{draft.result.width} × {draft.result.height}</span></figcaption>
     </figure>
     <div class="selection">
@@ -51,7 +56,7 @@
         <h2 id="forge-draft-title" tabindex="-1">{t("ألوان الصورة")}</h2>
         <button class="pill pill-quiet" disabled={kept === draft.kept.length || making} onclick={() => draft.kept.fill(true)}>{t("اختيار الكل")}</button>
       </header>
-      <p class="muted">{t("أوقف أي لون لا تريده في السمة. الأكبر مساحة أولاً.")}</p>
+      <p class="muted">{t("أوقف أي لون لا تريده في المظهر. الأكبر مساحة أولاً.")}</p>
       <ul>
         {#each draft.result.colors as c, i (c.hex + i)}
           <li>
@@ -62,33 +67,39 @@
                 <span class="muted code">{c.hex}</span>
               </span>
               <span class="state" aria-hidden="true"><Icon name={draft.kept[i] ? "check" : "minus"} size={14} /></span>
-              <span class="share">{#if draft.kept[i]}<span class="code">{shareText(c.percent)}%</span>{:else}{t("خارج السمة")}{/if}</span>
+              <span class="share">{#if draft.kept[i]}<span class="code">{shareText(c.percent)}%</span>{:else}{t("خارج المظهر")}{/if}</span>
             </button>
           </li>
         {/each}
       </ul>
       {#if !kept}
-        <p class="warn" role="alert"><Icon name="alert-triangle" size={15} />{t("اختر لوناً واحداً على الأقل لتوليد السمة.")}</p>
+        <p class="warn" role="alert"><Icon name="alert-triangle" size={15} />{t("اختر لوناً واحداً على الأقل لإنشاء المظهر.")}</p>
       {:else}
-        <p aria-live="polite">{t("ستُبنى السمة من {0} من {1} ألوان", kept, draft.result.colors.length)}</p>
+        <p aria-live="polite">{t("سيُبنى المظهر من {0} من {1} ألوان", kept, draft.result.colors.length)}</p>
       {/if}
     </div>
   </div>
   <footer>
     <label>
-      <span>{t("اسم السمة")}</span>
-      <input class="field" dir="auto" maxlength={MAX_NAME} disabled={making} placeholder={t("سمة جديدة")} value={draft.name}
+      <span>{t("اسم المظهر")}</span>
+      <input class="field" dir="auto" maxlength={MAX_NAME} disabled={making} placeholder={t("مظهر جديد")} value={draft.name}
         oninput={(e) => (draft.name = e.currentTarget.value)} onkeydown={(e) => e.key === "Enter" && !e.isComposing && make()} />
     </label>
     {#if busy}
       <span role="status">{t("جارٍ استخراج الألوان…")}</span>
       <button class="pill" onclick={oncancel}>{t("إيقاف")}</button>
-    {:else}
+    {:else if !app.compact}
       <button class="pill pill-quiet" disabled={making} onclick={ondiscard}>{t("إلغاء")}</button>
-      <button class="pill pill-accent" disabled={making || !kept} onclick={make}><Icon name="wand" size={16} />{t("توليد السمة")}</button>
+      <button class="pill pill-accent" disabled={making || !kept} onclick={make}><Icon name="wand" size={16} />{t("إنشاء المظهر")}</button>
     {/if}
   </footer>
 </section>
+{#if app.compact}
+  <Dock
+    before={{ icon: "photo", label: t("صورة أخرى"), run: onchoose, disabled: busy || making }}
+    main={{ icon: "wand", label: t("إنشاء المظهر"), run: make, disabled: busy || making || !kept }}
+  />
+{/if}
 
 <style>
   .draft { padding: 24px; container-type: inline-size; }
@@ -150,6 +161,23 @@
     .picture { grid-column: 1 / -1; }
     ul { grid-template-columns: repeat(auto-fit,minmax(min(100%, 204px),1fr)); }
   }
+  :global(:root.compact) .draft { padding: 14px; }
+  :global(:root.compact) .body { gap: 14px; }
+  :global(:root.compact) figure { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  :global(:root.compact) img { height: 168px; }
+  :global(:root.compact) .strip { height: 28px; }
+  :global(:root.compact) ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 12px; }
+  /* The mark sits on the color itself, so the name has the rest of the row. */
+  :global(:root.compact) .color { grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: auto; min-height: 60px; gap: 10px; padding: 8px; }
+  :global(:root.compact) .color > .chip { height: 42px; }
+  :global(:root.compact) .chip, :global(:root.compact) .label, :global(:root.compact) .state { grid-row: 1; }
+  :global(:root.compact) .chip { grid-column: 1; }
+  :global(:root.compact) .label { grid-column: 2; }
+  :global(:root.compact) .label strong { white-space: normal; font-size: var(--text-control); line-height: 1.6; }
+  :global(:root.compact) .state { grid-column: 1; align-self: end; margin: 0 -5px -5px; box-shadow: 0 0 0 2px var(--canvas); }
+  :global(:root.compact) .share { display: none; }
+  :global(:root.compact) footer { margin-top: 14px; padding-top: 14px; }
+  :global(:root.compact) footer label { flex-direction: column; align-items: stretch; gap: 6px; max-width: none; }
   @media (max-height: 725px) {
     .draft { padding: 14px 18px; }
     .color { min-height: 58px; padding-block: 5px; }

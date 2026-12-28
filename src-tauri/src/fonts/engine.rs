@@ -158,7 +158,7 @@ pub struct Engine {
 }
 
 fn superseded() -> AppError {
-    AppError::new("superseded", "أُلغي التحليل")
+    AppError::new("superseded", "أُلغيت قراءة الصورة")
 }
 pub fn error(failure: Failure) -> AppError {
     let (code, message) = match failure {

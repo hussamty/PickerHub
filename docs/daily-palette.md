@@ -13,6 +13,9 @@ A new palette every day, and every palette open all the time. 120 palettes ship 
 | Second | Supports or opposes the lead | medium |
 | Pop | A small, surprising accent | small |
 
+These are the names in the files and the code. The app says what each is for, in the words of Theme Forge: Background
+(الخلفية), Text (النص), Primary (اللون الرئيسي), Secondary (اللون المساعد) and Accent (اللون المميّز).
+
 Light and dark swap the ground and the ink. The other three are the same in both. Contrast is solved around
 the colors and never by moving them:
 

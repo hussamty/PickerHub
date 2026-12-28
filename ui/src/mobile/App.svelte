@@ -6,15 +6,15 @@
   import { ipc } from "../lib/ipc";
   import { t } from "../lib/i18n";
   import { followLook } from "../lib/look.svelte";
-  import { FORGE_PAGE } from "../lib/tools";
   import { forge } from "../lib/forge.svelte";
   import BottomBar from "../components/BottomBar.svelte";
   import CodeSheet from "../components/CodeSheet.svelte";
   import Dialogs from "../components/Dialogs.svelte";
-  import ForgeSteps from "../components/ForgeSteps.svelte";
   import Icon from "../components/Icon.svelte";
   import ImportSheet from "../components/ImportSheet.svelte";
   import Matrix from "../components/Matrix.svelte";
+  import PageTitle from "../components/PageTitle.svelte";
+  import ProjectSearch from "../components/ProjectSearch.svelte";
   import Toasts from "../components/Toasts.svelte";
   import Contrast from "../pages/Contrast.svelte";
   import Daily from "../pages/Daily.svelte";
@@ -28,7 +28,8 @@
   import ThemeForge from "../pages/ThemeForge.svelte";
   import Camera from "./Camera.svelte";
   import Settings from "./Settings.svelte";
-  import { CAMERA_PAGE, PHONE_BAR, PHONE_GROUPS, PHONE_TOOLS } from "./tools";
+  import { CAMERA_PAGE } from "../lib/tools";
+  import { PHONE_BAR, PHONE_GROUPS, PHONE_TOOLS } from "./tools";
 
   const pages = [Picker, Library, Contrast, Images, Gradients, History, Daily, ThemeForge, null, Moodboard, Projects];
   let ready = $state(false);
@@ -70,9 +71,10 @@
     if (ready) untrack(edges);
   });
 
-  // Going back, by gesture or button: first what is open over the page closes, then the pages come back in the
-  // order they were visited, and only then does the app leave the screen. An entry before the first page is what
-  // lets a sheet opened there close as well: without one, Android would close the app instead.
+  // Going back, by gesture or button: first what is open over the page closes, then what is open inside it (a project,
+  // a theme), then the pages come back in the order they were visited, and only then does the app leave the screen.
+  // An entry before the first page is what lets a sheet opened there close as well: without one, Android would close
+  // the app instead.
   let returning = false;
   $effect(() => {
     const page = app.page;
@@ -86,10 +88,13 @@
   function back(e: PopStateEvent) {
     const open = [...document.querySelectorAll<HTMLElement>("[role=menu], [role=dialog]")].at(-1);
     const state = e.state as { page?: number; first?: boolean } | null;
-    if (open || state?.first) {
+    if (open || app.level || state?.first) {
+      const from = app.page;
       if (open) open.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      else if (app.level) app.level.back();
       else void invoke("phone_leave").catch(() => {});
-      history.pushState({ page: app.page }, "");
+      // Where the page stayed, its entry is put back; one that changed has its own.
+      if (app.page === from) history.pushState({ page: from }, "");
       return;
     }
     const page = Number(state?.page);
@@ -112,11 +117,14 @@
   {#if ready && app.ws}
     {@const tool = PHONE_TOOLS[app.page]}
     {@const Page = pages[app.page]}
+    {@const canUndo = app.pageSteps?.canUndo || app.canUndo}
+    {@const canRedo = app.pageSteps?.canRedo || app.canRedo}
     <header class="top">
-      <h1>{t(tool.title)}</h1>
-      <button class="round" disabled={!app.pageSteps?.canUndo && !app.canUndo} onclick={() => app.undo()} aria-label={t("تراجع")}><Icon name="arrow-back-up" size={18} class="flip-rtl" /></button>
-      <button class="round" disabled={!app.pageSteps?.canRedo && !app.canRedo} onclick={() => app.redo()} aria-label={t("إعادة")}><Icon name="arrow-forward-up" size={18} class="flip-rtl" /></button>
-      <button class="round" onclick={() => (app.settingsOpen = true)} aria-label={t("الإعدادات")}><Icon name="settings" size={18} /></button>
+      <PageTitle title={t(tool.title)} about={t(tool.about)} />
+      <!-- Only when there is something to take back. -->
+      {#if canUndo || canRedo}<button class="round" disabled={!canUndo} onclick={() => app.undo()} aria-label={t("تراجع")}><Icon name="arrow-back-up" size={18} class="flip-rtl" /></button>{/if}
+      {#if canRedo}<button class="round" onclick={() => app.redo()} aria-label={t("إعادة")}><Icon name="arrow-forward-up" size={18} class="flip-rtl" /></button>{/if}
+      <button class="round" onclick={() => (app.searching = true)} aria-label={t("بحث في كل الألوان")}><Icon name="search" size={18} /></button>
     </header>
     {#if app.page === CAMERA_PAGE}
       <main class="full"><Camera /></main>
@@ -124,7 +132,6 @@
       <main class="scroll" bind:this={scroller} onscroll={() => (app.scrollPositions[app.page] = scroller?.scrollTop ?? 0)}>
         {#key app.page}
           <div class="body page-enter">
-            {#if app.page === FORGE_PAGE}<ForgeSteps />{:else}<p class="muted about">{t(tool.about)}</p>{/if}
             {#if Page}<Page />{/if}
           </div>
         {/key}
@@ -141,6 +148,7 @@
   </div>
 {/if}
 <Toasts />
+{#if app.searching && app.ws}<ProjectSearch />{/if}
 {#if app.settingsOpen && app.ws}<Settings />{/if}
 <Dialogs />
 {#if app.importing && app.palette}<ImportSheet found={app.importing} into={app.palette} onclose={() => (app.importing = null)} />{/if}
@@ -178,21 +186,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: calc(var(--edge-top, env(safe-area-inset-top)) + 8px) 14px 8px 18px;
-  }
-  :global([dir="rtl"]) .top {
+    padding-block: calc(var(--edge-top, env(safe-area-inset-top)) + 6px) 8px;
     padding-inline: 18px 14px;
   }
-  h1 {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    font-size: var(--text-heading);
-    font-weight: 700;
-    line-height: 1.5;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+  .top:has(> :global(.round:first-child)) {
+    padding-inline-start: 12px;
   }
   main {
     flex: 1;
@@ -205,14 +203,19 @@
     padding-bottom: calc(var(--bar) + var(--edge-bottom, env(safe-area-inset-bottom)));
   }
   .body {
+    box-sizing: border-box;
+    min-height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 4px 16px calc(var(--bar) + 31px + var(--edge-bottom, env(safe-area-inset-bottom)));
+    gap: 14px;
+    padding: 4px 16px calc(var(--bar) + 26px + var(--edge-bottom, env(safe-area-inset-bottom)));
   }
-  .about {
-    margin: 0;
-    font-size: var(--text-label);
+  /* The page's dock comes to rest where it floats. */
+  .body:has(> :global(.dock)) {
+    padding-bottom: calc(var(--bar) + 10px + var(--edge-bottom, env(safe-area-inset-bottom)));
+  }
+  .shell.typing :global(.dock) {
+    display: none;
   }
   .recovery {
     position: fixed;
