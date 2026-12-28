@@ -102,19 +102,28 @@ def behavioral():
     return result
 
 
+# A page that waits for the pointer paints its corner in one of these, so that neither has to guess the other's time.
+READY, HOVERED, PRESSED = (255,0,255), (0,255,255), (0,255,0)
+MARK = r"""
+  const corner=document.createElement('div'); corner.style.cssText='position:fixed;left:0;top:0;width:12px;height:12px;z-index:10001';
+  const say=color=>{corner.style.background=`rgb(${color})`;document.body.append(corner);};
+  const until=async test=>{for(let i=0;i<400;i++){if(test())return;await new Promise(r=>setTimeout(r,50));}throw new Error('Pointer state timeout');};
+  const READY='255,0,255', HOVERED='0,255,255', PRESSED='0,255,0';
+"""
+
 POINTER = r"""
 (async () => {
   const h=__pickerhub, results=[];
   const check=(name,value)=>{if(!value)throw new Error(name);results.push(name);};
-  const until=async test=>{for(let i=0;i<80;i++){if(test())return;await new Promise(r=>setTimeout(r,50));}throw new Error('Pointer state timeout');};
+  MARK
   try {
     await h.setting('reduceMotion',true);
     const button=document.createElement('button'); button.className='pill'; button.textContent='Glass action';
     button.style.cssText='position:fixed;left:100px;top:100px;width:140px;height:40px;z-index:10000';
-    document.body.append(button);
+    document.body.append(button); say(READY);
     await until(()=>button.matches(':hover'));
     check('Hover-capable pointer reveals a local sheen',Number(getComputedStyle(button,'::after').opacity)>0);
-    const hoverShadow=getComputedStyle(button).boxShadow;
+    const hoverShadow=getComputedStyle(button).boxShadow; say(HOVERED);
     await until(()=>button.matches(':active'));
     check('Press tightens the shadow without reflow',getComputedStyle(button).boxShadow!==hoverShadow && button.offsetWidth===140);
     button.disabled=true;
@@ -122,7 +131,22 @@ POINTER = r"""
     await h.report(JSON.stringify({results}));
   } catch(error){await h.report(JSON.stringify({results,error:String(error)}));}
 })();
-"""
+""".replace("MARK", MARK, 1)
+
+
+def fixture_window():
+    """Where the fixture's window is on the X screen (x, y, width, height), or None while the app has none."""
+    tree=subprocess.check_output(['xwininfo','-root','-tree'],text=True)
+    window=re.search(r'(0x[0-9a-f]+) "PickerHub"',tree)
+    if not window:return None
+    info=subprocess.run(['xwininfo','-id',window[1]],capture_output=True,text=True).stdout
+    place=[re.search(name+r':\s+(-?\d+)',info) for name in ('Absolute upper-left X','Absolute upper-left Y','Width','Height')]
+    return tuple(int(found[1]) for found in place) if all(place) else None
+
+
+def said(image, color):
+    """The page has painted its corner in this color."""
+    return image is not None and image.convert('RGB').getpixel((5,5))==color
 
 
 def point_and_press(stop):
@@ -136,17 +160,15 @@ def point_and_press(stop):
     display=lib.XOpenDisplay(None)
     if not display:return
     try:
-        if stop.wait(3.8):return
-        tree=subprocess.check_output(['xwininfo','-root','-tree'],text=True)
-        window=re.search(r'(0x[0-9a-f]+) "PickerHub"',tree)
-        if not window:return
-        info=subprocess.check_output(['xwininfo','-id',window[1]],text=True)
-        x=int(re.search(r'Absolute upper-left X:\s+(-?\d+)',info)[1])
-        y=int(re.search(r'Absolute upper-left Y:\s+(-?\d+)',info)[1])
-        xt.XTestFakeMotionEvent(display,0,x+160,y+120,0);lib.XSync(display,False)
-        if stop.wait(.8):return
+        while not said(window_image(),READY):
+            if stop.wait(.1):return
+        x,y,_,_=fixture_window()
+        for left in (161,160):xt.XTestFakeMotionEvent(display,0,x+left,y+120,0)  # it moves, wherever it was
+        lib.XSync(display,False)
+        while not said(window_image(),HOVERED):
+            if stop.wait(.1):return
         xt.XTestFakeButtonEvent(display,1,True,0);lib.XSync(display,False)
-        stop.wait(2)
+        stop.wait()  # held until the page has seen it
     finally:
         xt.XTestFakeButtonEvent(display,1,False,0);lib.XSync(display,False)
         lib.XCloseDisplay(display)
@@ -156,7 +178,7 @@ def pointer_states():
     stop=threading.Event()
     thread=threading.Thread(target=point_and_press,args=(stop,),daemon=True);thread.start()
     try:
-        result=json.loads(run(POINTER,wait=0,timeout=30).strip().splitlines()[-1])
+        result=json.loads(run(POINTER,wait=0,timeout=60).strip().splitlines()[-1])
     finally:
         stop.set();thread.join(timeout=2)
     for name in result['results']:print('PASS',name)
@@ -263,14 +285,9 @@ def resize_xvfb(width, height, stop):
 
 def window_image():
     """The fixture window's pixels on the X screen, or None while the app has no window yet."""
-    tree=subprocess.check_output(['xwininfo','-root','-tree'],text=True)
-    window=re.search(r'(0x[0-9a-f]+) "PickerHub"',tree)
-    if not window:return None
-    info=subprocess.check_output(['xwininfo','-id',window[1]],text=True)
-    x=int(re.search(r'Absolute upper-left X:\s+(-?\d+)',info)[1])
-    y=int(re.search(r'Absolute upper-left Y:\s+(-?\d+)',info)[1])
-    width=int(re.search(r'Width:\s+(\d+)',info)[1])
-    height=int(re.search(r'Height:\s+(\d+)',info)[1])
+    place=fixture_window()
+    if not place:return None
+    x,y,width,height=place
     return ImageGrab.grab(xdisplay=os.environ['DISPLAY']).crop((x,y,x+width,y+height))
 
 
@@ -348,12 +365,12 @@ def screenshots():
     script="""(async()=>{const h=__pickerhub; await h.language('ar'); await h.theme('dark'); await h.setting('reduceMotion',true); await h.setting('fullGlass',true); h.page(0); await new Promise(r=>setTimeout(r,100)); const t=document.querySelector('.select .trigger'); window.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true})); t.focus(); t.click();})();"""
     sized_run(script,OUT/'dark-rtl-nested-dropdown.png')
     # A colored child in an actually pressed glass button must not be tinted by its moving sheen.
-    script="""(async()=>{const h=__pickerhub;await h.theme('dark');await h.setting('reduceMotion',true);const button=document.createElement('button');button.className='pill';button.textContent='Glass';button.style.cssText='position:fixed;left:100px;top:100px;width:140px;height:40px;z-index:10000;padding-left:48px';const chip=document.createElement('span');chip.style.cssText='position:absolute;left:12px;top:8px;width:24px;height:24px;background:#3179c9';button.append(chip);document.body.append(button);})();"""
+    script="""(async()=>{const h=__pickerhub;await h.theme('dark');await h.setting('reduceMotion',true);const button=document.createElement('button');button.className='pill';button.textContent='Glass';button.style.cssText='position:fixed;left:100px;top:100px;width:140px;height:40px;z-index:10000;padding-left:48px';const chip=document.createElement('span');chip.style.cssText='position:absolute;left:12px;top:8px;width:24px;height:24px;background:#3179c9';button.append(chip);MARK document.body.append(button);say(READY);await until(()=>button.matches(':hover'));say(HOVERED);await until(()=>button.matches(':active'));say(PRESSED);})();""".replace("MARK",MARK,1)
     stop=threading.Event()
     pointer=threading.Thread(target=point_and_press,args=(stop,),daemon=True);pointer.start()
     shot=OUT/'dark-interactive-pressed.png'
     try:
-        sized_run(script,shot)
+        sized_run(script,shot,wait=9000,ready=lambda image:said(image,PRESSED))
     finally:
         stop.set();pointer.join(timeout=2)
     pixel=Image.open(shot).convert('RGB').getpixel((125,121))
